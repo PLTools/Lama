@@ -1524,10 +1524,10 @@ let build cmd prog =
     | Linux, `AMD64 -> "gcc"
     | Linux, `X86_32 -> "gcc -m32"
   in
-  let compiler_flags, linker_flags =
+  let compiler_flags =
     match cmd#target_os with
-    | Darwin -> ("-arch x86_64 -Wa,--noexecstack", "-ld_classic")
-    | Linux -> ("-Wa,--noexecstack", "")
+    | Darwin -> "-arch x86_64 -Wa,--noexecstack"
+    | Linux -> "-Wa,--noexecstack"
   in
   let debug_flags = if cmd#is_debug then "-g" else "" in
   match cmd#get_mode with
@@ -1540,8 +1540,8 @@ let build cmd prog =
           Buffer.add_string buf " ")
         objs;
       let gcc_cmdline =
-        Printf.sprintf "%s %s %s %s %s %s.s %s %s/%s.a" compiler compiler_flags
-          linker_flags debug_flags cmd#get_output_option cmd#basename
+        Printf.sprintf "%s %s %s %s %s.s %s %s/%s.a" compiler compiler_flags
+          debug_flags cmd#get_output_option cmd#basename
           (Buffer.contents buf) cmd#get_runtime_path
           (match cmd#march with `X86_32 -> "runtime32" | `AMD64 -> "runtime")
       in
