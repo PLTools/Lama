@@ -1,0 +1,33 @@
+; The runtime for x86-32 (Linux only): the sources of ../, compiled with -m32. The generated code
+; keeps the stack 4-byte aligned only, so the runtime realigns it where the ABI's 16 bytes are
+; needed (its own SSE spills, calls into the C library).
+
+(rule
+ (target runtime.a)
+ (enabled_if
+  (= %{system} "linux"))
+ (deps
+  ../Makefile
+  ../gc.c
+  ../gc.h
+  ../runtime_common.h
+  ../runtime.c
+  ../runtime.h
+  ../printf.S)
+ (action
+  (run make -C .. BUILD_DIR=x32 "ARCH=-m32 -mincoming-stack-boundary=2")))
+
+(rule
+ (target Std.i)
+ (enabled_if
+  (= %{system} "linux"))
+ (action
+  (copy ../Std.i Std.i)))
+
+(install
+ (section share)
+ (enabled_if
+  (= %{system} "linux"))
+ (files
+  (runtime.a as x32/runtime.a)
+  (Std.i as x32/Std.i)))
