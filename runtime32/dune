@@ -1,3 +1,5 @@
+; The legacy x86-32 runtime, kept for history; it is used with lamac -m32-legacy
+
 (rule
  (target runtime.a)
  (enabled_if
@@ -13,5 +15,5 @@
  (enabled_if
   (= %{system} "linux"))
  (files
-  (runtime.a as x32/runtime.a)
-  (Std.i as x32/Std.i)))
+  (runtime.a as x32-legacy/runtime.a)
+  (Std.i as x32-legacy/Std.i)))
