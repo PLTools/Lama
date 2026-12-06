@@ -10,3 +10,7 @@
 (cram
  (applies_to closures)
  (deps ../test113.lama ../test114.lama))
+
+(cram
+ (applies_to constants)
+ (deps ../test115.lama))
