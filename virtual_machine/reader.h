@@ -30,6 +30,18 @@ static inline int32_t reader_i32(byte_reader *r) {
                    ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24));
 }
 
+/*
+ * Read 64-bit little-endian integer and advance position
+ */
+static inline int64_t reader_i64(byte_reader *r) {
+  assert(r->pos + 8 <= r->size);
+  const uint8_t *p = r->data + r->pos;
+  uint64_t       v = 0;
+  for (int i = 7; i >= 0; i--) v = (v << 8) | p[i];
+  r->pos += 8;
+  return (int64_t)v;
+}
+
 static inline uint8_t reader_u8(byte_reader *r) {
   assert(r->pos < r->size);
   return r->data[r->pos++];

@@ -46,6 +46,7 @@ Types use fixed-width, little-endian, two's complement integer encodings. The fo
 |:--|:--|:--|
 | `uint8` | 1 byte | 0 to 255 |
 | `int32` | 4 bytes | −2<sup>31</sup> to 2<sup>31</sup>−1 |
+| `int64` | 8 bytes | −2<sup>63</sup> to 2<sup>63</sup>−1 |
 
 The `opcode` field of every bytecode instruction is `uint8`.
 
@@ -180,12 +181,14 @@ Push a constant on the stack.
 
 ```text
 CONST value:int32
+CONST64 value:int64
 ```
 
 ### Forms
 
 ```text
-CONST = 0x10
+CONST   = 0x10
+CONST64 = 0x1C
 ```
 
 ### Operand stack
@@ -194,15 +197,16 @@ CONST = 0x10
 
 ### Description
 
-`value` is a signed 32-bit integer literal encoded directly in the bytecode.
+`value` is a signed integer literal encoded directly in the bytecode: 32-bit for `CONST`, 64-bit for `CONST64`. The compiler emits `CONST64` only for values outside the `int32` range. The value of a `CONST64` must be a Lama integer, −2<sup>62</sup> to 2<sup>62</sup>−1; the decoder rejects other values.
 
 ### Implementation notes
 
 ```text
-[op_const][value]
+CONST   -> [op_const][value]
+CONST64 -> [op_const][value]
 ```
 
-Pushes `BOX(value)` onto the stack.
+Both forms decode to the same instruction, with `value` held as a full machine word. Pushes `BOX(value)` onto the stack.
 
 `<ip, sp, bp>` → `<ip + 2, sp - 1, bp>`
 
