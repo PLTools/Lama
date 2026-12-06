@@ -950,17 +950,17 @@ let compile cmd env imports code =
                   @ opt_cfi env [ Meta "\t.cfi_endproc" ]
                   @ [
                       Meta
-                        (* Allocate space for the symbolic stack
-                           Add extra word if needed to preserve alignment *)
+                        (* Allocate space for the symbolic stack *)
                         (Printf.sprintf "\t.set\t%s,\t%d"
                            (env#prefixed env#lsize)
-                           (if env#allocated mod 2 == 0 then
-                              env#allocated * word_size
-                            else (env#allocated + 1) * word_size));
+                           (env#frame_words * word_size));
                       Meta
+                        (* The prologue fills the whole frame, the padding word included: the GC
+                           scans it, and a word left over from an earlier frame may look like a
+                           pointer into the heap *)
                         (Printf.sprintf "\t.set\t%s,\t%d"
                            (env#prefixed env#allocated_size)
-                           env#allocated);
+                           env#frame_words);
                     ]
                   @ stabs )
             | RET ->
@@ -1187,7 +1187,7 @@ class env prg mode topname =
     val mode = mode (* compilation mode *)
 
     val max_locals_size =
-      0 (* maximal number of stack position in all functions *)
+      0 (* maximal number of words in a frame of all functions: the size of the filler *)
 
     val has_closure = false
     val publics = S.empty
@@ -1203,7 +1203,8 @@ class env prg mode topname =
     method fname = fname
 
     method leave =
-      if stack_slots > max_locals_size then {<max_locals_size = stack_slots>}
+      if self#frame_words > max_locals_size then
+        {<max_locals_size = self#frame_words>}
       else self
 
     method show_stack =
@@ -1375,8 +1376,9 @@ class env prg mode topname =
     (* gets all string definitions *)
     method strings = M.bindings stringm
 
-    (* gets a number of stack positions allocated *)
-    method allocated = stack_slots
+    (* gets the number of words in the frame: the stack positions, padded to an even number to
+       keep the stack aligned *)
+    method frame_words = stack_slots + (stack_slots mod 2)
     method allocated_size = labeled (Printf.sprintf "S%s_SIZE" fname)
 
     (* enters a function *)

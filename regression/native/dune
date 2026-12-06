@@ -1,0 +1,8 @@
+; Regression tests compiled to native x86-64 code (the tests in ../ run on the interpreter and the VM)
+
+(cram
+ (deps
+  ../../src/Driver.exe
+  ../../runtime/runtime.a
+  ../../runtime/Std.i
+  (glob_files *.lama)))

@@ -1,0 +1,14 @@
+-- The frames of f1 and f3 have an odd number of slots and are padded to an even number of words.
+-- dirty leaves 12345 in the stack where those frames are placed next; locals read before they are
+-- assigned must still be 0.
+
+fun dirty (a) { var p = a, q = a, r = a, s = a, t = a, u = a, v = a; p + q + r + s + t + u + v }
+
+fun f1 () { var x; x }
+
+fun f3 () { var x, y, z; x + y + z }
+
+dirty (12345);
+write (f1 ());
+dirty (12345);
+write (f3 ())
