@@ -5,6 +5,8 @@ import Array;
 import Fun;
 import Data;
 
+-- Generates two arrays of deep size n with shared and cyclic substructures. If eq is false, one
+-- element of b is changed (f tells whether it is still to be changed), so that b is not equal to a.
 fun genCyclicArrays (n, eq, cross) {
   var f = ref (true);
   
@@ -24,7 +26,8 @@ fun genCyclicArrays (n, eq, cross) {
         x -> [x, clone (x)]
       esac           
     else
-      var a     = split (n, random (n+1)),
+      -- the top-level array is not empty, so that a difference can always be introduced
+      var a     = split (n, if depth == 0 then random (n) + 1 else random (n+1) fi),
             b     = mapArray (id, a),
             index = initArray (random (a.length + 1), fun (_) {random (a.length)});
       
@@ -54,7 +57,7 @@ fun genCyclicArrays (n, eq, cross) {
             esac
           fi;
           
-          if 1 - eq && deref (f) then b[i] := 0; f ::= true fi
+          if 1 - eq && deref (f) then b[i] := 0; f ::= false fi
         else
           case genrec (a[i], [a, stacka], [b, stackb], depth + 1) of
             [ai, bi] -> a [i] := ai;
@@ -65,7 +68,7 @@ fun genCyclicArrays (n, eq, cross) {
                             #val -> b[i] := b[i] + 1
                           | _    -> b[i] := 0
                           esac;
-                          f ::= true
+                          f ::= false
                         fi
           esac
         fi
