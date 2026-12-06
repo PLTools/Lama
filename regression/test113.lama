@@ -1,0 +1,53 @@
+-- A nested function sees the assignments its parent makes to a variable both of them capture
+-- (closures copy captured values when they are created, so the parent must have one slot per
+-- captured variable)
+
+fun counter () {
+  var n = 0;
+  fun step () {
+    fun get () { n }
+    n := n + 1;
+    get ()
+  }
+  step
+}
+
+fun f () {
+  var x = 0;
+  fun g () {
+    var i = 0, l;
+    while i < 3 do
+      l := fun () { x };
+      write (l ());
+      x := x + 10;
+      i := i + 1
+    od
+  }
+  g ()
+}
+
+fun a (p) {
+  var q = p * 2;
+  fun b (r) {
+    var s = r + q;
+    fun c (t) {
+      fun d () { p + q + r + s + t }
+      p := p + 1000;
+      d ()
+    }
+    q := q + 100;
+    c
+  }
+  b
+}
+
+var c = counter (), bb, cc;
+
+write (c ());
+write (c ());
+f ();
+bb := a (1);
+cc := bb (10);
+write (cc (7));
+write (cc (7));
+write (bb (20) (8))
