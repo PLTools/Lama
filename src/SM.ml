@@ -906,6 +906,8 @@ type fundef = {
   args : string list;
   body : Expr.t;
   scope : funscope;
+  (* the state at the definition site; [scope] is replaced when a child function is opened *)
+  def_st : Value.designation State.t;
 }
 [@@deriving gt ~options:{ show }]
 
@@ -923,7 +925,8 @@ let init_scope st =
     scopes = [];
   }
 
-let to_fundef name args body st = { name; args; body; scope = init_scope st }
+let to_fundef name args body st =
+  { name; args; body; scope = init_scope st; def_st = st }
 let from_fundef fd = (fd.name, fd.args, fd.body, fd.scope.st)
 
 let open_scope c fd =
@@ -946,25 +949,53 @@ let[@ocaml.warning "-39"] rec pick = function
 
 let top = function Item (p, _, _) -> Some p | _ -> None
 
+(* Makes [name] accessible in the closure of the function of [item], adding it to the closures of
+   the enclosing functions as needed; returns the designation of [name] in that function. An item's
+   scope holds the definition-site state of the child being compiled, so a name captured after that
+   point still reads [Access (-1)] there: the closure is searched for its location first, so that
+   the function has one slot per captured variable and its children see its assignments. *)
 let[@ocaml.warning "-8"] rec propagate_acc (Item (p, fds, up) as item) name =
   match State.eval p.scope.st name with
+  | Value.Access n when n = ~-1 -> (
+      let up', loc =
+        match up with
+        (* [p] is defined at the top level: its own definition-site state resolves [name] *)
+        | Top _ -> (up, State.eval p.def_st name)
+        | _ -> propagate_acc up name
+      in
+      let rec find i = function
+        | [] -> None
+        | l :: tl -> if l = loc then Some i else find (i + 1) tl
+      in
+      match find 0 (List.rev p.scope.closure) with
+      | Some index ->
+          let st = State.update name (Value.Access index) p.scope.st in
+          (Item ({ p with scope = { p.scope with st } }, fds, up'), Value.Access index)
+      | None ->
+          let index = p.scope.acc_index in
+          ( Item
+              ( {
+                  p with
+                  scope =
+                    {
+                      p.scope with
+                      st = State.update name (Value.Access index) p.scope.st;
+                      acc_index = p.scope.acc_index + 1;
+                      closure = loc :: p.scope.closure;
+                    };
+                },
+                fds,
+                up' ),
+            Value.Access index ))
+  | other -> (item, other)
+
+(* The first item is the function being compiled; its fundef scope is a copy of its parent's
+   scope with the definition-site state, so [name] is resolved by the parent's item *)
+let[@ocaml.warning "-8"] propagate_acc_current (Item (p, fds, up) as item) name =
+  match State.eval p.scope.st name with
   | Value.Access n when n = ~-1 ->
-      let index = p.scope.acc_index in
       let up', loc = propagate_acc up name in
-      ( Item
-          ( {
-              p with
-              scope =
-                {
-                  p.scope with
-                  st = State.update name (Value.Access index) p.scope.st;
-                  acc_index = p.scope.acc_index + 1;
-                  closure = loc :: p.scope.closure;
-                };
-            },
-            fds,
-            up' ),
-        Value.Access index )
+      (Item (p, fds, up'), loc)
   | other -> (item, other)
 
 module FC = Map.Make (struct
@@ -1173,7 +1204,13 @@ class env cmd imports =
 
     method open_fun_scope blab elab (name, args, body, st') =
       {<fundefs = open_scope fundefs
-                    { name; args; body; scope = { scope with st = st' } }
+                    {
+                      name;
+                      args;
+                      body;
+                      scope = { scope with st = st' };
+                      def_st = st';
+                    }
        ; scope = init_scope
                    (let rec readdress_to_closure = function
                       | State.L (xs, st, tl) ->
@@ -1316,7 +1353,7 @@ class env cmd imports =
       match State.eval scope.st name with
       | Value.Access n when n = ~-1 ->
           let index = scope.acc_index in
-          let fundefs', loc = propagate_acc fundefs name in
+          let fundefs', loc = propagate_acc_current fundefs name in
           ( {<fundefs = fundefs'
              ; scope = {
                          scope with
