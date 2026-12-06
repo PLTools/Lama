@@ -1,0 +1,26 @@
+-- A stack word that is not initialised by the prologue must not be taken for a GC root. Here the
+-- deepest frame of h (one slot, padded to two words) is first left holding a pointer to [1, 2, 3];
+-- that array dies, the heap is compacted, and l comes to cover its old address. h then runs a GC
+-- before it assigns its local: a stale pointer in the unfilled word would mark a field of l, which
+-- then no longer reads as the array t.
+
+var t = [7], l, i, g, bad = 0;
+
+fun h (mode, d) {
+  var a;
+  if d > 0 then a := 1; h (mode, d - 1) + 0
+  elif mode == 0 then a := [1, 2, 3]; 0
+  else makeArray (2000000); 0
+  fi
+}
+
+g := makeArray (500000);
+h (0, 2000);
+g := 0;
+l := makeArray (2000000);
+for i := 0, i < 2000000, i := i + 1 do l[i] := if i % 2 == 0 then 0 else t fi od;
+h (1, 2000);
+for i := 1, i < 2000000, i := i + 2 do
+  case l[i] of #array -> skip | _ -> bad := bad + 1 esac
+od;
+write (bad)
