@@ -9,6 +9,7 @@
 #include "symbols.h"
 #include <assert.h>
 #include <dlfcn.h>
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -554,8 +555,24 @@ static bool decode_internal(decode_ctx *ctx) {
     case OP_CONST:
       DEPTH_PUSH();
       EMIT_FUNC(op_const);
-      EMIT_NUM(reader_i32(&ctx->reader));
+      EMIT_ANUM(reader_i32(&ctx->reader));
       break;
+
+    case OP_CONST64: {
+      int64_t value = reader_i64(&ctx->reader);
+      // the value must be boxable: -2^62 <= value < 2^62
+      if (value < -(INT64_C(1) << 62) || value >= (INT64_C(1) << 62)) {
+        fprintf(stderr,
+                "Error: CONST64 value %" PRId64
+                " is outside the integer range at bc_off=%zu\n",
+                value, current_bc_off);
+        goto cleanup;
+      }
+      DEPTH_PUSH();
+      EMIT_FUNC(op_const);
+      EMIT_ANUM((intptr_t)value);
+      break;
+    }
 
     case OP_BINOP_ADD:
       DEPTH_DEC(2);

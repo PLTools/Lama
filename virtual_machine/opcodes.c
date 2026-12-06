@@ -37,6 +37,8 @@ const char *opcode_to_string(uint8_t opcode) {
     return "OR";
   case OP_CONST:
     return "CONST";
+  case OP_CONST64:
+    return "CONST64";
   case OP_STRING:
     return "STRING";
   case OP_SEXP:
