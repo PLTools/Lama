@@ -208,41 +208,9 @@ module ByteCode = struct
     in
     let add_code_bytes = add_bytes code in
     let add_code_ints = add_ints code in
+    (* the strings are already in their final form, see Language.unescape_string *)
     let add_strings =
-      let unescape x =
-        let n = String.length x in
-        let buf = Buffer.create n in
-        let rec iterate i =
-          if i < n then
-            match x.[i] with
-            | '"' ->
-                Buffer.add_char buf '"';
-                iterate (i + 1)
-            | '\\' -> (
-                if i + 1 >= n then
-                  Buffer.add_char buf '\\'
-                else
-                  match x.[i + 1] with
-                  | 'n' ->
-                      Buffer.add_char buf '\n';
-                      iterate (i + 2)
-                  | 't' ->
-                      Buffer.add_char buf '\t';
-                      iterate (i + 2)
-                  | 'r' ->
-                      Buffer.add_char buf '\r';
-                      iterate (i + 2)
-                  | _ ->
-                      Buffer.add_char buf '\\';
-                      iterate (i + 1))
-            | c ->
-                Buffer.add_char buf c;
-                iterate (i + 1)
-        in
-        iterate 0;
-        Buffer.contents buf
-      in
-      List.iter (fun x -> add_code_ints [ StringTab.add st @@ unescape x ])
+      List.iter (fun x -> add_code_ints [ StringTab.add st x ])
     in
     let add_designations n =
       let b x = match n with None -> x | Some b -> (b * 16) + x in
