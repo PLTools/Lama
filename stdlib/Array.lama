@@ -84,7 +84,8 @@ public fun findArray (f, a) {
 
   while i < a.length && found == false
   do
-    found := f (value := a[i])
+    found := f (value := a[i]);
+    i := i + 1
   od;
 
   if found then Some (value) else None fi

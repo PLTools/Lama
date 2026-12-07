@@ -1,0 +1,33 @@
+-- Maps and sets are empty again once every element is removed; lookupMemo keeps the components it
+-- hash-conses
+
+import Collection;
+
+var m = emptyMap (compare), s = emptySet (compare), t = emptyMemo (), p, q;
+
+m := addMap (addMap (m, 1, 100), 2, 200);
+printf ("%d\n", isEmptyMap (m));
+m := removeMap (m, 1);
+printf ("%d\n", isEmptyMap (m));
+m := removeMap (m, 2);
+printf ("%d\n", isEmptyMap (m));
+printf ("%s\n", bindings (m).string);
+m := addMap (addMap (m, 1, 10), 1, 11);
+m := removeMap (m, 1);
+printf ("%d\n", isEmptyMap (m));
+m := removeMap (m, 1);
+printf ("%d\n", isEmptyMap (m));
+
+s := addSet (addSet (s, 5), 6);
+s := removeSet (s, 5);
+printf ("%d\n", isEmptySet (s));
+s := removeSet (s, 6);
+printf ("%d\n", isEmptySet (s));
+printf ("%d\n", isEmptyMap (emptyMap (compare)));
+printf ("%d\n", isEmptySet (emptySet (compare)));
+
+p := lookupMemo (t, [[1, 2], [3, 4]]);
+q := lookupMemo (t, [1, 2]);
+printf ("%d\n", q == p[0]);
+printf ("%d\n", lookupMemo (t, [3, 4]) == p[1]);
+printf ("%d\n", lookupMemo (t, [[1, 2], [3, 4]]) == p)
