@@ -20,6 +20,44 @@
 
 #if defined(__x86_64__)
 
+        .extern PREFIXED(__gc_stack_top)
+
+# A wrapper pops the return address into %r14, unboxes the variadic arguments in place and calls the
+# C function, which finds the same stack as if it were called directly by the Lama code: a return
+# address, then the arguments after the 6th, in the frame of the caller. As every call from Lama code,
+# the call keeps the stack 16-byte aligned. The C function preserves %r14 (callee-saved); the caller
+# saves every register it needs.
+#
+# The collector scans the stack from __gc_stack_top + 8 up: a collection in the C function must not
+# see the arguments on the stack, unboxed, as roots. So the wrapper points __gc_stack_top just below
+# the first word above them for the time of the call; the C functions consume their arguments before
+# they allocate.
+
+# Points __gc_stack_top just below the first word above the arguments on the stack. Expects %rsp to
+# point to the first of them (the return address popped) and the number of all the arguments in %r11;
+# clobbers %rax and %r10.
+.macro SET_GC_STACK_TOP
+        leaq    -7*8(%rsp,%r11,8), %r10
+        leaq    -8(%rsp), %rax
+# at most 6 arguments: none on the stack
+        cmpq    %rax, %r10
+        cmovbq  %rax, %r10
+        movq    PREFIXED(__gc_stack_top)@GOTPCREL(%rip), %rax
+        movq    %r10, (%rax)
+.endm
+
+# Calls the C function func with the stack as the wrapper found it, its return address in %r14;
+# resets __gc_stack_top and returns to the caller.
+.macro CALL_AND_RETURN func
+# no vector registers among the arguments of a variadic function
+        xorl    %eax, %eax
+        call    \func
+        movq    PREFIXED(__gc_stack_top)@GOTPCREL(%rip), %r10
+        movq    $0, (%r10)
+        pushq   %r14
+        ret
+.endm
+
 # Unboxes in place the \count words starting at address \words: every word with the lowest
 # bit set (a boxed integer) is shifted right arithmetically. Clobbers \words, \count and r10.
 # The macro has named parameters: otherwise the Darwin assembler treats $1 and $8 in its body as
@@ -45,6 +83,7 @@
 PREFIXED(Lprintf):
 # save return address
         popq    %r14
+        SET_GC_STACK_TOP
 
         pushq   %r9
         pushq   %r8
@@ -62,13 +101,12 @@ PREFIXED(Lprintf):
         popq    %rcx
         popq    %r8
         popq    %r9
-# restore return address
-        pushq   %r14
-        jmp     PREFIXED(Bprintf)
+        CALL_AND_RETURN PREFIXED(Bprintf)
 
 PREFIXED(Lfprintf):
 # save return address
         popq    %r14
+        SET_GC_STACK_TOP
 
         pushq   %r9
         pushq   %r8
@@ -85,13 +123,12 @@ PREFIXED(Lfprintf):
         popq    %rcx
         popq    %r8
         popq    %r9
-# restore return address
-        pushq   %r14
-        jmp     PREFIXED(Bfprintf)
+        CALL_AND_RETURN PREFIXED(Bfprintf)
 
 PREFIXED(Lsprintf):
 # save return address
         popq    %r14
+        SET_GC_STACK_TOP
 
         pushq   %r9
         pushq   %r8
@@ -109,13 +146,12 @@ PREFIXED(Lsprintf):
         popq    %rcx
         popq    %r8
         popq    %r9
-# restore return address
-        pushq   %r14
-        jmp     PREFIXED(Bsprintf)
+        CALL_AND_RETURN PREFIXED(Bsprintf)
 
 PREFIXED(Lfailure):
 # save return address
         popq    %r14
+        SET_GC_STACK_TOP
 
         pushq   %r9
         pushq   %r8
@@ -133,9 +169,7 @@ PREFIXED(Lfailure):
         popq    %rcx
         popq    %r8
         popq    %r9
-# restore return address
-        pushq   %r14
-        jmp     PREFIXED(Bfailure)
+        CALL_AND_RETURN PREFIXED(Bfailure)
 
 #elif defined(__i386__)
 
