@@ -580,7 +580,7 @@ extern intptr_t LmatchSubString (char *subj, char *patt, intptr_t pos) {
 
   if (n + UNBOX(pos) > (intptr_t)LEN(s->data_header)) return BOX(0);
 
-  return BOX(strncmp(subj + UNBOX(pos), patt, n) == 0);
+  return BOX(memcmp(subj + UNBOX(pos), patt, n) == 0);
 }
 
 extern void *Lsubstring (intptr_t* args /*void *subj, intptr_t p, intptr_t l*/) {
@@ -800,7 +800,7 @@ static intptr_t inner_hash (intptr_t depth, uintptr_t acc, void *p) {
       case STRING_TAG: {
         char *p = a->contents;
 
-        while (*p) {
+        for (i = 0; i < l; i++) {
           intptr_t n = (intptr_t)*p++;
           acc   = HASH_APPEND(acc, n);
         }
@@ -852,6 +852,20 @@ extern intptr_t LflatCompare (void *p, void *q) {
   } else return BOX(1);
 }
 
+// Compares strings a and b of lengths la and lb, which may contain '\0', as strcmp compares strings
+// without it: the result is the difference of the first different bytes, the shorter string being
+// followed by a '\0'; but a string is greater than its proper prefix even if a '\0' follows it.
+static intptr_t compare_strings (const char *a, uintptr_t la, const char *b, uintptr_t lb) {
+  uintptr_t n = MIN(la, lb), i;
+
+  for (i = 0; i < n; i++)
+    if (a[i] != b[i]) return (intptr_t)(unsigned char)a[i] - (intptr_t)(unsigned char)b[i];
+
+  if (la == lb) return 0;
+  if (la < lb) return b[la] ? -(intptr_t)(unsigned char)b[la] : -1;
+  return a[lb] ? (intptr_t)(unsigned char)a[lb] : 1;
+}
+
 // The last fields of two aggregates are compared in the loop, not by a recursive call: long chains,
 // such as lists, do not overflow the C stack.
 extern intptr_t Lcompare (void *p, void *q) {
@@ -882,7 +896,7 @@ extern intptr_t Lcompare (void *p, void *q) {
     COMPARE_AND_RETURN(ta, tb);
 
     switch (ta) {
-      case STRING_TAG: return BOX(strcmp(a->contents, b->contents));
+      case STRING_TAG: return BOX(compare_strings(a->contents, la, b->contents, lb));
 
       case CLOSURE_TAG:
         COMPARE_AND_RETURN(((void **)a->contents)[0], ((void **)b->contents)[0]);
@@ -1139,7 +1153,8 @@ extern intptr_t Bstring_patt (void *x, void *y) {
 
     if (TAG(rx->data_header) != STRING_TAG) return BOX(0);
 
-    return BOX(strcmp(rx->contents, ry->contents) == 0 ? 1 : 0);
+    return BOX(LEN(rx->data_header) == LEN(ry->data_header)
+               && memcmp(rx->contents, ry->contents, LEN(rx->data_header)) == 0);
   }
 }
 
@@ -1474,7 +1489,9 @@ extern void Lfwrite (char *fname, char *contents) {
 
   f = fopen(fname, "w");
 
-  if (f && !(fprintf(f, "%s", contents) < 0)) {
+  uintptr_t n = LEN(TO_DATA(contents)->data_header);
+
+  if (f && fwrite(contents, 1, n, f) == n) {
     fclose(f);
   } else {
     failure("fwrite (\"%s\"): %s\n", fname, strerror(errno));
