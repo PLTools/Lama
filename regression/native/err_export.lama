@@ -1,0 +1,2 @@
+public infixl +
+  before * (a, b) { a }

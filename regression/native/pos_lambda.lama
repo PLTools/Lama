@@ -1,0 +1,6 @@
+-- the position of a failed argument of a function is that of its pattern
+var f =
+  fun (x,
+       A (y)) { x + y };
+write (3);
+f (1, B (2))

@@ -317,7 +317,10 @@ void op_fail(DECL_STATE) {
   const char *module_name = ip->str;
 
   intptr_t val = drop_value ? STACK_POP(sp) : STACK_PEEK(sp);
-  Bmatch_failure(val, module_name, BOX(line), BOX(col));
+  // the source of the unit, as in the other targets
+  char source[strlen(module_name) + sizeof(".lama")];
+  snprintf(source, sizeof(source), "%s.lama", module_name);
+  Bmatch_failure(val, source, BOX(line), BOX(col));
 }
 
 /*

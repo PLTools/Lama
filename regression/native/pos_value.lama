@@ -1,0 +1,2 @@
+-- the value is shown as by the function string
+case {"abc", [A, B (1)], C} of {} -> 0 esac
