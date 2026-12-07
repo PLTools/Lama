@@ -53,7 +53,8 @@ PREFIXED(Lprintf):
         pushq   %rsi
         movq    %rsp, %rax
 # rdi --- format string
-# r11 --- number of arguments except format string
+# r11 --- number of all the arguments, as for any call; the variadic ones follow the format string
+        subq    $1, %r11
         UNBOX_ARGS %rax, %r11
 
         popq    %rsi
@@ -76,7 +77,8 @@ PREFIXED(Lfprintf):
         movq    %rsp, %rax
 # rdi --- FILE*
 # rsi --- format string
-# r11 --- number of arguments except format string
+# r11 --- number of all the arguments, as for any call; the variadic ones follow the format string
+        subq    $2, %r11
         UNBOX_ARGS %rax, %r11
 
         popq    %rdx
@@ -98,7 +100,8 @@ PREFIXED(Lsprintf):
         pushq   %rsi
         movq    %rsp, %rax
 # rdi --- format string
-# r11 --- number of arguments except format string
+# r11 --- number of all the arguments, as for any call; the variadic ones follow the format string
+        subq    $1, %r11
         UNBOX_ARGS %rax, %r11
 
         popq    %rsi
@@ -121,7 +124,8 @@ PREFIXED(Lfailure):
         pushq   %rsi
         movq    %rsp, %rax
 # rdi --- format string
-# r11 --- number of arguments except format string
+# r11 --- number of all the arguments, as for any call; the variadic ones follow the format string
+        subq    $1, %r11
         UNBOX_ARGS %rax, %r11
 
         popq    %rsi
@@ -135,12 +139,14 @@ PREFIXED(Lfailure):
 
 #elif defined(__i386__)
 
-# The x86-32 code passes every argument on the stack (cdecl) and the number of the variadic ones
-# (those after the format string) in %ecx. They are unboxed in place; then control passes to the C
-# function, which finds the same stack: the return address, the fixed and the variadic arguments.
-# Clobbers %eax, %ecx and %edx, which are caller-saved.
-.macro UNBOX_STACK_ARGS first
-        leal    \first(%esp), %eax
+# The x86-32 code passes every argument on the stack (cdecl) and the number of all the arguments in
+# %ecx, in a direct call as in a call of a closure. The variadic ones, after the fixed ones, are
+# unboxed in place; then control passes to the C function, which finds the same stack: the return
+# address, the fixed and the variadic arguments. Clobbers %eax, %ecx and %edx, which are
+# caller-saved.
+.macro UNBOX_STACK_ARGS fixed
+        subl    $\fixed, %ecx
+        leal    4+4*\fixed(%esp), %eax
 1:
         testl   %ecx, %ecx
         jle     3f
@@ -159,22 +165,22 @@ PREFIXED(Lfailure):
 
 # 4(%esp) --- format string
 PREFIXED(Lprintf):
-        UNBOX_STACK_ARGS 8
+        UNBOX_STACK_ARGS 1
         jmp     PREFIXED(Bprintf)
 
 # 4(%esp) --- FILE*, 8(%esp) --- format string
 PREFIXED(Lfprintf):
-        UNBOX_STACK_ARGS 12
+        UNBOX_STACK_ARGS 2
         jmp     PREFIXED(Bfprintf)
 
 # 4(%esp) --- format string
 PREFIXED(Lsprintf):
-        UNBOX_STACK_ARGS 8
+        UNBOX_STACK_ARGS 1
         jmp     PREFIXED(Bsprintf)
 
 # 4(%esp) --- format string
 PREFIXED(Lfailure):
-        UNBOX_STACK_ARGS 8
+        UNBOX_STACK_ARGS 1
         jmp     PREFIXED(Bfailure)
 
 #else

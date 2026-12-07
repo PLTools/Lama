@@ -1,0 +1,24 @@
+-- printf, sprintf, fprintf and failure called through variables (as closures) unbox their arguments
+-- like direct calls, and do not disturb the values the caller keeps
+
+-- a tail call of the closure
+fun say (p, fmt, x) { p (fmt, x) }
+
+-- x and y are live across the call
+fun keep (p, x, y) {
+  p ("%d %d %d %d %d %d %d %s\n", 1, 2, 3, 4, 5, 6, 7, "eight");
+  x + y
+}
+
+var p = printf, s = sprintf, fp = fprintf, fl = failure, f;
+
+p ("%d %s %d\n", 5, "x", -3);
+printf ("%s\n", s ("%d-%d", 7, 8));
+say (p, "%d\n", 42);
+printf ("%s\n", say (s, "<%d>", 43));
+write (keep (p, 100, 1000));
+f := fopen ("test57.out", "w");
+fp (f, "%d %s\n", 44, "y");
+fclose (f);
+printf ("%s", fread ("test57.out"));
+fl ("%d %s\n", 45, "z")
