@@ -10,6 +10,7 @@ This document describes two representations:
 * [Data types](#data-types)
 * [Bytecode file layout](#bytecode-file-layout)
 * [External references](#external-references)
+* [Loading](#loading)
 * [Instruction reference conventions](#instruction-reference-conventions)
 * [BINOP](#binop)
 * [CONST](#const)
@@ -56,7 +57,13 @@ The `opcode` field of every bytecode instruction is `uint8`.
 2. String table (`string_table_size` bytes)
 3. Imports (`imports_count * 4` bytes)
 4. Public symbols (`public_symbols_count * 9` bytes)
-5. Code section (until `0xFF`)
+5. Code section (the rest of the file, ending with `EOF`, `0xFF`)
+
+Offsets in the code section (of jump and call targets, of public functions) count from its start.
+
+### String table
+
+NUL-terminated strings, one after another: the table ends with a NUL byte. A string is referred to by its offset in the table.
 
 ### Header
 
@@ -92,7 +99,21 @@ The encoding is the same for both:
 * `value >= 0` : local references (bytecode offset for functions, global index for globals)
 * `value < 0`: `string_table_offset = -value -1`
 
-The string at that offset is looked up to resolve the external symbol at load time.
+The string at that offset is looked up to resolve the external symbol at load time: a public symbol of the same name and kind of a unit loaded before (an import, directly or not), or else a function or global variable of the runtime. An external reference that does not resolve is an error.
+
+## Loading
+
+The VM loads the main unit and, recursively, the units it imports (except `Std`, which is the runtime), and checks every unit before anything runs: a malformed unit or a reference that does not resolve is an error. The VM then prints a message on stderr, `Error: <file>: <problem>` or, for an instruction, `Error: <file>: at <offset>: <problem>` with the offset of the instruction in the code section (as `lama.exe -d` prints it), and exits with code 1.
+
+The checks:
+
+* __Header__: the magic number and the version; the sizes are not negative, the sections fit in the file, the code ends with `EOF`. A unit has at most 2<sup>24</sup> global variables, and so has the whole program.
+* __Strings__: the string table ends with a NUL byte; every string offset (of an import, a public symbol, `STRING`, `SEXP`, `TAG`, an external reference) is in the table. The tags of `SEXP` and `TAG` are valid tags: made of letters, digits, `_` and `'`, not starting with `_` (the runtime hashes their first 10 characters).
+* __Public symbols__: the flag is `0` or `1`; the offset of a function is the start of a `BEGIN` or `BEGIN_CLOSURE`, the index of a global is less than `globals_count`.
+* __Code__: it is decoded instruction by instruction from offset 0, which is a `BEGIN` (the VM enters a unit by a call of its first function, with no closure). Every opcode is known and the operands of an instruction are in the code. The code is a sequence of functions, from `BEGIN` or `BEGIN_CLOSURE` to `END`, not nested, and then `EOF`: there are no instructions outside the functions.
+* __Operands__: counts (of arguments, locals, captured variables, fields, elements) are not negative; local, argument and closure indices are in the range that the enclosing `BEGIN` or `BEGIN_CLOSURE` declares, global indices less than `globals_count`.
+* __Control flow__: the target of a jump is an instruction of the same function; the target of a `CALL` is a `BEGIN`, of a `CLOSURE` a `BEGIN` or `BEGIN_CLOSURE` whose number of captured variables is that of the `CLOSURE` (in this unit or another). A target is the start of an instruction, not an offset inside one.
+* __Operand stack__: no instruction takes more values than there are on the operand stack of the function (the values above its locals); all the paths to an instruction agree on the depth of the operand stack; it is `1` at `END`.
 
 ## Instruction reference conventions
 
@@ -754,7 +775,7 @@ BEGIN_CLOSURE = 0x53
 
 ### Operand stack
 
-`..., arg_1, ..., arg_n, closure` → `..., arg_1, ..., arg_n, closure, local_1, ..., local_m`
+`..., closure, arg_1, ..., arg_n` → `..., closure, arg_1, ..., arg_n, local_1, ..., local_m`
 
 ### Description
 
@@ -809,7 +830,7 @@ The `target` operand uses the same external function reference encoding describe
 * `0 <=` local index `< n_locals`.
 * `0 <=` argument index `< n_args`. 
 * `0 <=` closure capture index `< current function n_captured`. 
-For a given internal closure entry point, all `CLOSURE` instructions targeting it must agree on `n_captured`.
+For a given closure entry point, all `CLOSURE` instructions targeting it (in this unit or another) must agree on `n_captured`, and with the `BEGIN_CLOSURE`.
 
 
 ### Implementation notes
@@ -848,11 +869,11 @@ CALLC = 0x55
 
 ### Operand stack
 
-`..., arg_1, ..., arg_n, closure` → `..., result`
+`..., closure, arg_1, ..., arg_n` → `..., result`
 
 ### Description
 
-`n_args` is the number of call arguments. The closure value is taken from the top of the stack.
+`n_args` is the number of call arguments. The closure is below the arguments: it is pushed first.
 
 ### Implementation notes
 

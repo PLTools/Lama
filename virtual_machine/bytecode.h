@@ -9,6 +9,11 @@
 #define PUB_FLAG_FUNCTION 0
 #define PUB_FLAG_GLOBAL 1
 
+// The largest number of global variables of a program (and of a unit): they
+// take 8 bytes each and are all initialized when the program starts, so a
+// corrupted count must not make the VM allocate gigabytes
+#define MAX_GLOBALS ((size_t)1 << 24)
+
 typedef struct {
   const char *name;    // Direct pointer to string
   int32_t code_offset; // Offset into bytecode section (for functions) or global
@@ -37,11 +42,23 @@ typedef struct {
 
   size_t globals_count;
 
-  const char *name;
+  const char *name; // unit name
+  const char *path; // path of the file, for messages
 } bytecode;
 
-bytecode *bytecode_load_fd(int fd);
-bytecode *bytecode_load(const char *filename);
+/*
+ * Load a bytecode file and check its header, string table, imports and public
+ * symbols (the code is checked when it is decoded). Report a problem on stderr
+ * and return NULL if the file is malformed. Takes ownership of fd.
+ */
+bytecode *bytecode_load_fd(int fd, const char *path);
+bytecode *bytecode_load(const char *path);
+
+/*
+ * Report a problem with a bytecode file: prints "Error: <path>: <message>".
+ */
+void bytecode_error(const char *path, const char *fmt, ...)
+    __attribute__((format(printf, 2, 3)));
 
 void bytecode_free(bytecode *bc);
 

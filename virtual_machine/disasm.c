@@ -9,6 +9,10 @@
 #include <stdlib.h>
 
 static void print_escaped_string(FILE *f, const char *s) {
+  if (!s) {
+    fprintf(f, "<bad string offset>");
+    return;
+  }
   for (const uint8_t *p = (const uint8_t *)s; *p; p++) {
     switch (*p) {
     case '"':
@@ -48,11 +52,22 @@ static void disassemble(FILE *f, const bytecode *bc) {
   byte_reader reader;
   reader_init(&reader, bc->code, bc->code_size);
 
-  while (true) {
+  while (!reader_eof(&reader)) {
     size_t offset = reader_pos(&reader);
     uint8_t x = reader_u8(&reader);
 
     fprintf(f, "0x%.8x:\t", (unsigned int)offset);
+
+    // a malformed file: the loader reports the problem
+    int operand_size = opcode_operand_size(x);
+    if (operand_size < 0) {
+      fprintf(f, "<unknown opcode 0x%.2x>\n", x);
+      return;
+    }
+    if (reader_remaining(&reader) < (size_t)operand_size) {
+      fprintf(f, "%s <truncated>\n", opcode_to_string(x));
+      return;
+    }
 
     switch (x) {
     case OP_BINOP_ADD:
@@ -134,6 +149,10 @@ static void disassemble(FILE *f, const bytecode *bc) {
               (unsigned int)reader_i32(&reader));
       n = reader_i32(&reader);
       fprintf(f, " %d", n);
+      if (n < 0 || reader_remaining(&reader) / 5 < (size_t)n) {
+        fprintf(f, " <truncated>\n");
+        return;
+      }
       for (int32_t i = 0; i < n; i++) {
         uint8_t ref = reader_u8(&reader);
         fprintf(f, " %u %d", (unsigned int)ref, reader_i32(&reader));
@@ -184,7 +203,7 @@ static void disassemble(FILE *f, const bytecode *bc) {
       return;
 
     default:
-      fprintf(f, "%s\n", opcode_to_string(x));
+      fprintf(f, "%s", opcode_to_string(x));
     }
     fprintf(f, "\n");
   }
