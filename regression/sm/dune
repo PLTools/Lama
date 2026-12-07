@@ -154,6 +154,8 @@
  (deps ../test114.lama ../test114.input))
 (cram (applies_to test115)
  (deps ../test115.lama ../test115.input))
+(cram (applies_to test116)
+ (deps ../test116.lama ../test116.input))
 (cram (applies_to test801)
  (deps ../test801.lama ../test801.input))
 (cram (applies_to test802)

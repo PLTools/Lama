@@ -705,7 +705,10 @@ module Expr =
           in
           ignore atr (s res)
         }
-      | base[infix][atr];
+      | base[infix][atr]
+      (* a unary minus before an operand without postfixes, such as "-x" or "-(x + y)": the
+         alternative above takes postfix forms, and "base" a negative literal *)
+      | l:$ "-" b:base[infix][Val] => {notRef atr} :: (not_a_reference l) => {ignore atr (Binop ("-", Const 0, b))};
       base[infix][atr]:
         l:$ n:DECIMAL                              => {notRef atr} :: (not_a_reference l) => {ignore atr (Const n)}
       | l:$ s:STRING                               => {notRef atr} :: (not_a_reference l) => {ignore atr (String s)}
