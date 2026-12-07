@@ -893,8 +893,9 @@ extern void* Belem (void *p, int i) {
   a = TO_DATA(p);
   i = UNBOX(i);
 
+  /* a byte of a string is a number from 0 to 255: char is signed on x86 */
   if (TAG(a->tag) == STRING_TAG) {
-    return (void*) BOX(a->contents[i]);
+    return (void*) BOX((unsigned char) a->contents[i]);
   }
 
   return (void*) ((int*) a->contents)[i];
