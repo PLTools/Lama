@@ -234,7 +234,9 @@ module State =
       | G (scope, s) ->
          if is_var x scope
          then G (scope, bind x v s)
-         else report_error ~loc:(Loc.get x) (Printf.sprintf "name \"%s\" is undefined or does not designate a variable" (Subst.subst x))
+         else if in_scope x scope
+         then report_error ~loc:(Loc.get x) (Printf.sprintf "name \"%s\" does not designate a variable" (Subst.subst x))
+         else undefined x
       | L (scope, s, enclosing) ->
          if in_scope x scope
          then if is_var x scope

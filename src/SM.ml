@@ -901,6 +901,15 @@ let check_vararg_call ~loc f nargs =
            nargs)
   | _ -> ()
 
+(* Only a variable can be assigned: a function (local, captured from an enclosing one, global,
+   imported or a builtin) has no cell to store to, its name designates the code *)
+let check_assignable ~loc name = function
+  | Value.Fun _ ->
+      report_error ~loc
+        (Printf.sprintf "name \"%s\" does not designate a variable"
+           (Subst.subst name))
+  | _ -> ()
+
 let check_name_and_add names name mut =
   if List.exists (fun (n, _) -> n = name) names then
     report_error ~loc:(Loc.get name)
@@ -1616,6 +1625,7 @@ let compile cmd ((imports, _), p) =
         let lassn, env = env#get_label in
         let env, line = env#gen_line x in
         let env, acc = env#lookup x in
+        check_assignable ~loc:(Loc.get x) x acc;
         add_code (compile_expr false lassn env e) lassn false (line @ [ ST acc ])
     | Expr.Assign (Expr.ElemRef (x, i), e) ->
         let lassn, env = env#get_label in

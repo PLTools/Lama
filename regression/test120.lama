@@ -1,0 +1,64 @@
+-- A function name can not be assigned, but a variable or an argument which shadows a function, or
+-- which has the name of a function of another scope, can
+
+fun f () { 1 }
+fun g (x) { x + 1 }
+
+-- an argument named like a global function, like the function itself and like a builtin
+fun argF (f) { f := f + 10; f }
+fun twice (twice) { twice := twice * 2; twice }
+fun argLength (length) { length := length + 3; length }
+
+-- a local variable named like a global function
+fun localG () {
+  var g = 5;
+  g := g * 2;
+  g
+}
+
+-- a variable of an inner scope shadows a local function, which is visible again after the scope
+fun inner (a) {
+  fun h () { a }
+  var r = (var h = 100; h := h + 1; h);
+  r + h ()
+}
+
+-- the same name is a variable in one function and a function in another one
+fun asVar () { var q = 1; q := q + 2; q }
+fun asFun () { fun q () { 30 } q () }
+
+-- a nested function and a lambda assign a variable of the enclosing function (they assign the copy
+-- in their closure); a sibling function has a local function of the same name
+fun counter () {
+  var c = 1;
+  fun inc () { c := c + 1; c }
+  fun other () { fun c () { 20 } c () }
+  inc () + other ()
+}
+
+fun scaled () {
+  var c = 1;
+  (fun () { c := c * 10; c }) ()
+}
+
+-- a lambda argument named like a function
+var lam = fun (g) { g := g * 3; g };
+
+-- a global variable named like a local function of some function, assigned from another one
+var p = 0;
+fun withP () { fun p () { 2 } p () }
+fun setP () { p := 7 }
+
+write (argF (1));
+write (twice (4));
+write (argLength (2));
+write (localG ());
+write (inner (5));
+write (asVar ());
+write (asFun ());
+write (counter ());
+write (scaled ());
+write (lam (2));
+setP ();
+write (p + withP ());
+write (f () + g (1))
