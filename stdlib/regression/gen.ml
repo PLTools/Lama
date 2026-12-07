@@ -119,6 +119,7 @@ let () =
   in
   x32 "x32" "-32" "runtime/x32" ~skip:[];
   (* the legacy runtime keeps its old behaviour: it overflows the C stack in compare and string on
-     long chains (50, 51), stops at a zero byte in a string (53) and does not check the format of
-     failure (54) *)
-  x32 "x32-legacy" "-m32-legacy" "runtime32" ~skip:[50; 51; 53; 54]
+     long chains (50, 51), stops at a zero byte in a string (53), does not check the format of
+     failure (54) and raises SIGFPE on division by zero in the division and the remainder passed as
+     values (55, 56) *)
+  x32 "x32-legacy" "-m32-legacy" "runtime32" ~skip:[50; 51; 53; 54; 55; 56]

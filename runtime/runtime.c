@@ -213,6 +213,8 @@ intptr_t Ls__Infix_47 (void *p, void *q) {
   ASSERT_UNBOXED("captured /:1", p);
   ASSERT_UNBOXED("captured /:2", q);
 
+  if (UNBOX(q) == 0) failure("division by zero\n");
+
   return BOX(UNBOX(p) / UNBOX(q));
 }
 
@@ -220,6 +222,8 @@ intptr_t Ls__Infix_47 (void *p, void *q) {
 intptr_t Ls__Infix_37 (void *p, void *q) {
   ASSERT_UNBOXED("captured %:1", p);
   ASSERT_UNBOXED("captured %:2", q);
+
+  if (UNBOX(q) == 0) failure("division by zero\n");
 
   return BOX(UNBOX(p) % UNBOX(q));
 }

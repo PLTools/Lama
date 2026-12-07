@@ -1,0 +1,9 @@
+-- Remainder by zero is a run-time error; here the divisor is deep in the stack (in memory in the
+-- native code) and the function has three arguments (rdx holds one on x86-64)
+fun f (a, b, c) {
+  a + (b + (c + (a + (b + (c + (a + (b + (a % c))))))))
+}
+
+var x = read (), y = read ();
+
+write (f (x, y, 0))
