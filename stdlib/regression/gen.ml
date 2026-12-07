@@ -39,7 +39,7 @@ let () =
         let lama_file = ref (Printf.sprintf "test%02d.lama" i) in
 
         let found =
-          if Sys.file_exists !lama_file && i <> 30 then (
+          if Sys.file_exists !lama_file then (
             (* cram_printfn "  $ ls ../x64"; *)
             cram_printfn
               "  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -I ../../stdlib/x64 -ds -dp test%02d.lama -o test" i;
