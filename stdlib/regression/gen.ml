@@ -1,7 +1,7 @@
 (* Run as `ocaml gen.ml` *)
 
 let count = 100
-let stdlib = ["Array"; "Buffer"; "Collection"; "Data"; "Fun"; "Lazy"; "List"; "Matcher"; "Ostap"; "Random"; "Ref"; "STM"; "Timer" ]
+let stdlib = ["Array"; "Buffer"; "Collection"; "Data"; "Fun"; "Lazy"; "List"; "Matcher"; "Ostap"; "Queue"; "Random"; "Ref"; "STM"; "Timer" ]
 let sprintf = Printf.sprintf
 
 let () =

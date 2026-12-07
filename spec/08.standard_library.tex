@@ -143,7 +143,7 @@ Random data structures generation functions.
 
 \descr{\lstinline|fun randomArray (f, n)|}{Generates a random array of \emph{deep} size \lstinline|n|. The length of the array is chosen randomly, and \lstinline|f| is intended to be an element-generating function which takes the size of the element as an argument.}
 
-\descr{\lstinline|fun split (n, k)|}{Splits a non-negative integer \lstinline|n| in \lstinline|k| random summands. Returns an array if length \lstinline|k|. \lstinline|k| has to be non-negative.}
+\descr{\lstinline|fun split (n, k)|}{Splits a non-negative integer \lstinline|n| in \lstinline|k| random summands, all but the last one positive. Returns an array of length \lstinline|k|. \lstinline|k| has to be non-negative and, unless \lstinline|n| is 0, at most \lstinline|n|; otherwise the function fails.}
 
 \newsavebox\strubox
 
@@ -157,7 +157,7 @@ Random data structures generation functions.
 \end{lstlisting}  
 \end{lrbox}
 
-\descr{\lstinline|fun structure (n, nodeSpec, leaf)|}{Generates a random tree-shaped data structure of size \lstinline|n|. \lstinline|nodeSpec| is an array of pairs \lstinline|[$k$, $f_k$]|, where $k$ is a non-negative integer and $f_k$ is a function which takes an array of length $k$ as its argument. Each pair describes a generator of a certain kind of interior node with degree $k$. \lstinline|leaf| is a zero-argument function which generates the leaves of the tree. For example, the following code
+\descr{\lstinline|fun structure (n, nodeSpec, leaf)|}{Generates a random tree-shaped data structure of size \lstinline|n|. \lstinline|nodeSpec| is an array of pairs \lstinline|[$k$, $f_k$]|, where $k$ is a non-negative integer and $f_k$ is a function which takes an array of length $k$ as its argument. Each pair describes a generator of a certain kind of interior node with degree $k$; only the kinds whose degree does not exceed the size of a subtree are chosen for it. \lstinline|leaf| is a zero-argument function which generates the leaves of the tree. For example, the following code
 
 \usebox\strubox
 
@@ -533,6 +533,19 @@ parser which behaves exactly as "\lstinline|a|", but additionally applies "\lsti
   "\lstinline|*|" and "\lstinline|/|" at the second. The semantics for these operators constructs abstract syntax trees (in this particular example the
   second argument of semantics functions is unused).
 }
+
+\section{Unit \texttt{Queue}}
+\label{sec:std:queue}
+
+The unit provides a functional queue: the operations return new queues and do not change their arguments.
+
+\descr{\lstinline|fun emptyQueue ()|}{Creates an empty queue.}
+
+\descr{\lstinline|fun isEmptyQueue (q)|}{Tests if a queue "\lstinline|q|" is empty.}
+
+\descr{\lstinline|fun enqueue (q, x)|}{Adds a value "\lstinline|x|" to the back of a queue "\lstinline|q|". Returns the new queue.}
+
+\descr{\lstinline|fun dequeue (q)|}{Takes the value at the front of a queue "\lstinline|q|". Returns a pair "\lstinline|[q', x]|" of the new queue and the value; fails if the queue is empty.}
 
 \section{Unit \texttt{Ref}}
 

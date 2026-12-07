@@ -1,0 +1,25 @@
+-- The Queue unit
+
+import Queue;
+
+var q = emptyQueue (), q1, r, i;
+
+printf ("%d\n", isEmptyQueue (q));
+for i := 1, i <= 5, i := i + 1 do q := enqueue (q, i) od;
+printf ("%d\n", isEmptyQueue (q));
+q1 := q;
+for i := 1, i <= 2, i := i + 1 do
+  r := dequeue (q);
+  q := r[0];
+  printf ("%d\n", r[1])
+od;
+q := enqueue (q, 6);
+while isEmptyQueue (q) == 0 do
+  r := dequeue (q);
+  q := r[0];
+  printf ("%d\n", r[1])
+od;
+printf ("%d\n", isEmptyQueue (q));
+-- queues are values: the earlier one still starts with 1
+printf ("%d\n", dequeue (q1)[1]);
+dequeue (q)
