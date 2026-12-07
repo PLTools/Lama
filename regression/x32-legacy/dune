@@ -1,0 +1,12 @@
+; A smoke test of the legacy x86-32 runtime (lamac -m32-legacy), built on Linux only
+
+(cram
+ (enabled_if
+  (= %{system} linux))
+ (deps
+  ../../src/Driver.exe
+  ../../runtime32/runtime.a
+  ../../runtime32/Std.i
+  ../../stdlib/x32-legacy/List.i
+  ../../stdlib/x32-legacy/List.o
+  smoke.lama))
