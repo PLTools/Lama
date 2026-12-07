@@ -1099,6 +1099,8 @@ class env cmd imports =
     val funinfo = new funinfo
     val line = None
     val end_label = ""
+    (* the numbers of the arguments of the functions defined in the unit, by their internal names *)
+    val arities = M.empty
     method show_funinfo = funinfo#show_funinfo
     method get_closure p = try funinfo#lookup_closure p with Not_found -> []
     method get_fun_closure f = funinfo#get_closure f
@@ -1339,8 +1341,13 @@ class env cmd imports =
       match m with
       | `Extern -> self
       | _ ->
-          {<fundefs = add_fun fundefs (to_fundef name' args body scope.st)>}
+          {<fundefs = add_fun fundefs (to_fundef name' args body scope.st)
+           ; arities = M.add name' (List.length args) arities>}
             #register_fun name'
+
+    (* the number of the arguments of a function, if it is defined in the unit; not known for an
+       external or imported one (an interface does not tell it) or a builtin *)
+    method arity (name : string) = M.find_opt name arities
 
     method lookup name =
       match State.eval scope.st name with
@@ -1551,6 +1558,10 @@ let compile cmd ((imports, _), p) =
             match acc with
             | Value.Fun fname ->
                 check_vararg_call ~loc:(Loc.get name) fname (List.length args);
+                Option.iter
+                  (fun expected ->
+                    check_call_arity name ~expected ~actual:(List.length args))
+                  (env#arity fname);
                 let env = env#register_call fname in
                 let env, f, code =
                   add_code

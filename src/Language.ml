@@ -58,6 +58,15 @@ module Loc =
 let report_error ?(loc=None) str =
   raise (Semantic_error (str ^ match loc with None -> "" | Some (l, c) -> Printf.sprintf " at (%d, %d)" l c));;
 
+(* A call of a function by its name, the function known (defined with its arguments, not held in a
+   variable), with a wrong number of arguments is an error, reported at the name: the compiler
+   reports it, the interpreter (-i) when it evaluates the call *)
+let check_call_arity name ~expected ~actual =
+  if expected <> actual then
+    report_error ~loc:(Loc.get name)
+      (Printf.sprintf "function \"%s\" expects %d argument%s, %d given" (Subst.subst name) expected
+         (if expected = 1 then "" else "s") actual)
+
 (* A failure of pattern matching in the interpreters (-i and -s): the position of the match, the
    value as the function "string" shows it, and the output of the program up to the failure. The
    driver reports it as the runtime does for the compiled program *)
@@ -539,6 +548,14 @@ module Expr =
       | ElemRef (b, i) ->
          eval conf k (schedule_list [b; i; Intrinsic (function (st, i, o, j::b::vs) -> (st, i, o, (Value.Elem (b, Value.to_int j))::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | Call (f, args) ->
+         (* a call of a function by its name: an error, as in the compiler, if the number of arguments
+            is wrong *)
+         (match f with
+          | Var name ->
+             (match State.eval st name with
+              | Value.FunRef (_, fargs, _, _) -> check_call_arity name ~expected:(List.length fargs) ~actual:(List.length args)
+              | _ -> ())
+          | _ -> ());
          eval conf k (schedule_list (f :: args @ [Intrinsic (fun (st, i, o, vs) ->
             let es, vs' = take (List.length args + 1) vs in
             match List.rev es with
