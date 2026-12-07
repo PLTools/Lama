@@ -155,3 +155,11 @@ unit define one, see linking.t).
   $ $VM sysargs.bc
   Error: sysargs.bc: multiple definition of global variable 'sysargs', first defined in the runtime
   [1]
+
+A function that takes more stack than there is fails when it is called, as a deep recursion does.
+
+  $ mk locals.bc "$STR" 0 '' '' "$(BEGIN 2 0)$(CONST 42)$(CALL -1 1)$DROP$(CALL 34 0)$END$(BEGIN 0 2147483647)$(CONST 0)$END$EOF"
+  $ $VM locals.bc
+  42
+  *** FAILURE: stack overflow
+  [255]

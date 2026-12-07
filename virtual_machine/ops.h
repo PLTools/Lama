@@ -3,6 +3,14 @@
 
 #include "insn.h"
 
+// The words of a call frame that CALL and CALLC push below the arguments:
+// the number of arguments, the saved bp, ip and sp
+#define FRAME_WORDS 4
+
+// The lowest address of the VM stack, set by vm.c: a function checks when it is
+// entered that the most it takes of the stack fits above it
+extern uintptr_t vm_stack_limit;
+
 void op_add(DECL_STATE);
 void op_sub(DECL_STATE);
 void op_mul(DECL_STATE);
