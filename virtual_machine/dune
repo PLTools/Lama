@@ -1,5 +1,4 @@
-; the virtual machine is built on Linux only: it relies on Linux-specific mmap flags and
-; linker options
+; the virtual machine is built on Linux only: it relies on options of the GNU linker
 
 (rule
  (target lama.exe)

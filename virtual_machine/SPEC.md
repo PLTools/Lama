@@ -749,12 +749,14 @@ The first instruction of a unit is the `BEGIN` of its top-level code, which the 
 ### Implementation notes
 
 ```text
-[op_begin][n_args][n_locals]
+[op_begin][n_args][n_locals][frame_size]
 ```
 
 `BEGIN` checks that the call passed `n_args` arguments (the number that `CALL` or `CALLC` stored in the frame) and fails otherwise with `*** FAILURE: Function called with incorrect arguments count. Expected: <n_args>. Actual: <passed>` and exit code `255`.
 
-`<ip, sp, bp>` → `<ip + 3, sp - n_locals, bp>`
+`frame_size` is computed during decoding: the most, in bytes, that the function takes of the stack below its frame: `(n_locals + max_depth + 4) * 8`, where `max_depth` is the largest depth of its operand stack, and 4 the words of the frame that `CALL` and `CALLC` push for a function that it calls. `op_begin` checks with a single comparison that so much stack is left; if not, the program fails with `*** FAILURE: stack overflow` and exit code 255.
+
+`<ip, sp, bp>` → `<ip + 4, sp - n_locals, bp>`
 
 ## BEGIN_CLOSURE
 
@@ -787,12 +789,12 @@ Each local slot is initialized to `BOX(0)`. Every `CLOSURE` that targets that en
 ### Implementation notes
 
 ```text
-[op_begin_closure][n_args][n_locals]
+[op_begin_closure][n_args][n_locals][frame_size]
 ```
 
-`n_captured` is validated during decoding and is not carried into the threaded representation. The number of the arguments is checked as by [BEGIN](#begin).
+`n_captured` is validated during decoding and is not carried into the threaded representation. The number of the arguments is checked and `frame_size` is as for [BEGIN](#begin).
 
-`<ip, sp, bp>` → `<ip + 3, sp - n_locals, bp>`
+`<ip, sp, bp>` → `<ip + 4, sp - n_locals, bp>`
 
 ## CLOSURE
 

@@ -101,6 +101,7 @@ typedef enum { LIVE, BARRIER } reach_state;
 typedef struct {
   int32_t depth;
   reach_state state;
+  int32_t max_depth; // The largest depth in the current function
 } stack_validation;
 
 typedef struct {
@@ -137,6 +138,7 @@ typedef struct {
 
   func_ctx func;
   int32_t func_idx; // Current function entry offset (-1 outside any function)
+  size_t frame_size_idx; // Index of the frame size operand of its BEGIN
 } decode_ctx;
 
 static void decode_ctx_init(decode_ctx *ctx, const bytecode *bc,
@@ -579,6 +581,9 @@ static bool validate_call_arity(const bytecode *bc, int32_t target_off,
     VM_DEBUG("  DEPTH: %d -> %d (+%d)\n", ctx->sv.depth, ctx->sv.depth + (n),  \
              (n));                                                             \
     ctx->sv.depth += (n);                                                      \
+    if (ctx->sv.depth > ctx->sv.max_depth) {                                   \
+      ctx->sv.max_depth = ctx->sv.depth;                                       \
+    }                                                                          \
   } while (0)
 #define DEPTH_DEC(n)                                                           \
   do {                                                                         \
@@ -1106,6 +1111,7 @@ static bool decode_internal(decode_ctx *ctx) {
         n_args = 0;
       }
       ctx->sv.depth = 0;
+      ctx->sv.max_depth = 0;
 
       ctx->func =
           (func_ctx){.n_args = n_args, .n_locals = n_locals, .n_captured = 0};
@@ -1113,6 +1119,8 @@ static bool decode_internal(decode_ctx *ctx) {
       EMIT_FUNC(op_begin);
       EMIT_NUM(n_args);
       EMIT_NUM(n_locals);
+      ctx->frame_size_idx = ctx->code.len;
+      EMIT_ANUM(0); // the frame size, set at END
 
       break;
     }
@@ -1129,6 +1137,7 @@ static bool decode_internal(decode_ctx *ctx) {
         goto cleanup;
       }
       ctx->sv.depth = 0;
+      ctx->sv.max_depth = 0;
 
       ctx->func = (func_ctx){
           .n_args = n_args, .n_locals = n_locals, .n_captured = n_captured};
@@ -1136,6 +1145,8 @@ static bool decode_internal(decode_ctx *ctx) {
       EMIT_FUNC(op_begin_closure);
       EMIT_NUM(n_args);
       EMIT_NUM(n_locals);
+      ctx->frame_size_idx = ctx->code.len;
+      EMIT_ANUM(0); // the frame size, set at END
 
       break;
     }
@@ -1248,6 +1259,14 @@ static bool decode_internal(decode_ctx *ctx) {
                     ctx->sv.depth);
       }
       EMIT_FUNC(op_end);
+      // The most that the function takes of the stack below its frame,
+      // checked by its BEGIN: its locals, its operand stack, and the frame of
+      // a function it calls, which CALL and CALLC push before the callee
+      // checks its own (and which covers the slot below the top that SEXP and
+      // CLOSURE use). The words are fewer than 2^31 + the bytes of the code.
+      ctx->code.data[ctx->frame_size_idx].anum =
+          ((intptr_t)ctx->func.n_locals + ctx->sv.max_depth + FRAME_WORDS) *
+          (intptr_t)sizeof(intptr_t);
       ctx->sv.state = BARRIER;
       ctx->func = (func_ctx){.n_captured = -1};
       ctx->func_idx = -1;

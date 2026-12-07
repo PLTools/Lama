@@ -54,6 +54,11 @@ The options of the VM come before the unit: everything after it is passed to the
 arguments that start with `-` (`./lama.exe Main.bc -d` runs `Main` with the argument `-d`). `--`
 ends the options too.
 
+The stack of the VM is 3 times the limit of the stack of the process (`ulimit -s`; 4 GiB if there
+is no limit): a program recurses at least as deep as when it is compiled to x86-64 code, except
+through tail calls, which x86-64 code turns into jumps. A deeper recursion fails with
+`*** FAILURE: stack overflow` and exit code 255.
+
 The VM checks every unit when it loads it, and links the units: a malformed file, an undefined
 function or global variable, or a public symbol defined twice (or defined by the runtime too) is an
 error, reported as `Error: <file>: ...`, with exit code 1 (see [Loading](SPEC.md#loading)).
