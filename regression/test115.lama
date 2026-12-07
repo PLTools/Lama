@@ -1,0 +1,39 @@
+-- Integer constants of all sizes, up to the bounds of the integer range: in registers, spilled to
+-- the stack (nested expressions), as arguments and in patterns
+
+fun id (x) { x }
+
+fun classify (x) {
+  case x of
+    4611686018427387903  -> 1
+  | -4611686018427387903 -> 2
+  | 2147483648           -> 3
+  | -2147483649          -> 4
+  | 1073741824           -> 5
+  | _                    -> 0
+  esac
+}
+
+write (2147483647);
+write (2147483648);
+write (-2147483648);
+write (-2147483649);
+write (4294967297);
+write (10000000000 / 3);
+write (2305843009213693951);
+write (2305843009213693952);
+write (4611686018427387903);
+write (-2305843009213693953);
+write (-4611686018427387903);
+write (-4611686018427387903 - 1);
+write (1 + (2 + (3 + (4 + (5 + 1073741824)))));
+write (1 + (2 + (3 + (4 + (5 + 2147483647)))));
+write (1 + (2 + (3 + (4 + (5 - 1073741825)))));
+write (1 + (2 + (3 + (4 + (5 + 4611686018427387800)))));
+write (id (4611686018427387903) - 4611686018427387902);
+write (classify (4611686018427387903));
+write (classify (-4611686018427387903));
+write (classify (2147483648));
+write (classify (-2147483649));
+write (classify (1073741824));
+write (classify (7))

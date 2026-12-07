@@ -1283,9 +1283,8 @@ let run_parser cmd =
     "true"; "false"; "lazy"; "eta"; "syntax"]
   in
   Util.parse
-    (object
+    (object (self)
        inherit Matcher.t s
-       inherit Util.Lexers.decimal s
        inherit Util.Lexers.string s
        inherit Util.Lexers.char   s
        inherit Util.Lexers.infix  s
@@ -1299,6 +1298,14 @@ let run_parser cmd =
 
        method getLIDENT : 'b. (String.t -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
          fun k -> lident#getIdent (fun s self -> k (String.map (function '\'' -> '$' | c -> c) s) self)
+
+       (* as Util.Lexers.decimal, but a constant outside the integer range is an error, not an exception *)
+       method getDECIMAL : 'b. (int -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
+         fun k -> self#regexp "decimal constant" "-?[0-9]+"
+                    (fun (m, loc) s ->
+                       match int_of_string_opt m with
+                       | Some n -> k n s
+                       | None   -> report_error ~loc:(Some loc) (Printf.sprintf "integer constant %s is out of range" m))
      end
     )
     (if cmd#is_workaround then ostap (p:!(constparse cmd) -EOF)  else ostap (p:!(parse cmd) -EOF))

@@ -28,6 +28,7 @@ typedef enum {
   OP_DUP = 0x19,
   OP_SWAP = 0x1A,
   OP_ELEM = 0x1B,
+  OP_CONST64 = 0x1C,
   OP_LD_GLO = 0x20,
   OP_LD_LOC = 0x21,
   OP_LD_ARG = 0x22,

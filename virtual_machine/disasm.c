@@ -2,6 +2,7 @@
 #include "bytecode.h"
 #include "opcodes.h"
 
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -72,6 +73,10 @@ static void disassemble(FILE *f, const bytecode *bc) {
 
     case OP_CONST:
       fprintf(f, "%s\t%d", opcode_to_string(x), reader_i32(&reader));
+      break;
+
+    case OP_CONST64:
+      fprintf(f, "%s\t%" PRId64, opcode_to_string(x), reader_i64(&reader));
       break;
 
     case OP_STRING:
