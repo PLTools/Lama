@@ -1,0 +1,10 @@
+  $ ../../src/Driver.exe -64 -runtime ../../runtime -I ../../runtime ../test113.lama -o test113
+  $ ./test113 < ../test113.input
+  1
+  2
+  0
+  10
+  20
+  1132
+  2132
+  1353
