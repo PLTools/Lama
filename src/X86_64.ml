@@ -463,7 +463,7 @@ let safepoint_functions =
 (* For vararg functions where we pass them in the stdlib function using va_list,
    we have to unbox values to print them correctly.
    For this we have special assemply functions in `printf.S`.
-   We additionally pass them amount of arguments to unbox using register r11. *)
+   They get the number of all the arguments in r11, as every function does. *)
 let vararg_functions =
   List.map (fun (f, n) -> (labeled f, n)) SM.vararg_functions
 
@@ -573,18 +573,9 @@ let compile_call env ?fname nargs tail =
       let y, env = env#allocate in
       (env, [ Mov (rax, y) ])
     in
-    let add_argc_counter =
-      let argc_before_vararg =
-        Option.bind fname (fun fname -> List.assoc_opt fname vararg_functions)
-      in
-      match argc_before_vararg with
-      (* For vararg functions we add counter of only vararg argumnets.
-         It is used in assembly to unbox them. *)
-      | Some argc -> [ Mov (L (nargs - argc), r11) ]
-      (* For all functions in debug mode we add arguments counter.
-         It is checked in the prologue of the function. *)
-      | None -> [ Mov (L nargs, r11) ]
-    in
+    (* The number of the arguments: checked in the prologue of a function in debug mode, and used by
+       the wrappers of the variadic functions in printf.S, which may also be called as closures *)
+    let add_argc_counter = [ Mov (L nargs, r11) ] in
     let stack_slots, env, setup_args_code = setup_arguments env nargs in
     let push_registers, pop_registers = protect_registers env in
     let align_prologue, align_epilogue =
