@@ -1,0 +1,4 @@
+-- the number of arguments of an imported function is not known at compile time
+import CallLib;
+write (add (1, 2));
+write (add (1))

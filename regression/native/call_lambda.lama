@@ -1,0 +1,4 @@
+fun mk (y) { fun (a, b) { a + b + y } }
+var f = mk (1);
+write (f (10, 20));
+write (f (10, 20, 30))

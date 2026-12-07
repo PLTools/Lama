@@ -1254,6 +1254,13 @@ _Noreturn void Bmatch_failure (void *v, char *fname, intptr_t line, intptr_t col
           stringBuf.contents);
 }
 
+// A call of a value that is not a closure
+_Noreturn void Bcall_failure (void *v) {
+  createStringBuf();
+  printValue(v);
+  failure("called value is not a function: %s\n", stringBuf.contents);
+}
+
 extern void * /*Lstrcat*/ Li__Infix_4343 (intptr_t* args /* void *a, void *b */) {
   data *da;
   data *db;
