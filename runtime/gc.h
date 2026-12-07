@@ -39,7 +39,12 @@
 #define EXTRA_ROOM_HEAP_COEFFICIENT 2
 #define MINIMUM_HEAP_CAPACITY (553246 * 2)
 // address space reserved for the heap at start-up (halved until mmap succeeds); the heap never moves
-#define HEAP_RESERVE_MAX_BYTES ((size_t)64 << 30)
+#if SIZE_MAX > 0xFFFFFFFFu
+#  define HEAP_RESERVE_MAX_BYTES ((size_t)64 << 30)
+#else
+// a 32-bit process has at most 4 GiB of address space
+#  define HEAP_RESERVE_MAX_BYTES ((size_t)1 << 30)
+#endif
 
 #include <stdbool.h>
 

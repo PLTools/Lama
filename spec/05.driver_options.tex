@@ -45,6 +45,11 @@ Additionally, the following options can be given to the driver:
 \item "\texttt{-ds}"~--- forces the driver to sump stack machine code. The option is only in effect in stack interpreter or
   native mode. The dump is written in the file "\texttt{.sm}".
 \item "\texttt{-g}"~--- compile with debug information (see Section~\ref{sec:debugging}).
+\item "\texttt{-64}"~--- generate \textsc{x86-64} code (the default).
+\item "\texttt{-32}"~--- generate \textsc{x86-32} code (\textsc{GNU/Linux} only), linked with the same runtime library built for \textsc{x86-32}
+  (see Chapter~\ref{sec:limitations} for its limitations).
+\item "\texttt{-m32-legacy}"~--- generate \textsc{x86-32} code for the legacy runtime library of the previous versions, which is
+  kept for reference (\textsc{GNU/Linux} only).
 \item "\texttt{-v}"~--- makes the driver to print the version of the compiler.
 \item "\texttt{-h}"~--- makes the driver to print the help on the options.
 \end{itemize}
