@@ -327,7 +327,7 @@ module Pattern =
                                                       | [] -> Const 0
                                                       | _  -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) ps (Const 0)
                                                      }
-      | l:$ x:LIDENT y:(-"@" parse)?                 {Loc.attach x l#coord; match y with None -> Named (x, Wildcard) | Some y -> Named (x, y)}
+      | x:LIDENT y:(-"@" parse)?                     {match y with None -> Named (x, Wildcard) | Some y -> Named (x, y)}
       | s:("-")? c:DECIMAL                           {Const (match s with None -> c | _ -> ~-c)}
       | s:STRING                                     {String s}
       | c:CHAR                                       {Const  (Char.code c)}
@@ -755,7 +755,7 @@ module Expr =
                                                                                                               | None -> []
                                                                                                               | Some args -> args))
                                                                                         }
-      | l:$ x:LIDENT {Loc.attach x l#coord; if notRef atr then ignore atr (Var x) else Ref x}
+      | x:LIDENT {if notRef atr then ignore atr (Var x) else Ref x}
 
       | {isVoid atr} => %"skip" {materialize atr Skip}
 
@@ -850,8 +850,7 @@ module Expr =
         | Some `Rep  -> Call (Var "rep" , [s])
         | Some `Rep0 -> Call (Var "rep0", [s])
       };
-      syntaxPrimary[infix]: l:$ p:LIDENT args:(-"[" !(Util.list0)[parse infix Val] -"]")* {
-        Loc.attach p l#coord;
+      syntaxPrimary[infix]: p:LIDENT args:(-"[" !(Util.list0)[parse infix Val] -"]")* {
         List.fold_left (fun acc args -> Call (acc, args)) (Var p) args
       }
       | -"(" syntax[infix] -")"
@@ -873,7 +872,7 @@ module Expr =
       | "[" es:!(Util.list0)[constexpr] "]"                {Array es}
       | "{" es:!(Util.list0)[constexpr] "}"                {match es with [] -> Const 0 | _  -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) es (Const 0)}
       | t:UIDENT args:(-"(" !(Util.list)[constexpr] -")")? {Sexp (t, match args with None -> [] | Some args -> args)}
-      | l:$ x:LIDENT                                       {Loc.attach x l#coord; Var x}
+      | x:LIDENT                                           {Var x}
       | -"(" constexpr -")"
     )
     (* end of the workaround *)
@@ -1029,8 +1028,7 @@ module Definition =
 
     ostap (
       (* Workaround until Ostap starts to memoize properly *)
-      const_var: l:$ name:LIDENT "=" value:!(Expr.constexpr) {
-        Loc.attach name l#coord;
+      const_var: name:LIDENT "=" value:!(Expr.constexpr) {
         name, (`Public, `Variable (Some value))
        };
       constdef: %"public" d:!(Util.list (const_var)) ";" {d}
@@ -1039,7 +1037,7 @@ module Definition =
 
     let [@ocaml.warning "-26"] makeParser env exprBasic exprScope =
     let ostap (
-      arg : l:$ x:LIDENT {Loc.attach x l#coord; x};
+      arg : x:LIDENT {x};
       position[pub][ass][coord][newp]:
         %"at" s:INFIX {match ass with
                        | `Nona -> Infix.at coord s newp pub
@@ -1047,7 +1045,7 @@ module Definition =
            }
         | f:(%"before" {Infix.before} | %"after" {Infix.after}) s:INFIX {f coord s newp ass pub};
       head[infix]:
-        m:(%"external" {`Extern} | %"public" e:(%"external")? {match e with None -> `Public | _ -> `PublicExtern})? %"fun" l:$ name:LIDENT {Loc.attach name l#coord; unopt_mod m, name, name, infix, false}
+        m:(%"external" {`Extern} | %"public" e:(%"external")? {match e with None -> `Public | _ -> `PublicExtern})? %"fun" name:LIDENT {unopt_mod m, name, name, infix, false}
     |   m:(%"public" {`Public})? ass:(%"infix" {`Nona} | %"infixl" {`Lefta} | %"infixr" {`Righta})
         l:$ op:(s:INFIX {s})
         md:position[match m with Some _ -> true | _ -> false][ass][l#coord][op] {
@@ -1059,7 +1057,6 @@ module Definition =
           | `Fail msg  -> report_error ~loc:(Some l#coord) msg
       };
       local_var[m][infix]: l:$ name:LIDENT value:(-"=" exprBasic[infix][Expr.Val])? {
-        Loc.attach name l#coord;
         match m, value with
         | `Extern, Some _ -> report_error ~loc:(Some l#coord) (Printf.sprintf "initial value for an external variable \"%s\" can not be specified" name)
         | _               -> name, (m,`Variable value)
@@ -1299,8 +1296,15 @@ let run_parser cmd =
         Matcher.Skip.nestedComment "(*" "*)"
        ] s
 
+       (* Each identifier is located where it starts (the errors about names report this location);
+          the stream after it is at its end, on the same line. The coordinate of the stream before it
+          would not do: that is the end of the previous token, before the blanks and comments *)
        method getLIDENT : 'b. (String.t -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
-         fun k -> lident#getIdent (fun s self -> k (String.map (function '\'' -> '$' | c -> c) s) self)
+         fun k -> lident#getIdent (fun s after ->
+                    let x = String.map (function '\'' -> '$' | c -> c) s in
+                    let line, col = after#coord in
+                    Loc.attach x (line, col - String.length s);
+                    k x after)
 
        (* as Util.Lexers.decimal, but a constant outside the integer range is an error, not an exception *)
        method getDECIMAL : 'b. (int -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
