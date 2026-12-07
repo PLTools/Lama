@@ -66,6 +66,10 @@ There are two postfix forms of expressions:
 \item array element selection, designated as "\lstinline|[$index$]|".
 \end{itemize}
 
+A call of a function with a number of arguments other than that of its parameters is an error: a compile-time error if the function is called
+directly, by the name of a function defined in the same compilation unit, and a run-time failure otherwise (for example, for a functional value
+held in a variable).
+
 Also, see postfix ``dot'' notation (Section~\ref{sec:dot-notation}).
 
 Multiple postfixes are allowed, for example
