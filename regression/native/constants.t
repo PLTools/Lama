@@ -1,7 +1,7 @@
 Integer constants compiled to native code (the program is in ../, where it runs on the interpreter
-and the VM). The macOS linker warning is filtered out, as in frame.t.
+and the VM).
 
-  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime ../test115.lama -o test115 2>&1 | sed '/-ld_classic is deprecated/d'
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime ../test115.lama -o test115
   $ ./test115
   2147483647
   2147483648
