@@ -42,7 +42,9 @@ comes before linking, so the x86-32 targets need no runtime of their own here.
 
 The arguments before the variadic ones are enough:
 
-  $ echo 'var f = fopen ("out", "w"); fprintf (f, "%s\n", sprintf ("ok")); fclose (f); printf ("%s", fread ("out"))' > enough.lama
+  $ cat > enough.lama <<'EOF'
+  > var f = fopen ("out", "w"); fprintf (f, "%s\n", sprintf ("ok")); fclose (f); printf ("%s", fread ("out"))
+  > EOF
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime enough.lama -o enough
   $ ./enough
   ok
