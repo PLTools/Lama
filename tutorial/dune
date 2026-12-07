@@ -3,13 +3,13 @@
  (targets Expressions.x32.exe)
 ;  (enabled_if (= %{ocaml-config:os_type} "linux"))
  (enabled_if (= %{system} "linux"))
- (deps (:lama Expressions.lama) ../runtime32/runtime.a ../stdlib/x32/Fun.i)
+ (deps (:lama Expressions.lama) ../runtime/x32/runtime.a ../stdlib/x32/Fun.i)
  (mode
   (promote (until-clean)))
  (action
   (setenv
    LAMA
-   "../runtime32"
+   "../runtime/x32"
    (run
     %{project_root}/src/Driver.exe
     -32
@@ -17,7 +17,7 @@
     -I
     ../stdlib/x32
     -runtime
-    ../runtime32
+    ../runtime/x32
     -o
     %{targets}))))
 
@@ -46,13 +46,13 @@
  (targets Functions.x32.exe)
 ;  (enabled_if (= %{ocaml-config:os_type} "linux"))
  (enabled_if (= %{system} "linux"))
- (deps (:lama Functions.lama) ../runtime32/runtime.a ../stdlib/x32/Fun.i)
+ (deps (:lama Functions.lama) ../runtime/x32/runtime.a ../stdlib/x32/Fun.i)
  (mode
   (promote (until-clean)))
  (action
   (setenv
    LAMA
-   "../runtime32"
+   "../runtime/x32"
    (run
     %{project_root}/src/Driver.exe
     -32
@@ -60,7 +60,7 @@
     -I
     ../stdlib/x32
     -runtime
-    ../runtime32
+    ../runtime/x32
     -o
     %{targets}))))
 
@@ -89,13 +89,13 @@
  (targets Hello.x32.exe)
 ;  (enabled_if (= %{ocaml-config:os_type} "linux"))
  (enabled_if (= %{system} "linux"))
- (deps (:lama Hello.lama) ../runtime32/runtime.a ../stdlib/x32/Fun.i)
+ (deps (:lama Hello.lama) ../runtime/x32/runtime.a ../stdlib/x32/Fun.i)
  (mode
   (promote (until-clean)))
  (action
   (setenv
    LAMA
-   "../runtime32"
+   "../runtime/x32"
    (run
     %{project_root}/src/Driver.exe
     -32
@@ -103,7 +103,7 @@
     -I
     ../stdlib/x32
     -runtime
-    ../runtime32
+    ../runtime/x32
     -o
     %{targets}))))
 
@@ -132,13 +132,13 @@
  (targets PatternMatching.x32.exe)
 ;  (enabled_if (= %{ocaml-config:os_type} "linux"))
  (enabled_if (= %{system} "linux"))
- (deps (:lama PatternMatching.lama) ../runtime32/runtime.a ../stdlib/x32/Fun.i)
+ (deps (:lama PatternMatching.lama) ../runtime/x32/runtime.a ../stdlib/x32/Fun.i)
  (mode
   (promote (until-clean)))
  (action
   (setenv
    LAMA
-   "../runtime32"
+   "../runtime/x32"
    (run
     %{project_root}/src/Driver.exe
     -32
@@ -146,7 +146,7 @@
     -I
     ../stdlib/x32
     -runtime
-    ../runtime32
+    ../runtime/x32
     -o
     %{targets}))))
 
@@ -175,13 +175,13 @@
  (targets Values.x32.exe)
 ;  (enabled_if (= %{ocaml-config:os_type} "linux"))
  (enabled_if (= %{system} "linux"))
- (deps (:lama Values.lama) ../runtime32/runtime.a ../stdlib/x32/Fun.i)
+ (deps (:lama Values.lama) ../runtime/x32/runtime.a ../stdlib/x32/Fun.i)
  (mode
   (promote (until-clean)))
  (action
   (setenv
    LAMA
-   "../runtime32"
+   "../runtime/x32"
    (run
     %{project_root}/src/Driver.exe
     -32
@@ -189,7 +189,7 @@
     -I
     ../stdlib/x32
     -runtime
-    ../runtime32
+    ../runtime/x32
     -o
     %{targets}))))
 
