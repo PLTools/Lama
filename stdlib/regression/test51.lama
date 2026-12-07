@@ -1,0 +1,25 @@
+-- string prints long chains of S-expressions and arrays without overflowing the C stack
+fun chain (n) {
+  var l = Nil, i;
+  for i := 0, i < n, i := i + 1 do l := Cons (i % 10, l) od;
+  l
+}
+
+fun nested (n) {
+  var a = [], i;
+  for i := 0, i < n, i := i + 1 do a := [i % 10, a] od;
+  a
+}
+
+var n = 300000, s;
+
+s := string (chain (n));
+printf ("%d %s\n", s.length, substring (s, 0, 30));
+s := string (nested (n));
+printf ("%d %s\n", s.length, substring (s, 0, 30));
+s := string (1 : 2 : chain (n));
+printf ("%d %s\n", s.length, substring (s, 0, 30));
+
+printf ("%s\n", string (Cons (1, Cons ([2, [3, []]], Pair (Nil, 4 : 5 : Cons (6, Nil))))));
+printf ("%s\n", string ([1, "a", {}, [], {[2], 3 : 4}, A (B (C (D)))]));
+printf ("%s\n", string ({1, {2, {3}}}))

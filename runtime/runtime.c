@@ -393,54 +393,89 @@ static bool is_proper_list (void *p) {
   }
 }
 
+// The closing brackets that printValue owes: a stack, in a local buffer while it is short
+typedef struct {
+  char  *contents;
+  size_t len, cap;
+  char   local[32];
+} Closers;
+
+static void pushCloser (Closers *c, char closer) {
+  if (c->len == c->cap) {
+    size_t cap      = 2 * c->cap;
+    char  *contents = c->contents == c->local ? malloc(cap) : realloc(c->contents, cap);
+
+    if (contents == NULL) failure("string buffer: out of memory\n");
+    if (c->contents == c->local) memcpy(contents, c->local, c->len);
+    c->contents = contents;
+    c->cap      = cap;
+  }
+  c->contents[c->len++] = closer;
+}
+
+// The last field of an aggregate is printed in the loop, not by a recursive call, so that long
+// chains such as Cons (1, Cons (2, ...)) do not overflow the C stack; the brackets that close the
+// aggregates entered this way are printed at the end.
 static void printValue (void *p) {
+  Closers   closers;
   data     *a;
-  uintptr_t i;
-  if (UNBOXED(p)) {
-    printStringBuf("%" PRIdPTR, UNBOX(p));
-  } else {
+  uintptr_t i, n;
+
+  closers.contents = closers.local;
+  closers.len      = 0;
+  closers.cap      = sizeof(closers.local);
+
+  for (;;) {
+    if (UNBOXED(p)) {
+      printStringBuf("%" PRIdPTR, UNBOX(p));
+      break;
+    }
+
     if (!is_valid_heap_pointer(p)) {
       printStringBuf("0x%" PRIxPTR, (uintptr_t)p);
-      return;
+      break;
     }
 
     a = TO_DATA(p);
+    n = LEN(a->data_header);
+
+    // the fields of a closure, an array or an S-expression; the last one is printed in the loop
+    intptr_t *fields;
+    char      closer;
 
     switch (TAG(a->data_header)) {
       case STRING_TAG:
         appendStringBuf("\"", 1);
-        appendStringBuf(a->contents, LEN(a->data_header));
+        appendStringBuf(a->contents, n);
         appendStringBuf("\"", 1);
+        fields = NULL;
         break;
 
-      case CLOSURE_TAG: {
-
-        printStringBuf("<closure ");
-        for (i = 0; i < LEN(a->data_header); i++) {
-          if (i) printValue((void *)((intptr_t *)a->contents)[i]);
-          else printStringBuf("0x%" PRIxPTR, (uintptr_t)((intptr_t *)a->contents)[i]);
-          if (i != LEN(a->data_header) - 1) printStringBuf(", ");
-        }
-        printStringBuf(">");
+      case CLOSURE_TAG:
+        // the first field is the code address
+        printStringBuf("<closure 0x%" PRIxPTR, (uintptr_t)((intptr_t *)a->contents)[0]);
+        if (n > 1) printStringBuf(", ");
+        else printStringBuf(">");
+        fields = n > 1 ? (intptr_t *)a->contents : NULL;
+        i      = 1;
+        closer = '>';
         break;
-      }
-      case ARRAY_TAG: {
+
+      case ARRAY_TAG:
         printStringBuf("[");
-        for (i = 0; i < LEN(a->data_header); i++) {
-          printValue((void *)((intptr_t *)a->contents)[i]);
-          if (i != LEN(a->data_header) - 1) printStringBuf(", ");
-        }
-        printStringBuf("]");
+        if (n == 0) printStringBuf("]");
+        fields = n > 0 ? (intptr_t *)a->contents : NULL;
+        i      = 0;
+        closer = ']';
         break;
-      }
 
       case SEXP_TAG: {
-        sexp *sa = (sexp *)a;
         // a list; a tail that is not a list is printed after '|': {1, 2 | 3}
-        intptr_t n = cons_fields(p);
-        if (n == 0 || n == 2) {
+        intptr_t cn = cons_fields(p);
+        fields      = NULL;
+        if (cn == 0 || cn == 2) {
           printStringBuf("{");
-          for (void *cell = p; n == 2;) {
+          for (void *cell = p; cn == 2;) {
             printValue(cons_head(cell));
             void    *tail = cons_tail(cell);
             intptr_t tn   = tail == (void *)BOX(0) ? 0 : cons_fields(tail);
@@ -449,30 +484,44 @@ static void printValue (void *p) {
               printStringBuf(", ");
               cell = tail;
             } else {
+              // the tail, the last field of the cell, is printed in the loop
               printStringBuf(" | ");
-              printValue(tail);
+              fields = (intptr_t *)TO_SEXP(cell)->contents;
+              n      = 2;
+              i      = 1;
+              closer = '}';
               break;
             }
           }
-          printStringBuf("}");
+          if (fields == NULL) printStringBuf("}");
         } else {
-          char *tag = de_hash((intptr_t)sa->tag);
-          printStringBuf("%s", tag);
-          sexp *sexp_a = (sexp *)a;
-          if (LEN(a->data_header)) {
+          printStringBuf("%s", de_hash((intptr_t)TO_SEXP(p)->tag));
+          if (n) {
             printStringBuf(" (");
-            for (i = 0; i < LEN(sexp_a->data_header); i++) {
-              printValue((void *)((intptr_t *)sexp_a->contents)[i]);
-              if (i != LEN(sexp_a->data_header) - 1) printStringBuf(", ");
-            }
-            printStringBuf(")");
+            fields = (intptr_t *)TO_SEXP(p)->contents;
+            i      = 0;
+            closer = ')';
           }
         }
       } break;
 
-      default: printStringBuf("*** invalid data_header: 0x%" PRIxPTR " ***", TAG(a->data_header));
+      default:
+        printStringBuf("*** invalid data_header: 0x%" PRIxPTR " ***", TAG(a->data_header));
+        fields = NULL;
     }
+
+    if (fields == NULL) break;
+
+    for (; i < n - 1; i++) {
+      printValue((void *)fields[i]);
+      printStringBuf(", ");
+    }
+    pushCloser(&closers, closer);
+    p = (void *)fields[n - 1];
   }
+
+  while (closers.len) appendStringBuf(&closers.contents[--closers.len], 1);
+  if (closers.contents != closers.local) free(closers.contents);
 }
 
 static void stringcat (void *p) {
@@ -725,64 +774,72 @@ extern intptr_t LflatCompare (void *p, void *q) {
   } else return BOX(1);
 }
 
+// The last fields of two aggregates are compared in the loop, not by a recursive call: long chains,
+// such as lists, do not overflow the C stack.
 extern intptr_t Lcompare (void *p, void *q) {
 #define COMPARE_AND_RETURN(x, y)                                                                   \
   do                                                                                               \
     if (x != y) return box_diff((intptr_t)(x), (intptr_t)(y));                                     \
   while (0)
 
-  if (p == q) return BOX(0);
+  for (;;) {
+    if (p == q) return BOX(0);
 
-  if (UNBOXED(p)) {
-    if (UNBOXED(q)) return box_diff(UNBOX(p), UNBOX(q));
-    else return BOX(-1);
-  } else if (UNBOXED(q)) return BOX(1);
-  else {
-    if (is_valid_heap_pointer(p)) {
-      if (is_valid_heap_pointer(q)) {
-        data *a = TO_DATA(p), *b = TO_DATA(q);
-        intptr_t ta = TAG(a->data_header), tb = TAG(b->data_header);
-        intptr_t la = LEN(a->data_header), lb = LEN(b->data_header);
-        intptr_t i;
-        intptr_t shift = 0;
+    if (UNBOXED(p)) {
+      if (UNBOXED(q)) return box_diff(UNBOX(p), UNBOX(q));
+      else return BOX(-1);
+    } else if (UNBOXED(q)) return BOX(1);
 
-        COMPARE_AND_RETURN(ta, tb);
+    if (!is_valid_heap_pointer(p)) {
+      if (is_valid_heap_pointer(q)) return BOX(1);
+      else return box_diff((intptr_t)p, (intptr_t)q);
+    } else if (!is_valid_heap_pointer(q)) return BOX(-1);
 
-        switch (ta) {
-          case STRING_TAG: return BOX(strcmp(a->contents, b->contents));
+    data *a = TO_DATA(p), *b = TO_DATA(q);
+    intptr_t ta = TAG(a->data_header), tb = TAG(b->data_header);
+    intptr_t la = LEN(a->data_header), lb = LEN(b->data_header);
+    intptr_t i;
+    intptr_t shift = 0;
 
-          case CLOSURE_TAG:
-            COMPARE_AND_RETURN(((void **)a->contents)[0], ((void **)b->contents)[0]);
-            COMPARE_AND_RETURN(la, lb);
-            i = 1;
-            break;
+    COMPARE_AND_RETURN(ta, tb);
 
-          case ARRAY_TAG:
-            COMPARE_AND_RETURN(la, lb);
-            i = 0;
-            break;
+    switch (ta) {
+      case STRING_TAG: return BOX(strcmp(a->contents, b->contents));
 
-          case SEXP_TAG: {
-            intptr_t tag_a = TO_SEXP(p)->tag, tag_b = TO_SEXP(q)->tag;
-            COMPARE_AND_RETURN(tag_a, tag_b);
-            COMPARE_AND_RETURN(la, lb);
-            i     = 0;
-            shift = 1;
-            break;
-          }
+      case CLOSURE_TAG:
+        COMPARE_AND_RETURN(((void **)a->contents)[0], ((void **)b->contents)[0]);
+        COMPARE_AND_RETURN(la, lb);
+        i = 1;
+        break;
 
-          default: failure("invalid data_header %" PRIdPTR " in compare *****\n", ta);
-        }
+      case ARRAY_TAG:
+        COMPARE_AND_RETURN(la, lb);
+        i = 0;
+        break;
 
-        for (; i < la; i++) {
-          intptr_t c = Lcompare(((void **)a->contents)[i + shift], ((void **)b->contents)[i + shift]);
-          if (c != BOX(0)) return c;
-        }
-        return BOX(0);
-      } else return BOX(-1);
-    } else if (is_valid_heap_pointer(q)) return BOX(1);
-    else return box_diff((intptr_t)p, (intptr_t)q);
+      case SEXP_TAG: {
+        intptr_t tag_a = TO_SEXP(p)->tag, tag_b = TO_SEXP(q)->tag;
+        COMPARE_AND_RETURN(tag_a, tag_b);
+        COMPARE_AND_RETURN(la, lb);
+        i     = 0;
+        shift = 1;
+        break;
+      }
+
+      default: failure("invalid data_header %" PRIdPTR " in compare *****\n", ta);
+    }
+
+    if (i >= la) return BOX(0);
+
+    for (; i < la - 1; i++) {
+      intptr_t c = Lcompare(((void **)a->contents)[i + shift], ((void **)b->contents)[i + shift]);
+      if (c != BOX(0)) return c;
+    }
+
+    p = ((void **)a->contents)[la - 1 + shift];
+    q = ((void **)b->contents)[la - 1 + shift];
   }
+#undef COMPARE_AND_RETURN
 }
 
 extern void *Belem (void *p, intptr_t i) {
