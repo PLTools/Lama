@@ -15,7 +15,8 @@ write (s[1]);
 write (length ("a""b"));
 write ("a""b"[1]);
 write (length ("é"));
-write ("é"[0] - "é"[1]);   -- the two bytes of UTF-8 (a difference: chars may be signed)
+write ("é"[0]);
+write ("é"[1]);
 case "p\tq" of "p\tq" -> write (1) | _ -> write (0) esac;
 case "p	q" of "p\tq" -> write (1) | _ -> write (0) esac;
 case "p\nq" of "p
