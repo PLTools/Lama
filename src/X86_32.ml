@@ -662,7 +662,8 @@ let compile cmd env imports code =
 
           | FAIL ((line, col), value) ->
              let v, env = if value then env#peek, env else env#pop in
-             let s, env = env#string cmd#get_infile in
+             (* the source of the unit, as in the other targets *)
+             let s, env = env#string (Filename.basename cmd#get_infile) in
              env, [Push (L (box col)); Push (L (box line)); Push s; Push v; Call "Bmatch_failure"; Binop  ("+", L (4 * word_size), esp)]
 
           | i ->

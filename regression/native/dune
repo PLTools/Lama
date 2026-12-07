@@ -19,3 +19,13 @@
  (applies_to paths32)
  (enabled_if (= %{system} "linux"))
  (deps ../../runtime/x32/runtime.a ../../runtime/x32/Std.i ../../runtime32/runtime.a ../../runtime32/Std.i))
+
+(cram
+ (applies_to positions_linux)
+ (enabled_if (= %{system} "linux"))
+ (deps
+  ../../virtual_machine/lama.exe
+  ../../runtime/x32/runtime.a
+  ../../runtime/x32/Std.i
+  ../../runtime32/runtime.a
+  ../../runtime32/Std.i))
