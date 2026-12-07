@@ -73,3 +73,5 @@
   (deps test36.lama))
 (cram (applies_to test37)
   (deps test37.lama))
+(cram (applies_to test38)
+  (deps test38.lama))

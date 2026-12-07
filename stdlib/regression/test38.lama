@@ -1,0 +1,19 @@
+-- Ostap reports the furthest failures, and parsers built before initOstap keep working
+
+import Ostap;
+import Fun;
+
+var p = token ("x") | token ("a") |> fun (_) {token ("b") |> fun (_) {token ("c")}},
+    q = (token ("a") |> fun (_) {token ("b") |> fun (_) {token ("c")}}) | token ("x"),
+    r = token ("a") |> fun (_) {token ("b") | token ("c")};
+
+-- the second alternative fails further than the first one, whatever their order
+printf ("%s\n", parseString (p |> bypass (eof), "abd").string);
+printf ("%s\n", parseString (q |> bypass (eof), "abd").string);
+-- two failures at the same, furthest position are both reported
+printf ("%s\n", parseString (r, "ad").string);
+printf ("%s\n", parseString (p, "abc").string);
+
+initOstap ();
+printf ("%s\n", parseString (p, "abc").string);
+printf ("%s\n", parseString (p, "x").string)
