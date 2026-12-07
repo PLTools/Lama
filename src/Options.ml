@@ -168,13 +168,12 @@ class options args =
           
     method march : [ `AMD64 | `X86_32 ] = !march
     method is_legacy_x32_runtime = !legacy_x32_runtime
-    method get_debug = ""
     method get_mode = !mode
 
-    method get_output_option =
+    method get_output_file =
       match !outfile with
-      | None -> Printf.sprintf "-o %s" self#basename
-      | Some name -> Printf.sprintf "-o %s" name
+      | None -> self#basename
+      | Some name -> name
 
     method get_absolute_infile =
       let f = self#get_infile in

@@ -946,8 +946,8 @@ let genasm cmd prog =
   let asm = Buffer.create 1024 in
   List.iter
     (fun i -> Buffer.add_string asm (Printf.sprintf "%s\n" @@ show i))
-    ([Meta (Printf.sprintf "\t.file \"%s\"" cmd#get_absolute_infile);
-      Meta (Printf.sprintf "\t.stabs \"%s\",100,0,0,.Ltext" cmd#get_absolute_infile)] @
+    ([Meta (Printf.sprintf "\t.file %s" (X86_64.asm_string cmd#get_absolute_infile));
+      Meta (Printf.sprintf "\t.stabs %s,100,0,0,.Ltext" (X86_64.asm_string cmd#get_absolute_infile))] @
       globals @
       data @
       [Meta "\t.text"; Label ".Ltext"; Meta "\t.stabs \"data:t1=r1;0;4294967295;\",128,0,0,0"] @
@@ -974,21 +974,16 @@ let build cmd prog =
     in
     iterate [] (S.add "Std" S.empty) imports
   in
-  let check result =
-    if result <> 0 then
-      failwith (Printf.sprintf "Assembly compiler failed with exit code %d" result)
-  in
   cmd#dump_file "s" (genasm cmd prog);
   cmd#dump_file "i" (Interface.gen prog);
   let inc  = cmd#get_runtime_path in
   match cmd#get_mode with
   | `Default ->
      let objs = find_objects (fst @@ fst prog) cmd#get_include_paths in
-     let buf  = Buffer.create 255 in
-     List.iter (fun o -> Buffer.add_string buf o; Buffer.add_string buf " ") objs;
      (* the code addresses data absolutely, so it is not position-independent *)
-     let gcc_cmdline = Printf.sprintf "gcc -m32 -no-pie %s %s %s.s %s %s/runtime.a" cmd#get_debug cmd#get_output_option cmd#basename (Buffer.contents buf) inc in
-     check (Sys.command gcc_cmdline)
+     X86_64.run_assembler "gcc"
+       (["-m32"; "-no-pie"; "-o"; cmd#get_output_file; cmd#basename ^ ".s"] @ objs @
+        [Filename.concat inc "runtime.a"])
   | `Compile ->
-     check (Sys.command (Printf.sprintf "gcc -m32 %s -c %s.s" cmd#get_debug cmd#basename))
+     X86_64.run_assembler "gcc" ["-m32"; "-c"; cmd#basename ^ ".s"]
   | _ -> invalid_arg "must not happen"
