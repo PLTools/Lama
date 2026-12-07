@@ -1,0 +1,22 @@
+-- "\n", "\t" and "\r" in a string literal stand for the control characters, the same in every mode;
+-- a backslash before any other character is kept, and so is a line break inside a literal
+var s = "a\nb\tc\rd";
+write (length (s));
+write (s[1]);
+write (s[3]);
+write (s[5]);
+write (length ("\q\(\\"));
+write (length ("\\n"));
+write ("\\n"[1]);
+s := "x
+y";
+write (length (s));
+write (s[1]);
+write (length ("a""b"));
+write ("a""b"[1]);
+write (length ("é"));
+write ("é"[0] - "é"[1]);   -- the two bytes of UTF-8 (a difference: chars may be signed)
+case "p\tq" of "p\tq" -> write (1) | _ -> write (0) esac;
+case "p	q" of "p\tq" -> write (1) | _ -> write (0) esac;
+case "p\nq" of "p
+q" -> write (1) | _ -> write (0) esac

@@ -370,7 +370,7 @@ let compile_binop env op =
      sets the zero flag. The stack is aligned for the call, as everywhere in the body of a
      function *)
   let unbox_divisor env =
-    let message, env = env#string "division by zero\\n" in
+    let message, env = env#string "division by zero\n" in
     let nonzero, env = env#check_label in
     ( env,
       fun divisor ->
@@ -885,7 +885,7 @@ let compile cmd env imports code =
                     let pat_addr, env =
                       env#string
                         "Function %s called with incorrect arguments count. \
-                         Expected: %d. Actual: %d\\n"
+                         Expected: %d. Actual: %d\n"
                     in
                     let name_addr, env = env#string f in
                     let pat_loc, env = env#allocate in
@@ -1367,46 +1367,6 @@ class env prg mode topname =
 
     (* registers a string constant *)
     method string x =
-      let escape x =
-        let n = String.length x in
-        let buf = Buffer.create (n * 2) in
-        let rec iterate i =
-          if i < n then
-            match x.[i] with
-            | '"' ->
-                Buffer.add_char buf '\\';
-                Buffer.add_char buf '"';
-                iterate (i + 1)
-            | '\\' -> (
-                if i + 1 >= n then (
-                  Buffer.add_char buf '\\';
-                  Buffer.add_char buf '\\')
-                else
-                  match x.[i + 1] with
-                  | 'n' ->
-                      Buffer.add_char buf '\\';
-                      Buffer.add_char buf 'n';
-                      iterate (i + 2)
-                  | 't' ->
-                      Buffer.add_char buf '\\';
-                      Buffer.add_char buf 't';
-                      iterate (i + 2)
-                  | 'r' ->
-                      Buffer.add_char buf '\\';
-                      Buffer.add_char buf 'r';
-                      iterate (i + 2)
-                  | _ ->
-                      Buffer.add_char buf '\\';
-                      Buffer.add_char buf '\\';
-                      iterate (i + 1))
-            | c ->
-                Buffer.add_char buf c;
-                iterate (i + 1)
-        in
-        iterate 0;
-        Buffer.contents buf
-      in
-      let x = escape x in
       let name = M.find_opt x stringm in
       match name with
       | Some name -> (M (D, I, A, name), self)
@@ -1493,7 +1453,7 @@ let genasm cmd prog =
     [ Meta "\t.data" ]
     @ List.map
         (fun (s, v) ->
-          Meta (Printf.sprintf "%s:\t.string\t\"%s\"" (env#prefixed v) s))
+          Meta (Printf.sprintf "%s:\t.string\t%s" (env#prefixed v) (asm_string s)))
         env#strings
     @ [
         Meta (env#prefixed "init" ^ ":\t.quad 0");
