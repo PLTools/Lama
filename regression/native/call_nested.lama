@@ -1,0 +1,6 @@
+-- a nested function, which captures an argument of the enclosing one: called through a closure
+fun outer (x) {
+  fun inner (a, b) { a + b + x }
+  inner (x)
+}
+write (outer (1))
