@@ -1,0 +1,5 @@
+-- Remainder by zero is a run-time error also in the remainder passed as a value
+var rem = infix %;
+
+printf ("%d\n", rem (7, 2));
+printf ("%d\n", rem (7, 0))

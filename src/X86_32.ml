@@ -379,15 +379,24 @@ let compile cmd env imports code =
 
           | BINOP op ->
 	     let x, y, env' = env#pop2 in
+             (* unboxes the divisor x in place and fails if it is zero: sar sets the zero flag;
+                failure, in both runtimes, does not return and does not allocate *)
+             let env', unbox_divisor =
+               if op = "/" || op = "%"
+               then
+                 let message, env' = env'#string "division by zero\\n" in
+                 let nonzero, env' = env'#check_label in
+                 env', [Sar1 x; CJmp ("nz", nonzero); Push message; Call "failure"; Label nonzero]
+               else env', []
+             in
              env'#push y,
              (match op with
 	      | "/" ->
                  [Mov (y, eax);
                   Sar1 eax;
-                  Cltd;
-                  (* x := x >> 1 ?? *)
-                  Sar1 x; (*!!!*)
-                  IDiv x;
+                  Cltd] @
+                 unbox_divisor @
+                 [IDiv x;
                   Sal1 eax;
                   Or1 eax;
                   Mov (eax, y)
@@ -395,10 +404,9 @@ let compile cmd env imports code =
               | "%" ->
                  [Mov (y, eax);
                   Sar1 eax;
-                  Cltd;
-                  (* x := x >> 1 ?? *)
-                  Sar1 x; (*!!!*)
-                  IDiv x;
+                  Cltd] @
+                 unbox_divisor @
+                 [IDiv x;
                   Sal1 edx;
                   Or1  edx;
                   Mov (edx, y)
@@ -660,6 +668,7 @@ class env prg topname =
     val publics         = S.empty
     val externs         = S.empty
     val nlabels         = 0
+    val nchecks         = 0       (* the number of labels after run-time checks *)
     val first_line      = true
 
     method publics = S.elements publics
@@ -861,6 +870,9 @@ class env prg topname =
       | _::tl          -> inner (d+1) acc tl
       in
       inner 0 [] stack
+
+    (* a fresh label for the code after a run-time check *)
+    method check_label = Printf.sprintf ".Lcheck%d" nchecks, {< nchecks = nchecks + 1 >}
 
     (* generate a line number information for current function *)
     method gen_line line =

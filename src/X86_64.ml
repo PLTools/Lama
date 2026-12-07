@@ -303,7 +303,7 @@ let compile_binop env op =
     (env, op ())
   in
   (* For binary operations requiring rdx *)
-  let with_rdx op =
+  let with_rdx env op =
     if not env#rdx_in_use then
       let _x, env = env#pop in
       (env, op rdx)
@@ -323,32 +323,34 @@ let compile_binop env op =
       (env, [ Mov (rdx, extra) ] @ op rdx @ [ Mov (extra, rdx) ])
     else (env, op extra)
   in
+  (* Unboxes the divisor x in place and fails if it is zero: sar sets the zero flag. The stack is
+     aligned for the call, as everywhere in the body of a function *)
+  let unbox_divisor env =
+    let message, env = env#string "division by zero\\n" in
+    let nonzero, env = env#check_label in
+    ( env,
+      [
+        Sar1 x;
+        CJmp ("nz", nonzero);
+        Mov (message, rdi);
+        Binop ("^", rax, rax);
+        Call "failure";
+        Label nonzero;
+      ] )
+  in
   match op with
   | "/" ->
-      with_rdx (fun rdx ->
-          [
-            Mov (y, rax);
-            Sar1 rax;
-            Binop ("^", rdx, rdx);
-            Cltd;
-            Sar1 x;
-            IDiv x;
-            Sal1 rax;
-            Or1 rax;
-            Mov (rax, y);
-          ])
+      let env, unbox_divisor = unbox_divisor env in
+      with_rdx env (fun rdx ->
+          [ Mov (y, rax); Sar1 rax; Binop ("^", rdx, rdx); Cltd ]
+          @ unbox_divisor
+          @ [ IDiv x; Sal1 rax; Or1 rax; Mov (rax, y) ])
   | "%" ->
-      with_rdx (fun rdx ->
-          [
-            Mov (y, rax);
-            Sar1 rax;
-            Cltd;
-            Sar1 x;
-            IDiv x;
-            Sal1 rdx;
-            Or1 rdx;
-            Mov (rdx, y);
-          ])
+      let env, unbox_divisor = unbox_divisor env in
+      with_rdx env (fun rdx ->
+          [ Mov (y, rax); Sar1 rax; Cltd ]
+          @ unbox_divisor
+          @ [ IDiv x; Sal1 rdx; Or1 rdx; Mov (rdx, y) ])
   | "<" | "<=" | "==" | "!=" | ">=" | ">" ->
       if in_memory x then
         with_extra (fun extra ->
@@ -1199,6 +1201,7 @@ class env prg mode topname =
     val publics = S.empty
     val externs = S.empty
     val nlabels = 0
+    val nchecks = 0 (* the number of labels after run-time checks *)
     val first_line = true
     method mode = mode
     method publics = S.elements publics
@@ -1430,6 +1433,10 @@ class env prg mode topname =
 
     method prefixed label =
       match mode.target_os with Darwin -> "_" ^ label | Linux -> label
+
+    (* a fresh label for the code after a run-time check *)
+    method check_label =
+      (Printf.sprintf ".Lcheck%d" nchecks, {<nchecks = nchecks + 1>})
   end
 
 (* Generates an assembler text for a program:

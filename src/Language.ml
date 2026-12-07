@@ -433,8 +433,8 @@ module Expr =
       | "+"  -> (+)
       | "-"  -> (-)
       | "*"  -> ( * )
-      | "/"  -> (/)
-      | "%"  -> (mod)
+      | "/"  -> fun x y -> if y = 0 then report_error "division by zero" else x / y
+      | "%"  -> fun x y -> if y = 0 then report_error "division by zero" else x mod y
       | "<"  -> bti |> (< )
       | "<=" -> bti |> (<=)
       | ">"  -> bti |> (> )
