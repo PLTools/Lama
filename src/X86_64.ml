@@ -465,12 +465,7 @@ let safepoint_functions =
    For this we have special assemply functions in `printf.S`.
    We additionally pass them amount of arguments to unbox using register r11. *)
 let vararg_functions =
-  [
-    (labeled "printf", 1);
-    (labeled "fprintf", 2);
-    (labeled "sprintf", 1);
-    (labeled "failure", 1);
-  ]
+  List.map (fun (f, n) -> (labeled f, n)) SM.vararg_functions
 
 let compile_call env ?fname nargs tail =
   let fname =

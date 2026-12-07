@@ -27,7 +27,7 @@
 .macro UNBOX_ARGS words, count
 1:
         testq   \count, \count
-        jz      3f
+        jle     3f
 
         decq    \count
         movq    (\words), %r10
@@ -143,7 +143,7 @@ PREFIXED(Lfailure):
         leal    \first(%esp), %eax
 1:
         testl   %ecx, %ecx
-        jz      3f
+        jle     3f
         decl    %ecx
         movl    (%eax), %edx
         testl   $1, %edx
