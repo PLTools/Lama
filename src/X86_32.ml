@@ -400,7 +400,7 @@ let compile cmd env imports code =
                   Sal1 eax;
                   Or1 eax;
                   Mov (eax, y)
-                 ]
+                 ] @ env#reload_closure
               | "%" ->
                  [Mov (y, eax);
                   Sar1 eax;
