@@ -1,0 +1,22 @@
+-- compare walks long lists without overflowing the C stack
+fun list (n) {
+  var l = {}, i;
+  for i := 0, i < n, i := i + 1 do l := i : l od;
+  l
+}
+
+fun chain (n) {
+  var l = Nil, i;
+  for i := 0, i < n, i := i + 1 do l := Cons (i, l) od;
+  l
+}
+
+var n = 300000;
+
+printf ("%d\n", compare (list (n), list (n)));
+printf ("%d\n", compare (chain (n), chain (n)));
+printf ("%d\n", compare (list (n), list (n - 1)));
+printf ("%d\n", compare (0 : list (n), 1 : list (n)));
+printf ("%d\n", compare (Cons (1, chain (n)), Cons (1, Cons (2, chain (n)))));
+printf ("%d\n", compare ([1, [2, [3, [4]]]], [1, [2, [3, [5]]]]));
+printf ("%d\n", compare ({1, 2, 3}, {1, 2, 3}))
