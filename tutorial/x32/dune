@@ -1,0 +1,113 @@
+; The tutorials compiled to x86-32 (Linux only). They are built in this directory, apart from the
+; x86-64 ones: the compiler writes NAME.s and NAME.i next to the executable, and the two builds of
+; the same tutorial would overwrite each other's files when run in parallel.
+
+(rule
+ (targets Expressions.x32.exe)
+ (enabled_if (= %{system} "linux"))
+ (deps (:lama ../Expressions.lama) ../../runtime/x32/runtime.a ../../stdlib/x32/Fun.i)
+ (mode
+  (promote (until-clean)))
+ (action
+  (setenv
+   LAMA
+   "../../runtime/x32"
+   (run
+    %{project_root}/src/Driver.exe
+    -32
+    %{lama}
+    -I
+    ../../stdlib/x32
+    -runtime
+    ../../runtime/x32
+    -o
+    %{targets}))))
+
+
+(rule
+ (targets Functions.x32.exe)
+ (enabled_if (= %{system} "linux"))
+ (deps (:lama ../Functions.lama) ../../runtime/x32/runtime.a ../../stdlib/x32/Fun.i)
+ (mode
+  (promote (until-clean)))
+ (action
+  (setenv
+   LAMA
+   "../../runtime/x32"
+   (run
+    %{project_root}/src/Driver.exe
+    -32
+    %{lama}
+    -I
+    ../../stdlib/x32
+    -runtime
+    ../../runtime/x32
+    -o
+    %{targets}))))
+
+
+(rule
+ (targets Hello.x32.exe)
+ (enabled_if (= %{system} "linux"))
+ (deps (:lama ../Hello.lama) ../../runtime/x32/runtime.a ../../stdlib/x32/Fun.i)
+ (mode
+  (promote (until-clean)))
+ (action
+  (setenv
+   LAMA
+   "../../runtime/x32"
+   (run
+    %{project_root}/src/Driver.exe
+    -32
+    %{lama}
+    -I
+    ../../stdlib/x32
+    -runtime
+    ../../runtime/x32
+    -o
+    %{targets}))))
+
+
+(rule
+ (targets PatternMatching.x32.exe)
+ (enabled_if (= %{system} "linux"))
+ (deps (:lama ../PatternMatching.lama) ../../runtime/x32/runtime.a ../../stdlib/x32/Fun.i)
+ (mode
+  (promote (until-clean)))
+ (action
+  (setenv
+   LAMA
+   "../../runtime/x32"
+   (run
+    %{project_root}/src/Driver.exe
+    -32
+    %{lama}
+    -I
+    ../../stdlib/x32
+    -runtime
+    ../../runtime/x32
+    -o
+    %{targets}))))
+
+
+(rule
+ (targets Values.x32.exe)
+ (enabled_if (= %{system} "linux"))
+ (deps (:lama ../Values.lama) ../../runtime/x32/runtime.a ../../stdlib/x32/Fun.i)
+ (mode
+  (promote (until-clean)))
+ (action
+  (setenv
+   LAMA
+   "../../runtime/x32"
+   (run
+    %{project_root}/src/Driver.exe
+    -32
+    %{lama}
+    -I
+    ../../stdlib/x32
+    -runtime
+    ../../runtime/x32
+    -o
+    %{targets}))))
+
