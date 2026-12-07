@@ -60,8 +60,7 @@ the string table of 10 and an import) is changed from 1 to 2.
   0x00000013:	CALL	0x00000026 2
   0x0000001c:	CALL	0xffffffff 1
   $ ../../virtual_machine/lama.exe call_patched.bc
-  Error: CALL passes 2 arguments to a function of 1 at bc_off=19, target=38
-  Failed to decode call_patched
+  Error: call_patched.bc: at 0x00000013: CALL passes 2 arguments to a function of 1 (target 0x00000026)
   [1]
 
 The top-level code of the main unit declares no arguments in bytecode (the VM enters it with none).

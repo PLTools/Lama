@@ -1,11 +1,5 @@
 #include "opcodes.h"
-#include <stdio.h>
-#include <stdlib.h>
-
-static void unknown_opcode(uint8_t opcode) {
-  fprintf(stderr, "Unknown opcode: %d\n", opcode);
-  exit(EXIT_FAILURE);
-}
+#include <stddef.h>
 
 const char *opcode_to_string(uint8_t opcode) {
   switch ((opcode_t)opcode) {
@@ -116,7 +110,43 @@ const char *opcode_to_string(uint8_t opcode) {
   case OP_EOF:
     return "EOF";
   default:
-    unknown_opcode(opcode);
     return NULL;
+  }
+}
+
+int opcode_operand_size(uint8_t opcode) {
+  switch ((opcode_t)opcode) {
+  case OP_CONST:
+  case OP_STRING:
+  case OP_JMP:
+  case OP_LD_GLO:
+  case OP_LD_LOC:
+  case OP_LD_ARG:
+  case OP_LD_CLO:
+  case OP_ST_GLO:
+  case OP_ST_LOC:
+  case OP_ST_ARG:
+  case OP_ST_CLO:
+  case OP_CJMP_Z:
+  case OP_CJMP_NZ:
+  case OP_CALLC:
+  case OP_ARRAY:
+  case OP_LINE:
+  case OP_BARRAY:
+    return 4;
+  case OP_CONST64:
+  case OP_SEXP:
+  case OP_BEGIN:
+  case OP_CALL:
+  case OP_TAG:
+  case OP_FAIL:
+  case OP_FAIL_KEEP:
+    return 8;
+  case OP_BEGIN_CLOSURE:
+    return 12;
+  case OP_CLOSURE: // followed by n_captured designations of 5 bytes each
+    return 8;
+  default:
+    return opcode_to_string(opcode) ? 0 : -1;
   }
 }

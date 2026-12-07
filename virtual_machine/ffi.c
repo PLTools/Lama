@@ -73,13 +73,21 @@ static const func_metadata func_table[] = {
     // Sentinel
     {NULL, NULL, false, 0}};
 
-static void *lookup_function(const char *name) {
-  void *fn = dlsym(RTLD_DEFAULT, name);
-  char *error = dlerror();
-  if (error) {
-    fprintf(stderr, "Error looking up function '%s': %s\n", name, error);
-    return NULL;
+/*
+ * The runtime function that implements an external function of Lama: the
+ * mapped one, or the name with the prefix (NULL if there is none).
+ */
+static void *lookup_function(const char *name, const func_metadata *meta) {
+  if (meta && meta->target_name) {
+    return dlsym(RTLD_DEFAULT, meta->target_name);
   }
+  // on the heap: the name comes from the bytecode and may be long
+  size_t nlen = strlen(name);
+  char *prefixed = EMALLOC(sizeof(FUNC_PREFIX) + nlen);
+  memcpy(prefixed, FUNC_PREFIX, sizeof(FUNC_PREFIX) - 1);
+  memcpy(prefixed + sizeof(FUNC_PREFIX) - 1, name, nlen + 1);
+  void *fn = dlsym(RTLD_DEFAULT, prefixed);
+  free(prefixed);
   return fn;
 }
 
@@ -112,20 +120,9 @@ size_t ffi_call_table_intern(ffi_call_table *table, const char *name) {
     }
   }
 
-  void *fn;
-  if (meta && meta->target_name) {
-    fn = lookup_function(meta->target_name);
-  } else {
-    size_t nlen = strlen(name);
-    char prefixed[sizeof(FUNC_PREFIX) + nlen];
-    memcpy(prefixed, FUNC_PREFIX, sizeof(FUNC_PREFIX) - 1);
-    memcpy(prefixed + sizeof(FUNC_PREFIX) - 1, name, nlen + 1);
-    fn = lookup_function(prefixed);
-  }
-
+  void *fn = lookup_function(name, meta);
   if (!fn) {
-    fprintf(stderr, "Undefined external function: %s\n", name);
-    exit(EXIT_FAILURE);
+    return FFI_UNDEFINED;
   }
 
   ffi_resolved entry = {

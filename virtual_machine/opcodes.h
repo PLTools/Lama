@@ -60,7 +60,13 @@ typedef enum {
   OP_EOF = 0xFF,
 } opcode_t;
 
+// The mnemonic of an opcode, NULL for an unknown one
 const char *opcode_to_string(uint8_t opcode);
+
+// The size in bytes of the operands of an instruction (for CLOSURE, of its
+// fixed part, before the designations of the captured variables), -1 for an
+// unknown opcode
+int opcode_operand_size(uint8_t opcode);
 
 static inline bool opcode_is_func_begin(uint8_t opcode) {
   return opcode == OP_BEGIN || opcode == OP_BEGIN_CLOSURE;

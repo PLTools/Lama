@@ -20,8 +20,11 @@ typedef struct ffi_call_table ffi_call_table;
 ffi_call_table *ffi_call_table_create(void);
 void ffi_call_table_destroy(ffi_call_table *table);
 
+#define FFI_UNDEFINED ((size_t)-1)
+
 /*
- * Find existing or resolve and add.
+ * Find existing or resolve and add. Returns FFI_UNDEFINED if the runtime does
+ * not define the function.
  */
 size_t ffi_call_table_intern(ffi_call_table *table, const char *name);
 size_t ffi_call_table_len(ffi_call_table *table);

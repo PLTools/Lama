@@ -44,7 +44,17 @@ virtual_machine *vm_create(const char *main_unit_name, const char **paths,
   vm->bc_arr = lr.units;
   vm->bc_len = lr.units_len;
 
-  vm->stack_size = 8 * 1024 * 1024;
+  // Compute total globals and place at the top of the stack, above 8 MiB for
+  // the stack itself
+  vm->total_globals = bytecode_count_globals(lr.units, lr.units_len);
+  if (vm->total_globals > MAX_GLOBALS) {
+    fprintf(stderr, "Error: too many global variables (%zu, at most %zu)\n",
+            vm->total_globals, MAX_GLOBALS);
+    vm_destroy(vm);
+    return NULL;
+  }
+
+  vm->stack_size = 8 * 1024 * 1024 + vm->total_globals * sizeof(intptr_t);
   void *mmap_base = mmap(NULL, vm->stack_size, PROT_READ | PROT_WRITE,
                          MAP_PRIVATE | MAP_ANONYMOUS | MAP_GROWSDOWN, -1, 0);
   if (mmap_base == MAP_FAILED) {
@@ -54,8 +64,6 @@ virtual_machine *vm_create(const char *main_unit_name, const char **paths,
   }
   vm->stack_base = (char *)mmap_base + vm->stack_size;
 
-  // Compute total globals and place at the top of the stack
-  vm->total_globals = bytecode_count_globals(lr.units, lr.units_len);
   vm->globals = (intptr_t *)vm->stack_base - vm->total_globals;
   for (size_t i = 0; i < vm->total_globals; i++) {
     vm->globals[i] = BOX(0);

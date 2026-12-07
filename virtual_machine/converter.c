@@ -17,6 +17,7 @@
 #include <string.h>
 
 extern intptr_t lama_tag_hash(const char *s);
+extern bool lama_tag_valid(const char *s);
 
 /*
  * Sentinel value for external references (both functions and globals).
@@ -187,33 +188,56 @@ static fixup_node *add_fixup(meta_info *meta, size_t target_off,
 }
 
 /*
- * Validate that an internal target is valid: in range, and has a correct
- * opcode.
+ * Report a problem with the instruction at bytecode offset off of unit bc
+ */
+#define BC_ERROR(bc, off, fmt, ...)                                            \
+  bytecode_error((bc)->path, "at 0x%.8zx: " fmt, (size_t)(off), ##__VA_ARGS__)
+
+static const char *target_kind_name(target_kind kind) {
+  switch (kind) {
+  case TARGET_JUMP:
+    return "jump";
+  case TARGET_CALL:
+    return "CALL";
+  case TARGET_CLOSURE:
+    return "CLOSURE";
+  }
+  return "?";
+}
+
+/*
+ * Validate that an internal target is in range and has a correct opcode. That
+ * it is the start of an instruction is checked when it is reached: backward
+ * targets have been decoded, forward ones must be decoded later.
  */
 static bool validate_target_off(const bytecode *bc, int32_t target_off,
                                 size_t current_bc_off, target_kind kind) {
-  if (target_off < 0 || target_off >= (int32_t)bc->code_size) {
-    fprintf(stderr, "Error: target_off=%d out of range at bc_off=%zu\n",
-            target_off, current_bc_off);
+  if (target_off < 0 || (size_t)target_off >= bc->code_size) {
+    BC_ERROR(bc, current_bc_off, "%s target 0x%.8x is outside the code",
+             target_kind_name(kind), (unsigned)target_off);
     return false;
   }
 
   uint8_t got = bc->code[target_off];
   bool bad;
+  const char *expected;
   switch (kind) {
   case TARGET_JUMP:
     bad = opcode_is_func_begin(got) || got == OP_EOF;
+    expected = "an instruction in a function body";
     break;
   case TARGET_CALL:
     bad = got != OP_BEGIN;
+    expected = "BEGIN";
     break;
   case TARGET_CLOSURE:
     bad = !opcode_is_func_begin(got);
+    expected = "BEGIN or BEGIN_CLOSURE";
     break;
   }
   if (bad) {
-    fprintf(stderr, "Error: bad target %s at bc_off=%zu, target=%d\n",
-            opcode_to_string(got), current_bc_off, target_off);
+    BC_ERROR(bc, current_bc_off, "%s target 0x%.8x is not %s",
+             target_kind_name(kind), (unsigned)target_off, expected);
     return false;
   }
   return true;
@@ -229,15 +253,15 @@ static void *resolve_ext_global_ptr(ext_global_cache *cache, const char *name) {
     }
   }
 
+  // on the heap: the name comes from the bytecode and may be long
   size_t nlen = strlen(name);
-  char prefixed[sizeof(GLOBAL_PREFIX) + nlen];
+  char *prefixed = EMALLOC(sizeof(GLOBAL_PREFIX) + nlen);
   memcpy(prefixed, GLOBAL_PREFIX, sizeof(GLOBAL_PREFIX) - 1);
   memcpy(prefixed + sizeof(GLOBAL_PREFIX) - 1, name, nlen + 1);
 
   void *ptr = dlsym(RTLD_DEFAULT, prefixed);
+  free(prefixed);
   if (!ptr) {
-    fprintf(stderr, "Error: unresolved global '%s' (tried '%s')\n", name,
-            prefixed);
     return NULL;
   }
 
@@ -246,14 +270,33 @@ static void *resolve_ext_global_ptr(ext_global_cache *cache, const char *name) {
   return ptr;
 }
 
+/*
+ * The variable that LD_GLO/ST_GLO/a CLOSURE capture with operand idx refers to:
+ * a global of the unit, a public global of a unit loaded before, or a global
+ * of the runtime. NULL (reported) if there is none.
+ */
 static intptr_t *resolve_global_ptr(decode_ctx *ctx, int32_t idx,
-                                size_t global_base) {
+                                    size_t global_base, size_t current_bc_off) {
+  const bytecode *bc = ctx->bc;
   if (!IS_EXT_REF(idx)) {
+    if ((size_t)idx >= bc->globals_count) {
+      BC_ERROR(bc, current_bc_off,
+               "global variable %d is out of range [0, %zu)", idx,
+               bc->globals_count);
+      return NULL;
+    }
     return &ctx->globals[global_base + idx];
   }
 
-  int str_offset = EXT_REF_INDEX(idx);
-  const char *glob_name = bytecode_get_string(ctx->bc, str_offset);
+  int32_t str_offset = EXT_REF_INDEX(idx);
+  const char *glob_name = bytecode_get_string(bc, str_offset);
+  if (!glob_name) {
+    BC_ERROR(bc, current_bc_off,
+             "the name of an external global (string offset %d) is outside "
+             "the string table",
+             str_offset);
+    return NULL;
+  }
   VM_DEBUG("DECODE: external global '%s'\n", glob_name);
 
   resolved_symbol *sym = symbol_table_find_global(ctx->st, glob_name);
@@ -261,7 +304,12 @@ static intptr_t *resolve_global_ptr(decode_ctx *ctx, int32_t idx,
     return &ctx->globals[sym->idx];
   }
 
-  return (intptr_t *)resolve_ext_global_ptr(ctx->ext_globals, glob_name);
+  intptr_t *ptr =
+      (intptr_t *)resolve_ext_global_ptr(ctx->ext_globals, glob_name);
+  if (!ptr) {
+    BC_ERROR(bc, current_bc_off, "undefined global variable '%s'", glob_name);
+  }
+  return ptr;
 }
 
 /*
@@ -286,8 +334,9 @@ static void emit_entry_step(insn *slot, insn *main_begin) {
   slot[3].func = op_drop;
 }
 
-static bool emit_glo(decode_ctx *ctx, int32_t idx, size_t global_base, fn op) {
-  intptr_t *ptr = resolve_global_ptr(ctx, idx, global_base);
+static bool emit_glo(decode_ctx *ctx, int32_t idx, size_t global_base, fn op,
+                     size_t current_bc_off) {
+  intptr_t *ptr = resolve_global_ptr(ctx, idx, global_base, current_bc_off);
   if (!ptr) {
     return false;
   }
@@ -298,26 +347,77 @@ static bool emit_glo(decode_ctx *ctx, int32_t idx, size_t global_base, fn op) {
 }
 
 /*
+ * Check that a CLOSURE with n_captured captured variables may target the
+ * function at bytecode offset target_off of unit bc: all CLOSUREs of a
+ * BEGIN_CLOSURE capture as many variables as it declares (a BEGIN accesses
+ * none).
+ */
+static bool check_closure_captures(const bytecode *bc, int32_t target_off,
+                                   int32_t n_captured, const bytecode *origin,
+                                   size_t current_bc_off) {
+  if (bc->code[target_off] != OP_BEGIN_CLOSURE) {
+    return true;
+  }
+  // BEGIN_CLOSURE n_args n_locals n_captured
+  int32_t expected = read_i32_le(bc->code + target_off + 1 + 8);
+  if (expected != n_captured) {
+    BC_ERROR(origin, current_bc_off,
+             "CLOSURE captures %d variables, its target (BEGIN_CLOSURE at "
+             "0x%.8x in %s) %d",
+             n_captured, (unsigned)target_off, bc->path, expected);
+    return false;
+  }
+  return true;
+}
+
+/*
  * Emit target slot for CALL/CLOSURE, handles external and internal targets.
+ * n_captured is the number of captured variables of a CLOSURE.
  */
 static bool emit_target(decode_ctx *ctx, meta_info *meta, int32_t target_off,
-                        size_t current_bc_off, target_kind kind) {
+                        size_t current_bc_off, target_kind kind,
+                        int32_t n_captured) {
   const bytecode *bc = ctx->bc;
   size_t target_slot = ctx->code.len;
 
   if (IS_EXT_REF(target_off)) {
-    int str_offset = EXT_REF_INDEX(target_off);
+    int32_t str_offset = EXT_REF_INDEX(target_off);
     const char *name = bytecode_get_string(bc, str_offset);
+    if (!name) {
+      BC_ERROR(bc, current_bc_off,
+               "%s of an external function whose name (string offset %d) is "
+               "outside the string table",
+               target_kind_name(kind), str_offset);
+      return false;
+    }
     VM_DEBUG("DECODE: %s external target '%s' at bc_off=%zu\n",
              opcode_to_string(bc->code[current_bc_off]), name, current_bc_off);
 
     resolved_symbol *sym = symbol_table_find_function(ctx->st, name);
     if (sym) {
+      // the targets of public functions have been checked when their unit was
+      // decoded: they are BEGIN or BEGIN_CLOSURE
+      if (kind == TARGET_CALL &&
+          sym->unit->code[sym->offset] != OP_BEGIN) {
+        BC_ERROR(bc, current_bc_off,
+                 "CALL of '%s', which is a closure (BEGIN_CLOSURE in %s)", name,
+                 sym->unit->path);
+        return false;
+      }
+      if (kind == TARGET_CLOSURE &&
+          !check_closure_captures(sym->unit, sym->offset, n_captured, bc,
+                                  current_bc_off)) {
+        return false;
+      }
       add_reloc(ctx, target_slot, name, UNIT);
       EMIT_NUM(
           sym->idx); // placeholder, will be resolved to inter-unit function
     } else {
       size_t idx = ffi_call_table_intern(ctx->ffi, name);
+      if (idx == FFI_UNDEFINED) {
+        BC_ERROR(bc, current_bc_off, "undefined function '%s'", name);
+        return false;
+      }
       add_reloc(ctx, target_slot, name, FFI);
       EMIT_NUM(idx); // placeholder, will be resolved to FFI call
     }
@@ -328,8 +428,13 @@ static bool emit_target(decode_ctx *ctx, meta_info *meta, int32_t target_off,
     EMIT_NUM(0); // placeholder — will hold code index
 
     meta_info *tm = &meta[target_off];
-    if (target_off < (int32_t)current_bc_off) {
-      assert(tm->resolved_idx != -1);
+    if ((size_t)target_off <= current_bc_off) {
+      if (tm->resolved_idx == -1) {
+        BC_ERROR(bc, current_bc_off,
+                 "%s target 0x%.8x is not the start of an instruction",
+                 target_kind_name(kind), (unsigned)target_off);
+        return false;
+      }
       ctx->code.data[target_slot].num = tm->resolved_idx;
       add_reloc(ctx, target_slot, NULL, INTERNAL);
     } else {
@@ -355,15 +460,18 @@ static bool handle_jump(decode_ctx *ctx, meta_info *meta,
   EMIT_NUM(0); // placeholder — will hold code index
 
   meta_info *tm = &meta[target_off];
-  if (target_off < (int32_t)current_bc_off) {
+  if ((size_t)target_off <= current_bc_off) {
     // Backward jump — target was already visited by sequential decode
-    assert(tm->resolved_idx != -1 &&
-           "backward jump target must have been visited");
+    if (tm->resolved_idx == -1) {
+      BC_ERROR(ctx->bc, current_bc_off,
+               "jump target 0x%.8x is not the start of an instruction",
+               (unsigned)target_off);
+      return false;
+    }
     if (tm->func_idx != ctx->func_idx) {
-      fprintf(
-          stderr,
-          "Error: backward jump escapes function at bc_off=%zu, target=%d\n",
-          current_bc_off, target_off);
+      BC_ERROR(ctx->bc, current_bc_off,
+               "jump target 0x%.8x is outside the function",
+               (unsigned)target_off);
       return false;
     }
     ctx->code.data[my_idx].num = tm->resolved_idx;
@@ -371,13 +479,12 @@ static bool handle_jump(decode_ctx *ctx, meta_info *meta,
     add_reloc(ctx, my_idx, NULL, INTERNAL);
     VM_DEBUG("  JUMP: backward to bc_off=%d, (depth=%d, target_depth=%d)\n",
              target_off, depth, tm->stack_depth);
-    assert(tm->stack_depth != -1 &&
-           "backward jump target must have known stack depth");
+    // every decoded instruction has a known stack depth
     if (tm->stack_depth != depth) {
-      fprintf(stderr,
-              "Error: Jump stack mismatch at bc_off=%zu (exptected %d, "
-              "actual %d)\n",
-              current_bc_off, depth, tm->stack_depth);
+      BC_ERROR(ctx->bc, current_bc_off,
+               "the operand stack has %d values at the jump, %d at its target "
+               "0x%.8x",
+               depth, tm->stack_depth, (unsigned)target_off);
       return false;
     }
   } else {
@@ -388,18 +495,18 @@ static bool handle_jump(decode_ctx *ctx, meta_info *meta,
     if (tm->stack_depth == -1) {
       tm->stack_depth = depth;
     } else if (tm->stack_depth != depth) {
-      fprintf(stderr,
-              "Error: Jump stack mismatch at bc_off=%zu (expected %d, actual "
-              "%d)\n",
-              current_bc_off, depth, tm->stack_depth);
+      BC_ERROR(ctx->bc, current_bc_off,
+               "the operand stack has %d values at the jump, %d at another "
+               "jump to 0x%.8x",
+               depth, tm->stack_depth, (unsigned)target_off);
       return false;
     }
   }
   return true;
 }
 
-static bool validate_closure_captures(meta_info *meta, int32_t target_off,
-                                      int32_t n_captured,
+static bool validate_closure_captures(const bytecode *bc, meta_info *meta,
+                                      int32_t target_off, int32_t n_captured,
                                       size_t current_bc_off) {
   int32_t *expected = &meta[target_off].n_captured;
   if (*expected == -1) {
@@ -407,10 +514,10 @@ static bool validate_closure_captures(meta_info *meta, int32_t target_off,
     return true;
   }
   if (*expected != n_captured) {
-    fprintf(stderr,
-            "Error: mismatched closure arity at bc_off=%zu, target=%d "
-            "(expected %d, got %d)\n",
-            current_bc_off, target_off, *expected, n_captured);
+    BC_ERROR(bc, current_bc_off,
+             "%d captured variables, but the function at 0x%.8x has %d "
+             "(declared or captured by another CLOSURE)",
+             n_captured, (unsigned)target_off, *expected);
     return false;
   }
   return true;
@@ -432,20 +539,33 @@ static bool validate_call_arity(const bytecode *bc, int32_t target_off,
   reader_init(&target, bc->code, bc->code_size);
   reader_seek(&target, (size_t)target_off + 1);
   if (target.pos + 4 > target.size) {
-    fprintf(stderr, "Error: truncated BEGIN at bc_off=%d\n", target_off);
+    BC_ERROR(bc, current_bc_off, "CALL target 0x%.8x: truncated BEGIN",
+             (unsigned)target_off);
     return false;
   }
   int32_t target_n_args = reader_i32(&target);
   if (target_n_args != n_args) {
-    fprintf(stderr,
-            "Error: CALL passes %d arguments to a function of %d at "
-            "bc_off=%zu, target=%d\n",
-            n_args, target_n_args, current_bc_off, target_off);
+    BC_ERROR(bc, current_bc_off,
+             "CALL passes %d arguments to a function of %d (target 0x%.8x)",
+             n_args, target_n_args, (unsigned)target_off);
     return false;
   }
   return true;
 }
 
+/*
+ * In decode_internal: report a problem with the current instruction, fail
+ */
+#define DECODE_FAIL(fmt, ...)                                                  \
+  do {                                                                         \
+    BC_ERROR(bc, current_bc_off, fmt, ##__VA_ARGS__);                          \
+    goto cleanup;                                                              \
+  } while (0)
+
+/*
+ * The depth of the operand stack (the values above the locals of the current
+ * function) is at most the number of bytes decoded, so it fits in an int32
+ */
 #define DEPTH_INC(n)                                                           \
   do {                                                                         \
     VM_DEBUG("  DEPTH: %d -> %d (+%d)\n", ctx->sv.depth, ctx->sv.depth + (n),  \
@@ -454,10 +574,14 @@ static bool validate_call_arity(const bytecode *bc, int32_t target_off,
   } while (0)
 #define DEPTH_DEC(n)                                                           \
   do {                                                                         \
-    VM_DEBUG("  DEPTH: %d -> %d (-%d)\n", ctx->sv.depth, ctx->sv.depth - (n),  \
-             (n));                                                             \
-    ctx->sv.depth -= (n);                                                      \
-    assert(ctx->sv.depth >= 0 && "stack underflow");                           \
+    int64_t _n = (n);                                                          \
+    VM_DEBUG("  DEPTH: %d -> %lld (-%lld)\n", ctx->sv.depth,                   \
+             (long long)(ctx->sv.depth - _n), (long long)_n);                  \
+    if (_n > ctx->sv.depth) {                                                  \
+      DECODE_FAIL("%s needs %lld values on the operand stack, there are %d",   \
+                  opcode_to_string(opcode), (long long)_n, ctx->sv.depth);     \
+    }                                                                          \
+    ctx->sv.depth -= (int32_t)_n;                                              \
   } while (0)
 #define DEPTH_PUSH() DEPTH_INC(1)
 #define DEPTH_POP() DEPTH_DEC(1)
@@ -465,9 +589,33 @@ static bool validate_call_arity(const bytecode *bc, int32_t target_off,
 #define CHECK_IDX(idx, limit, name)                                            \
   do {                                                                         \
     if ((idx) < 0 || (idx) >= (limit)) {                                       \
-      fprintf(stderr, "%s: index %d out of range [0, %d) at bc_off=%zu\n",     \
-              name, (int)(idx), (int)(limit), current_bc_off);                 \
-      goto cleanup;                                                            \
+      DECODE_FAIL("%s %d is out of range [0, %d)", name, (int)(idx),           \
+                  (int)(limit));                                               \
+    }                                                                          \
+  } while (0)
+
+/*
+ * A count operand (of values, fields, arguments) must not be negative
+ */
+#define CHECK_COUNT(n, name)                                                   \
+  do {                                                                         \
+    if ((n) < 0) {                                                             \
+      DECODE_FAIL("%s: negative %s (%d)", opcode_to_string(opcode), name,      \
+                  (int)(n));                                                   \
+    }                                                                          \
+  } while (0)
+
+/*
+ * The hash of the tag of SEXP/TAG with string offset tag_idx
+ */
+#define CHECK_TAG(tag, tag_idx)                                                \
+  do {                                                                         \
+    if (!(tag)) {                                                              \
+      DECODE_FAIL("%s: tag offset %d is outside the string table",            \
+                  opcode_to_string(opcode), (tag_idx));                        \
+    }                                                                          \
+    if (!lama_tag_valid(tag)) {                                                \
+      DECODE_FAIL("%s: invalid tag \"%s\"", opcode_to_string(opcode), (tag));  \
     }                                                                          \
   } while (0)
 
@@ -488,10 +636,26 @@ static bool decode_internal(decode_ctx *ctx) {
   }
 
   bool ok = false;
+  bool eof = false;
+  size_t current_bc_off = 0;
+
+  // the VM enters a unit by a CALL of its first function, with no closure
+  if (bc->code[0] != OP_BEGIN) {
+    DECODE_FAIL("the code of a unit must start with BEGIN");
+  }
 
   while (!reader_eof(&ctx->reader)) {
-    size_t current_bc_off = reader_pos(&ctx->reader);
+    current_bc_off = reader_pos(&ctx->reader);
     uint8_t opcode = reader_u8(&ctx->reader);
+
+    int operand_size = opcode_operand_size(opcode);
+    if (operand_size < 0) {
+      DECODE_FAIL("unknown opcode 0x%02x", opcode);
+    }
+    if (reader_remaining(&ctx->reader) < (size_t)operand_size) {
+      DECODE_FAIL("%s: the operands run past the end of the code",
+                  opcode_to_string(opcode));
+    }
 
     VM_DEBUG("DECODE: bc_off=%zu %s (0x%02X) depth=%d%s\n", current_bc_off,
              opcode_to_string(opcode), opcode, ctx->sv.depth,
@@ -500,9 +664,8 @@ static bool decode_internal(decode_ctx *ctx) {
     // Validate no nested function
     if (opcode_is_func_begin(opcode)) {
       if (ctx->func_idx != -1) {
-        fprintf(stderr, "Error: nested function at bc_off=%zu\n",
-                current_bc_off);
-        goto cleanup;
+        DECODE_FAIL("%s inside the function at 0x%.8x (with no END before)",
+                    opcode_to_string(opcode), (unsigned)ctx->func_idx);
       }
       ctx->func_idx = (int32_t)current_bc_off;
     }
@@ -535,10 +698,8 @@ static bool decode_internal(decode_ctx *ctx) {
       ctx->sv.state = LIVE;
     } else {
       if (m->stack_depth != -1 && m->stack_depth != ctx->sv.depth) {
-        fprintf(stderr,
-                "Error: Stack mismatch at offset %zu (expected %d, got %d)\n",
-                current_bc_off, m->stack_depth, ctx->sv.depth);
-        goto cleanup;
+        DECODE_FAIL("the operand stack has %d values here, %d at a jump here",
+                    ctx->sv.depth, m->stack_depth);
       }
       m->stack_depth = ctx->sv.depth;
     }
@@ -553,10 +714,9 @@ static bool decode_internal(decode_ctx *ctx) {
         bool is_jump = origin_opcode == OP_JMP || origin_opcode == OP_CJMP_Z ||
                        origin_opcode == OP_CJMP_NZ;
         if (is_jump) {
-          fprintf(stderr,
-                  "Error: forward jump escapes function at bc_off=%zu -> "
-                  "target=%zu\n",
-                  f->origin_bc_off, current_bc_off);
+          BC_ERROR(bc, f->origin_bc_off,
+                   "jump target 0x%.8zx is outside the function",
+                   current_bc_off);
           goto cleanup;
         }
       }
@@ -567,18 +727,16 @@ static bool decode_internal(decode_ctx *ctx) {
       ctx->code.data[f->insn_idx].num = (int32_t)ctx->code.len;
       add_reloc(ctx, f->insn_idx, NULL, INTERNAL);
 
+      // the list holds the fixups not freed yet, for the cleanup on an error
       fixup_node *next = f->next;
       free(f);
       f = next;
+      m->fixups = f;
     }
-    m->fixups = NULL;
 
     // Validate no instructions outside function bodies (except EOF)
     if (ctx->func_idx == -1 && opcode != OP_EOF) {
-      fprintf(stderr,
-              "Error: instruction %s outside function body at bc_off=%zu\n",
-              opcode_to_string(opcode), current_bc_off);
-      goto cleanup;
+      DECODE_FAIL("%s outside a function body", opcode_to_string(opcode));
     }
 
     switch (opcode) {
@@ -592,11 +750,8 @@ static bool decode_internal(decode_ctx *ctx) {
       int64_t value = reader_i64(&ctx->reader);
       // the value must be boxable: -2^62 <= value < 2^62
       if (value < -(INT64_C(1) << 62) || value >= (INT64_C(1) << 62)) {
-        fprintf(stderr,
-                "Error: CONST64 value %" PRId64
-                " is outside the integer range at bc_off=%zu\n",
-                value, current_bc_off);
-        goto cleanup;
+        DECODE_FAIL("CONST64 value %" PRId64 " is outside the integer range",
+                    value);
       }
       DEPTH_PUSH();
       EMIT_FUNC(op_const);
@@ -712,7 +867,8 @@ static bool decode_internal(decode_ctx *ctx) {
       break;
 
     case OP_DUP:
-      DEPTH_PUSH();
+      DEPTH_POP();
+      DEPTH_INC(2);
       EMIT_FUNC(op_dup);
       break;
 
@@ -738,14 +894,20 @@ static bool decode_internal(decode_ctx *ctx) {
       DEPTH_PUSH();
       int32_t idx = reader_i32(&ctx->reader);
       VM_DEBUG("DECODE: OP_LD_GLO idx=%d\n", idx);
-      emit_glo(ctx, idx, global_base, op_ld_glo);
+      if (!emit_glo(ctx, idx, global_base, op_ld_glo, current_bc_off)) {
+        goto cleanup;
+      }
       break;
     }
 
     case OP_ST_GLO: {
+      DEPTH_POP(); // the value stays
+      DEPTH_PUSH();
       int32_t idx = reader_i32(&ctx->reader);
       VM_DEBUG("DECODE: OP_ST_GLO idx=%d\n", idx);
-      emit_glo(ctx, idx, global_base, op_st_glo);
+      if (!emit_glo(ctx, idx, global_base, op_st_glo, current_bc_off)) {
+        goto cleanup;
+      }
       break;
     }
 
@@ -759,6 +921,8 @@ static bool decode_internal(decode_ctx *ctx) {
     }
 
     case OP_ST_LOC: {
+      DEPTH_POP(); // the value stays
+      DEPTH_PUSH();
       int32_t idx = reader_i32(&ctx->reader);
       CHECK_IDX(idx, ctx->func.n_locals, "ST_LOC");
       EMIT_FUNC(op_st_loc);
@@ -776,6 +940,8 @@ static bool decode_internal(decode_ctx *ctx) {
     }
 
     case OP_ST_ARG: {
+      DEPTH_POP(); // the value stays
+      DEPTH_PUSH();
       int32_t idx = reader_i32(&ctx->reader);
       CHECK_IDX(idx, ctx->func.n_args, "ST_ARG");
       EMIT_FUNC(op_st_arg);
@@ -793,6 +959,8 @@ static bool decode_internal(decode_ctx *ctx) {
     }
 
     case OP_ST_CLO: {
+      DEPTH_POP(); // the value stays
+      DEPTH_PUSH();
       int32_t idx = reader_i32(&ctx->reader);
       CHECK_IDX(idx, ctx->func.n_captured, "ST_CLO");
       EMIT_FUNC(op_st_clo);
@@ -803,13 +971,18 @@ static bool decode_internal(decode_ctx *ctx) {
     case OP_STRING: {
       DEPTH_PUSH();
       int32_t str_idx = reader_i32(&ctx->reader);
+      const char *str = bytecode_get_string(bc, str_idx);
+      if (!str) {
+        DECODE_FAIL("STRING: offset %d is outside the string table", str_idx);
+      }
       EMIT_FUNC(op_string);
-      EMIT_STR(bytecode_get_string(bc, str_idx));
+      EMIT_STR(str);
       break;
     }
 
     case OP_BARRAY: {
       int32_t n = reader_i32(&ctx->reader);
+      CHECK_COUNT(n, "number of elements");
       DEPTH_DEC(n);
       DEPTH_PUSH();
       EMIT_FUNC(op_barray);
@@ -820,10 +993,13 @@ static bool decode_internal(decode_ctx *ctx) {
     case OP_SEXP: {
       int32_t tag_idx = reader_i32(&ctx->reader);
       int32_t n_fields = reader_i32(&ctx->reader);
+      const char *tag = bytecode_get_string(bc, tag_idx);
+      CHECK_TAG(tag, tag_idx);
+      CHECK_COUNT(n_fields, "number of fields");
       DEPTH_DEC(n_fields);
       DEPTH_PUSH();
       EMIT_FUNC(op_sexp);
-      EMIT_ANUM(lama_tag_hash(bytecode_get_string(bc, tag_idx)));
+      EMIT_ANUM(lama_tag_hash(tag));
       EMIT_NUM(n_fields);
       break;
     }
@@ -833,8 +1009,11 @@ static bool decode_internal(decode_ctx *ctx) {
       DEPTH_PUSH();
       int32_t tag_idx = reader_i32(&ctx->reader);
       int32_t n_fields = reader_i32(&ctx->reader);
+      const char *tag = bytecode_get_string(bc, tag_idx);
+      CHECK_TAG(tag, tag_idx);
+      CHECK_COUNT(n_fields, "number of fields");
       EMIT_FUNC(op_tag);
-      EMIT_ANUM(lama_tag_hash(bytecode_get_string(bc, tag_idx)));
+      EMIT_ANUM(lama_tag_hash(tag));
       EMIT_NUM(n_fields);
       break;
     }
@@ -843,6 +1022,7 @@ static bool decode_internal(decode_ctx *ctx) {
       DEPTH_POP();
       DEPTH_PUSH();
       int32_t n = reader_i32(&ctx->reader);
+      CHECK_COUNT(n, "number of elements");
       EMIT_FUNC(op_array);
       EMIT_NUM(n);
       break;
@@ -853,8 +1033,9 @@ static bool decode_internal(decode_ctx *ctx) {
       int32_t line = reader_i32(&ctx->reader);
       int32_t col = reader_i32(&ctx->reader);
       bool drop_value = opcode == OP_FAIL;
-      if (drop_value) {
-        DEPTH_POP();
+      DEPTH_POP();
+      if (!drop_value) {
+        DEPTH_PUSH();
       }
       EMIT_FUNC(op_fail);
       EMIT_NUM(line);
@@ -909,6 +1090,8 @@ static bool decode_internal(decode_ctx *ctx) {
     case OP_BEGIN: {
       int32_t n_args = reader_i32(&ctx->reader);
       int32_t n_locals = reader_i32(&ctx->reader);
+      CHECK_COUNT(n_args, "number of arguments");
+      CHECK_COUNT(n_locals, "number of locals");
       // The top-level code of the unit, at offset 0, is entered with no arguments, whatever it
       // declares: older compilers declared 2 for the main unit (argc and argv of the native code)
       if (current_bc_off == 0) {
@@ -930,8 +1113,11 @@ static bool decode_internal(decode_ctx *ctx) {
       int32_t n_args = reader_i32(&ctx->reader);
       int32_t n_locals = reader_i32(&ctx->reader);
       int32_t n_captured = reader_i32(&ctx->reader);
-      if (!validate_closure_captures(meta, (int32_t)current_bc_off, n_captured,
-                                     current_bc_off)) {
+      CHECK_COUNT(n_args, "number of arguments");
+      CHECK_COUNT(n_locals, "number of locals");
+      CHECK_COUNT(n_captured, "number of captured variables");
+      if (!validate_closure_captures(bc, meta, (int32_t)current_bc_off,
+                                     n_captured, current_bc_off)) {
         goto cleanup;
       }
       ctx->sv.depth = 0;
@@ -953,38 +1139,47 @@ static bool decode_internal(decode_ctx *ctx) {
       VM_DEBUG("DECODE: OP_CLOSURE target_raw=0x%x n_captured=%d bc_off=%zu\n",
                target_off, n_captured, current_bc_off);
 
+      CHECK_COUNT(n_captured, "number of captured variables");
+      if (reader_remaining(&ctx->reader) / 5 < (size_t)n_captured) {
+        DECODE_FAIL("CLOSURE: the designations of %d captured variables run "
+                    "past the end of the code",
+                    n_captured);
+      }
+
       // Emit load instructions for each captured variable
       for (int32_t i = 0; i < n_captured; i++) {
         uint8_t type_byte = reader_u8(&ctx->reader);
         int32_t idx = reader_i32(&ctx->reader);
 
-        int designation_type = type_byte & 0xF;
-        switch (designation_type) {
+        switch (type_byte) {
         case 0: // Global
           DEPTH_PUSH();
-          emit_glo(ctx, idx, global_base, op_ld_glo);
+          if (!emit_glo(ctx, idx, global_base, op_ld_glo, current_bc_off)) {
+            goto cleanup;
+          }
           break;
         case 1: // Local
-          CHECK_IDX(idx, ctx->func.n_locals, "CLOSURE desig local");
+          CHECK_IDX(idx, ctx->func.n_locals, "CLOSURE: captured local");
           DEPTH_PUSH();
           EMIT_FUNC(op_ld_loc);
           EMIT_NUM(idx);
           break;
         case 2: // Arg
-          CHECK_IDX(idx, ctx->func.n_args, "CLOSURE desig arg");
+          CHECK_IDX(idx, ctx->func.n_args, "CLOSURE: captured argument");
           DEPTH_PUSH();
           EMIT_FUNC(op_ld_arg);
           EMIT_NUM(idx);
           break;
         case 3: // Closure var
-          CHECK_IDX(idx, ctx->func.n_captured, "CLOSURE desig closure");
+          CHECK_IDX(idx, ctx->func.n_captured,
+                    "CLOSURE: captured closure variable");
           DEPTH_PUSH();
           EMIT_FUNC(op_ld_clo);
           EMIT_NUM(idx);
           break;
         default:
-          fprintf(stderr, "Unknown designation type: %d\n", designation_type);
-          goto cleanup;
+          DECODE_FAIL("CLOSURE: unknown kind %u of captured variable %d",
+                      (unsigned)type_byte, i);
         }
       }
 
@@ -992,13 +1187,14 @@ static bool decode_internal(decode_ctx *ctx) {
       DEPTH_PUSH();
 
       EMIT_FUNC(op_closure);
-      if (!emit_target(ctx, meta, target_off, current_bc_off, TARGET_CLOSURE))
+      if (!emit_target(ctx, meta, target_off, current_bc_off, TARGET_CLOSURE,
+                       n_captured))
         goto cleanup;
       EMIT_NUM(n_captured);
 
       // Validate CLOSURE target's n_captured consistency
       if (!IS_EXT_REF(target_off)) {
-        if (!validate_closure_captures(meta, target_off, n_captured,
+        if (!validate_closure_captures(bc, meta, target_off, n_captured,
                                        current_bc_off)) {
           goto cleanup;
         }
@@ -1009,6 +1205,7 @@ static bool decode_internal(decode_ctx *ctx) {
     case OP_CALL: {
       int32_t target_off = reader_i32(&ctx->reader);
       int32_t n_args = reader_i32(&ctx->reader);
+      CHECK_COUNT(n_args, "number of arguments");
       if (!validate_call_arity(bc, target_off, n_args, current_bc_off)) {
         goto cleanup;
       }
@@ -1020,7 +1217,7 @@ static bool decode_internal(decode_ctx *ctx) {
                target_off, n_args, current_bc_off, ctx->code.len);
 
       EMIT_FUNC(op_call);
-      if (!emit_target(ctx, meta, target_off, current_bc_off, TARGET_CALL))
+      if (!emit_target(ctx, meta, target_off, current_bc_off, TARGET_CALL, 0))
         goto cleanup;
       EMIT_NUM(n_args);
       break;
@@ -1028,7 +1225,8 @@ static bool decode_internal(decode_ctx *ctx) {
 
     case OP_CALLC: {
       int32_t n_args = reader_i32(&ctx->reader);
-      DEPTH_DEC(n_args + 1);
+      CHECK_COUNT(n_args, "number of arguments");
+      DEPTH_DEC((int64_t)n_args + 1);
       DEPTH_PUSH();
       EMIT_FUNC(op_callc);
       EMIT_NUM(n_args);
@@ -1038,9 +1236,8 @@ static bool decode_internal(decode_ctx *ctx) {
     case OP_END:
       // depth == 1 <=> return value (?)
       if (ctx->sv.depth != 1) {
-        fprintf(stderr, "Error: END with depth = %d at bc_off=%zu\n",
-                ctx->sv.depth, current_bc_off);
-        goto cleanup;
+        DECODE_FAIL("END with %d values on the operand stack (must be 1)",
+                    ctx->sv.depth);
       }
       EMIT_FUNC(op_end);
       ctx->sv.state = BARRIER;
@@ -1061,21 +1258,37 @@ static bool decode_internal(decode_ctx *ctx) {
 
     case OP_EOF:
       if (ctx->func_idx != -1) {
-        fprintf(stderr, "Error: EOF inside function body at bc_off=%zu\n",
-                current_bc_off);
-        goto cleanup;
+        DECODE_FAIL("EOF inside the function at 0x%.8x (with no END before)",
+                    (unsigned)ctx->func_idx);
       }
       if (current_bc_off + 1 != bc->code_size) {
-        fprintf(stderr,
-                "Error: EOF opcode before end of bytecode at bc_off=%zu\n",
-                current_bc_off);
-        goto cleanup;
+        DECODE_FAIL("EOF before the end of the code");
       }
+      eof = true;
       break;
 
     default:
-      fprintf(stderr, "Not yet supported opcode 0x%02X at ip=0x%08zx\n", opcode,
-              reader_pos(&ctx->reader) - 1);
+      DECODE_FAIL("unsupported opcode %s (0x%02x)", opcode_to_string(opcode),
+                  opcode);
+    }
+  }
+
+  // the last instruction may have taken the final 0xFF byte as an operand
+  if (!eof) {
+    DECODE_FAIL("the last instruction runs into the final EOF byte");
+  }
+
+  // a forward target that has not been reached is not the start of an
+  // instruction
+  for (size_t i = 0; i < bc->code_size; i++) {
+    if (meta[i].fixups) {
+      size_t origin = meta[i].fixups->origin_bc_off;
+      uint8_t origin_opcode = bc->code[origin];
+      bool is_jump = origin_opcode == OP_JMP || origin_opcode == OP_CJMP_Z ||
+                     origin_opcode == OP_CJMP_NZ;
+      BC_ERROR(bc, origin,
+               "%s target 0x%.8zx is not the start of an instruction",
+               is_jump ? "jump" : opcode_to_string(origin_opcode), i);
       goto cleanup;
     }
   }
@@ -1122,29 +1335,27 @@ static bool register_public_symbols(symbol_table *st, const bytecode *bc,
   bytecode_iterator iter;
   bytecode_pubs_init(&iter, bc);
 
+  // the offsets and indices are in range: bytecode_load has checked them
   while (bytecode_pubs_next(&iter, &pub)) {
-    if (pub.code_offset < 0 || (size_t)pub.code_offset >= bc->code_size) {
-      fprintf(stderr,
-              "Error: public symbol '%s' has out-of-range code_offset %d\n",
-              pub.name, pub.code_offset);
-      return false;
-    }
     if (pub.flag == PUB_FLAG_FUNCTION) {
       // pub.code_offset is the offset in the bytecode, so we use the mapping
       int32_t insn_idx = bc_to_insn_map[pub.code_offset];
-      if (insn_idx == -1) {
-        fprintf(stderr,
-                "Error: public symbol '%s' at bytecode offset %d not decoded\n",
-                pub.name, pub.code_offset);
+      if (insn_idx == -1 || !opcode_is_func_begin(bc->code[pub.code_offset])) {
+        bytecode_error(bc->path,
+                       "public function '%s': code offset 0x%.8x is not the "
+                       "start of a function (BEGIN or BEGIN_CLOSURE)",
+                       pub.name, (unsigned)pub.code_offset);
         return false;
       }
       int32_t code_idx = insn_idx + code_offset;
-      if (!symbol_table_add_function(st, pub.name, code_idx)) {
+      if (!symbol_table_add_function(st, pub.name, code_idx, bc,
+                                     pub.code_offset)) {
         return false;
       }
     } else {
       int32_t global_idx = pub.code_offset + global_base;
-      if (!symbol_table_add_global(st, pub.name, global_idx)) {
+      if (!symbol_table_add_global(st, pub.name, global_idx, bc,
+                                   pub.code_offset)) {
         return false;
       }
     }
@@ -1263,8 +1474,9 @@ program *decode(bytecode **bc_arr, size_t n, intptr_t *globals) {
     decode_ctx_init(&ctx, bc_arr[i], st, ffi, &ext_globals, globals,
                     total_globals);
     if (!decode_internal(&ctx)) {
-      fprintf(stderr, "Failed to decode %s\n", bc_arr[i]->name);
       free(ctx.bc_to_insn_map);
+      free(ctx.code.data);
+      free(ctx.relocs.data);
       goto cleanup;
     }
 
@@ -1279,8 +1491,6 @@ program *decode(bytecode **bc_arr, size_t n, intptr_t *globals) {
 
     if (!register_public_symbols(st, bc_arr[i], total_code_len, total_globals,
                                  ctx.bc_to_insn_map)) {
-      fprintf(stderr, "Failed to register public symbols for %s\n",
-              bc_arr[i]->name);
       goto cleanup;
     }
 

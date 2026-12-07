@@ -37,7 +37,8 @@ static resolved_symbol *symbol_table_find(symbol_table *table, const char *name,
 }
 
 static bool symbol_table_add(symbol_table *table, const char *name, int32_t idx,
-                             bool is_function) {
+                             bool is_function, const bytecode *unit,
+                             int32_t offset) {
   resolved_symbol *existing = symbol_table_find(table, name, is_function);
   if (existing) {
     fprintf(stderr, "Error: Duplicate symbol '%s' found in symbol table\n",
@@ -49,6 +50,8 @@ static bool symbol_table_add(symbol_table *table, const char *name, int32_t idx,
       .name = name,
       .is_function = is_function,
       .idx = idx,
+      .unit = unit,
+      .offset = offset,
   };
 
   da_append(*table, entry);
@@ -67,11 +70,13 @@ resolved_symbol *symbol_table_find_global(symbol_table *table,
 }
 
 bool symbol_table_add_function(symbol_table *table, const char *name,
-                               int32_t code_idx) {
-  return symbol_table_add(table, name, code_idx, true);
+                               int32_t code_idx, const bytecode *unit,
+                               int32_t bc_off) {
+  return symbol_table_add(table, name, code_idx, true, unit, bc_off);
 }
 
 bool symbol_table_add_global(symbol_table *table, const char *name,
-                             int32_t global_idx) {
-  return symbol_table_add(table, name, global_idx, false);
+                             int32_t global_idx, const bytecode *unit,
+                             int32_t unit_idx) {
+  return symbol_table_add(table, name, global_idx, false, unit, unit_idx);
 }

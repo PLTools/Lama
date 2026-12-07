@@ -1,0 +1,10 @@
+; Checks of the virtual machine: malformed bytecode files, linking of units, the command line and the
+; stack. The virtual machine is built on Linux only
+
+(cram
+ (enabled_if
+  (= %{system} linux))
+ (deps
+  ../../src/Driver.exe
+  ../../runtime/Std.i
+  ../../virtual_machine/lama.exe))
