@@ -244,15 +244,9 @@ static bool validate_target_off(const bytecode *bc, int32_t target_off,
 }
 
 /*
- * Resolve an external C global -- prefix with "global_", dlsym, cache.
+ * The global variable name of the runtime -- prefix with "global_", dlsym
  */
-static void *resolve_ext_global_ptr(ext_global_cache *cache, const char *name) {
-  for (size_t i = 0; i < cache->entries.len; i++) {
-    if (strcmp(cache->entries.data[i].name, name) == 0) {
-      return cache->entries.data[i].ptr;
-    }
-  }
-
+static void *lookup_runtime_global(const char *name) {
   // on the heap: the name comes from the bytecode and may be long
   size_t nlen = strlen(name);
   char *prefixed = EMALLOC(sizeof(GLOBAL_PREFIX) + nlen);
@@ -261,6 +255,20 @@ static void *resolve_ext_global_ptr(ext_global_cache *cache, const char *name) {
 
   void *ptr = dlsym(RTLD_DEFAULT, prefixed);
   free(prefixed);
+  return ptr;
+}
+
+/*
+ * Resolve an external C global, cache.
+ */
+static void *resolve_ext_global_ptr(ext_global_cache *cache, const char *name) {
+  for (size_t i = 0; i < cache->entries.len; i++) {
+    if (strcmp(cache->entries.data[i].name, name) == 0) {
+      return cache->entries.data[i].ptr;
+    }
+  }
+
+  void *ptr = lookup_runtime_global(name);
   if (!ptr) {
     return NULL;
   }
@@ -1337,7 +1345,18 @@ static bool register_public_symbols(symbol_table *st, const bytecode *bc,
 
   // the offsets and indices are in range: bytecode_load has checked them
   while (bytecode_pubs_next(&iter, &pub)) {
-    if (pub.flag == PUB_FLAG_FUNCTION) {
+    // the runtime is linked first: a public symbol of a unit must not hide one
+    // of it, as with native code, where the linker reports the clash
+    bool is_function = pub.flag == PUB_FLAG_FUNCTION;
+    if (is_function ? ffi_function_defined(pub.name)
+                    : lookup_runtime_global(pub.name) != NULL) {
+      bytecode_error(bc->path,
+                     "multiple definition of %s '%s', first defined in the "
+                     "runtime",
+                     is_function ? "function" : "global variable", pub.name);
+      return false;
+    }
+    if (is_function) {
       // pub.code_offset is the offset in the bytecode, so we use the mapping
       int32_t insn_idx = bc_to_insn_map[pub.code_offset];
       if (insn_idx == -1 || !opcode_is_func_begin(bc->code[pub.code_offset])) {

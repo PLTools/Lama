@@ -41,8 +41,11 @@ static bool symbol_table_add(symbol_table *table, const char *name, int32_t idx,
                              int32_t offset) {
   resolved_symbol *existing = symbol_table_find(table, name, is_function);
   if (existing) {
-    fprintf(stderr, "Error: Duplicate symbol '%s' found in symbol table\n",
-            name);
+    // as a linker would report it
+    bytecode_error(unit->path,
+                   "multiple definition of %s '%s', first defined in %s",
+                   is_function ? "function" : "global variable", name,
+                   existing->unit->path);
     return false;
   }
 
