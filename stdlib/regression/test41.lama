@@ -1,0 +1,34 @@
+-- The List functions and listArray work on lists longer than the stack allows to recurse over
+
+import List;
+import Array;
+
+fun range (n) {
+  var l = {}, i;
+  for i := n, i > 0, i := i - 1 do l := i : l od;
+  l
+}
+
+-- small enough for 31-bit integers on x86-32
+fun checksum (l) { foldl (fun (acc, x) {acc + x % 10}, 0, l) }
+
+var n = 300000, l = range (n), z, u;
+
+printf ("%d\n", size (l));
+printf ("%d\n", foldr (fun (acc, x) {acc + x % 10}, 0, l));
+printf ("%s\n", foldr (fun (acc, x) {x : acc}, {}, range (5)).string);
+printf ("%d\n", checksum (map (fun (x) {x * 3}, l)));
+printf ("%s\n", map (fun (x) {x * 2}, range (5)).string);
+printf ("%d\n", size (l +++ l));
+printf ("%s\n", (range (3) +++ range (2)).string);
+z := zip (l, l);
+printf ("%d %s\n", size (z), z [0].string);
+u := unzip (z);
+printf ("%d %d\n", checksum (u [0]), checksum (u [1]));
+printf ("%d\n", size (remove (fun (x) {x == n}, l)));
+printf ("%s\n", remove (fun (x) {x == 3}, range (5)).string);
+printf ("%s\n", remove (fun (x) {x == 9}, range (5)).string);
+printf ("%d\n", size (filter (fun (x) {x % 2 == 0}, l)));
+printf ("%s\n", filter (fun (x) {x % 2 == 0}, range (9)).string);
+printf ("%d\n", listArray (l).length);
+printf ("%s\n", reverse (range (4)).string)
