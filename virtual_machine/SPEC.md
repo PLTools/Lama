@@ -722,7 +722,7 @@ BEGIN = 0x52
 
 Each local slot is initialized to `BOX(0)`.
 
-The first instruction of a unit is the `BEGIN` of its top-level code, which the VM calls with no arguments: its `n_args` is `0`.
+The first instruction of a unit is the `BEGIN` of its top-level code, which the VM calls with no arguments: its `n_args` is `0`. Older compilers wrote `2` for the main unit (the `argc` and `argv` of the native code), which it never used: the VM takes `n_args` of this `BEGIN` as `0`, whatever it is, so such files still load.
 
 ### Implementation notes
 
