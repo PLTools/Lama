@@ -1,0 +1,12 @@
+-- Timer.toSeconds formats microseconds as seconds with six fractional digits
+
+import Timer;
+
+printf ("%s\n", toSeconds (0));
+printf ("%s\n", toSeconds (5));
+printf ("%s\n", toSeconds (12345));
+printf ("%s\n", toSeconds (999999));
+printf ("%s\n", toSeconds (1000000));
+printf ("%s\n", toSeconds (1234567));
+printf ("%s\n", toSeconds (61000050));
+printf ("%s\n", toSeconds (-5))

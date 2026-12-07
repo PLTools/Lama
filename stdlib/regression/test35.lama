@@ -1,0 +1,9 @@
+-- findArray finds an element that is not the first one
+
+import Array;
+
+printf ("%s\n", findArray (fun (x) {x == 3}, [1, 2, 3]).string);
+printf ("%s\n", findArray (fun (x) {x == 1}, [1, 2, 3]).string);
+printf ("%s\n", findArray (fun (x) {x > 1}, [1, 2, 3]).string);
+printf ("%s\n", findArray (fun (x) {x == 4}, [1, 2, 3]).string);
+printf ("%s\n", findArray (fun (x) {true}, []).string)
