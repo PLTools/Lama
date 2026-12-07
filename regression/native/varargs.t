@@ -1,0 +1,50 @@
+The variadic functions of the standard library need the arguments before the variadic ones: a call
+with fewer is a compile-time error for every target (the program would crash otherwise). The error
+comes before linking, so the x86-32 targets need no runtime of their own here.
+
+  $ echo 'printf ()' > printf.lama
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime printf.lama -o printf
+  Error: function "printf" expects at least 1 argument, 0 given at (1, 1)
+  [255]
+  $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime printf.lama -o printf
+  Error: function "printf" expects at least 1 argument, 0 given at (1, 1)
+  [255]
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime printf.lama -o printf
+  Error: function "printf" expects at least 1 argument, 0 given at (1, 1)
+  [255]
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b printf.lama
+  Error: function "printf" expects at least 1 argument, 0 given at (1, 1)
+  [255]
+
+  $ echo 'sprintf ()' > sprintf.lama
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime sprintf.lama -o sprintf
+  Error: function "sprintf" expects at least 1 argument, 0 given at (1, 1)
+  [255]
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b sprintf.lama
+  Error: function "sprintf" expects at least 1 argument, 0 given at (1, 1)
+  [255]
+
+  $ echo 'fun f (file) { fprintf (file) }' > fprintf.lama
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime fprintf.lama -o fprintf
+  Error: function "fprintf" expects at least 2 arguments, 1 given at (1, 15)
+  [255]
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b fprintf.lama
+  Error: function "fprintf" expects at least 2 arguments, 1 given at (1, 15)
+  [255]
+
+  $ echo 'failure ()' > failure.lama
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime failure.lama -o failure
+  Error: function "failure" expects at least 1 argument, 0 given at (1, 1)
+  [255]
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b failure.lama
+  Error: function "failure" expects at least 1 argument, 0 given at (1, 1)
+  [255]
+
+The arguments before the variadic ones are enough:
+
+  $ cat > enough.lama <<'EOF'
+  > var f = fopen ("out", "w"); fprintf (f, "%s\n", sprintf ("ok")); fclose (f); printf ("%s", fread ("out"))
+  > EOF
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime enough.lama -o enough
+  $ ./enough
+  ok

@@ -1,0 +1,5 @@
+-- Division by zero is a run-time error also in the division passed as a value
+var div = infix /;
+
+printf ("%d\n", div (7, 2));
+printf ("%d\n", div (7, 0))

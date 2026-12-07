@@ -1,0 +1,21 @@
+-- regexpMatch matches at the given position only, the longest match there, as POSIX says
+fun test (r, s) {
+  var rc = regexp (r), pos;
+  printf ("%s on ""%s"":", r, s);
+  for pos := 0, pos <= s.length, pos := pos + 1 do
+    printf (" %d", regexpMatch (rc, s, pos))
+  od;
+  printf ("\n")
+}
+
+test ("a|bc", "xbcay");
+test ("[0-9]+", "abc123def45");
+test ("x*", "abc");
+test ("(ab)+c", "zababcab");
+test ("a|ab", "abab");
+test ("(a|b)(c|d)|z", "zacbd");
+test ("^b", "abab");
+test ("b$", "abab");
+test ("[[:alpha:]_][[:alnum:]_]*", "1 x_1+y");
+test ("[]a]+|[^]a ]", "]a]b a");
+test ("\(\)|\.", "().(")

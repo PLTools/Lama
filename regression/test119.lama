@@ -1,0 +1,9 @@
+-- A division in a closure does not lose the captured values (on x86-32, the remainder of the
+-- division overwrote the closure pointer in edx)
+fun f (a) {
+  fun (b) { var q = b / 2; q + a }
+}
+
+var x = read ();
+
+write (f (x) (7))

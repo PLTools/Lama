@@ -27,7 +27,8 @@ in Fig.~\ref{builtin_infixes} with the precedence level increasing top-to-bottom
 \end{figure}
 
 Apart from assignment and list constructor all other built-in infix operators operate on signed integers; in conjunction and disjunction
-any non-zero value is treated as truth and zero as falsity, and the result respects this convention.
+any non-zero value is treated as truth and zero as falsity, and the result respects this convention. Division and remainder by zero
+are run-time errors.
 
 The assignment operator is unique among all others in the sense that it requires its left operand to designate a \emph{reference}. This
 property is syntactically ensured using an inference system shown in Fig.~\ref{reference_inference}; here $\mathcal{R}\,(e)$ designates the
