@@ -214,8 +214,28 @@ public fun emptyMap (compare) {
   [{}, compare]
 }
 
-public fun isEmptyMap ([l, _]) {
-  case l of {} -> true | _ -> false esac
+-- Removing a key keeps its node and empties its bindings, so a map without bindings may still have
+-- nodes
+fun isEmptyColl ([m, _], sort) {
+  fun present (vs) {
+    case sort of
+      Map -> case vs of {} -> false | _ -> true esac
+    | Set -> vs
+    esac
+  }
+
+  fun inner (m) {
+    case m of
+      {}                     -> true
+    | MNode (_, vv, _, l, r) -> if present (vv) then false else inner (l) && inner (r) fi
+    esac
+  }
+
+  inner (m)
+}
+
+public fun isEmptyMap (m) {
+  isEmptyColl (m, Map)
 }
 
 public fun addMap (m, k, v) {
@@ -256,7 +276,7 @@ public fun emptySet (compare) {
 }
 
 public fun isEmptySet (s) {
-  isEmptyMap (s)
+  isEmptyColl (s, Set)
 }
 
 public fun addSet (s, v) {
@@ -332,7 +352,7 @@ public fun lookupMemo (mm@[p, m], v) {
           Some (w) -> w
         | None ->
            case v of
-             #str -> mm[1] := addMap (m, v, v); v
+             #str -> mm[1] := addMap (mm[1], v, v); v
            | _ ->
              var v0 = v;
              var vc = clone (v), i = case vc of #fun -> 1 | _ -> 0 esac;
@@ -341,7 +361,8 @@ public fun lookupMemo (mm@[p, m], v) {
                var vci = lookupMemo (mm, vc [i]);
                vc [i] := vci
              od;
-             mm [1] := addMap (m, vc, vc);
+             -- the recursive calls above have added to the table: extend the current one
+             mm [1] := addMap (mm [1], vc, vc);
              vc
            esac 
         esac

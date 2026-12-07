@@ -11,6 +11,7 @@
   ../List.lama
   ../Matcher.lama
   ../Ostap.lama
+  ../Queue.lama
   ../Random.lama
   ../Ref.lama
   ../STM.lama
@@ -44,6 +45,9 @@
   Ostap.i
   Ostap.bc
   Ostap.o
+  Queue.i
+  Queue.bc
+  Queue.o
   Random.i
   Random.bc
   Random.o

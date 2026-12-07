@@ -28,30 +28,26 @@ public fun memo (f) {
   
   if log then printf ("Memoizing %x=%s\n", f, f.string) fi;
   
-  case findHashTab (deref (tab), f) of
-    None      -> if log then printf ("new table...\n") fi;
-                 tab ::= addHashTab (deref (tab), f, ref (emptyMap (compare)))
-                 
-  | Some (tt) -> skip
-  esac;
-  
   fun (k) {
     fun (s) {
+      -- the table is created on first use: initOstap may have replaced all of them since the
+      -- parser was built
       var t =
          case findHashTab (deref (tab), f) of
            Some (t) -> t
+         | None     -> var t = ref (emptyMap (compare));
+                       if log then printf ("new table...\n") fi;
+                       tab ::= addHashTab (deref (tab), f, t);
+                       t
          esac;
         
       if log then printf ("Applying memoized parser to %s\n", s.string) fi;
       case findMap (deref (t), s) of
         None  ->
           if log then printf ("New stream item\n") fi;
-          t ::= addMap (deref (t), s, [addSet (emptySet (compare), k), emptySet (fun (r1, r2) {
-                                                                                   case [r1, r2] of
-                                                                                     [Fail (_, _, _), Fail (_, _, _)] -> 0
-                                                                                   | _                                -> compare (r1, r2)
-                                                                                   esac
-                                                                                 })]);
+          -- distinct results, failures included, are passed on once each: the acceptor keeps the
+          -- furthest failures
+          t ::= addMap (deref (t), s, [addSet (emptySet (compare), k), emptySet (compare)]);
           f (fun (r) {
                --r := lookupMemo (restab, r);
 
@@ -229,10 +225,11 @@ fun createResult () {
     | Fail (err, l, c) ->
         if deref (hasError)
         then
-          var c = compare ([line, col], [l, c]);
+          -- keep the failures at the furthest position
+          var cmp = compare ([deref (line), deref (col)], [l, c]);
 
-          if   c == 0 then errors ::= err : deref (errors)
-          elif c <  0 then errors ::= {err}; line ::= l; col ::= c
+          if   cmp == 0 then errors ::= err : deref (errors)
+          elif cmp <  0 then errors ::= {err}; line ::= l; col ::= c
           fi
         else
           hasError ::= true;

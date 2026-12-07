@@ -31,10 +31,15 @@ public fun randomArray (f, n) {
   mapArray (f, split (n, random (n + 1)))  
 }
 
--- Splits a number n in a random sequence of k summands
+-- Splits a number n in a random sequence of k summands; all but the last one are positive, so k
+-- can not exceed n (unless both are 0)
 public fun split (n, k) {
   var a = makeArray (k),
         m = n;
+
+  if (k > n && n > 0) !! (k > 1 && n == 0)
+  then failure ("split: %d can not be split into %d positive summands\n", n, k)
+  fi;
 
   for var i = 0;, i < k, i := i + 1
   do
@@ -55,13 +60,30 @@ public fun split (n, k) {
 public fun structure (n, nodeSpec, leaf) {
   var k = nodeSpec.length;
 
+  -- the kinds of node whose degree does not exceed n, so that every child gets a positive size
+  fun fitting (n) {
+    var fit = {}, i;
+
+    for i := k - 1, i >= 0, i := i - 1 do
+      if nodeSpec [i][0] <= n then fit := nodeSpec [i] : fit fi
+    od;
+
+    listArray (fit)
+  }
+
   fun rec (n) {
     if n <= 1
     then leaf ()
     else
-      var ns = nodeSpec [random (k)];
-      
-      ns [1] (mapArray (rec, split (n, ns [0])))
+      var fit = fitting (n);
+
+      if fit.length == 0
+      then leaf ()
+      else
+        var ns = fit [random (fit.length)];
+
+        ns [1] (mapArray (rec, split (n, ns [0])))
+      fi
     fi
   }
 

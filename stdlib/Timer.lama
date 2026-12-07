@@ -15,11 +15,8 @@ public fun timer () {
 
 -- Formats a given time as a floating-point number
 public fun toSeconds (t) {
-  var s = sprintf ("%d", t);
-  
-  if s.length >= 7
-  then
-    sprintf ("%s.%s", substring (s, 0, s.length - 7 + 1), substring (s, s.length - 7 + 1, 6))
-  else sprintf ("0.%s", s)
+  if t < 0
+  then sprintf ("-%s", toSeconds (0 - t))
+  else sprintf ("%d.%06d", t / 1000000, t % 1000000)
   fi
 }
