@@ -1,0 +1,12 @@
+-- printf, fprintf, fclose and fwrite return 0, as write does
+
+var f = fopen ("test61.out", "w"), p = printf;
+
+printf ("%d\n", 1 + printf ("a\n"));
+printf ("%d\n", 2 + fprintf (f, "b\n"));
+printf ("%d\n", 3 + fclose (f));
+printf ("%s", fread ("test61.out"));
+printf ("%d\n", 4 + fwrite ("test61.out", "c\n"));
+printf ("%s", fread ("test61.out"));
+printf ("%s %s\n", printf ("d\n").string, p ("e\n").string);
+printf ("%s\n", [write (5), printf ("f\n"), fwrite ("test61.out", "")].string)
