@@ -44,6 +44,9 @@ extern intptr_t Barray_tag_patt(intptr_t x);
 extern intptr_t Bstring_tag_patt(intptr_t x);
 extern intptr_t Bsexp_tag_patt(intptr_t x);
 extern void Bmatch_failure(intptr_t v, const char *fname, intptr_t line, intptr_t col);
+extern void Bcall_failure(intptr_t v) __attribute__((noreturn));
+extern void failure(char *s, ...) __attribute__((noreturn, format(printf, 1, 2)));
+extern bool is_valid_heap_pointer(const uintptr_t *p);
 
 // musttail guarantees that dispatching does not grow the C stack (GCC >= 15, clang >= 13); older
 // compilers usually turn these calls into jumps at -O2 and above, without a guarantee
@@ -411,12 +414,18 @@ void op_st_clo(DECL_STATE) {
   void name(DECL_STATE) {                                                      \
     ip++;                                                                      \
     int32_t n_args = ip->num;                                                  \
-    (void)n_args;                                                              \
     ip++;                                                                      \
     int32_t n_locals = ip->num;                                                \
                                                                                \
     VM_DEBUG("BEGIN n_args=%d n_locals=%d bp=%p sp=%p\n", n_args, n_locals,    \
              (void *)bp, (void *)sp);                                          \
+                                                                               \
+    /* the number of the arguments, which CALL or CALLC put in the frame */    \
+    if (bp[0] != n_args) {                                                     \
+      failure("Function called with incorrect arguments count. Expected: %d. " \
+              "Actual: %" PRIdPTR "\n",                                        \
+              n_args, bp[0]);                                                  \
+    }                                                                          \
                                                                                \
     for (int32_t i = 0; i < n_locals; i++) {                                   \
       STACK_PUSH(sp, BOX(0));                                                  \
@@ -455,6 +464,11 @@ void op_callc(DECL_STATE) {
   ip++; // sort of a return address
 
   intptr_t closure_val = *(sp + n_args);
+  // the callee must be a closure (a builtin too: its code is a stub that calls the C function)
+  if (!is_valid_heap_pointer((uintptr_t *)closure_val) ||
+      TAG(TO_DATA(closure_val)->data_header) != CLOSURE_TAG) {
+    Bcall_failure(closure_val);
+  }
   intptr_t *closure = (intptr_t *)closure_val;
   intptr_t entry = closure[0];
   insn *target = (insn *)entry;

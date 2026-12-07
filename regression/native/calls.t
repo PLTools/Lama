@@ -68,3 +68,78 @@ A nested function, which the compiler calls through a closure, and a call writte
   -s: 255
   Error: function "add" expects 2 arguments, 1 given at (3, 10)
   -i: 255
+
+A call of a closure is checked when it runs: the output so far, then the failure, exit code 255. The
+x86-64 code and the stack machine (-s) name the function as the compiler does, the interpreter (-i)
+by its name in the program, none for a lambda. Here: the x86-64 code and the interpreters; see
+calls_linux.t for the VM.
+
+  $ run () {
+  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime $1.lama -o $1 && ./$1; echo "x64: $?"
+  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -s $1.lama < /dev/null; echo "-s: $?"
+  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -i $1.lama < /dev/null; echo "-i: $?"
+  > }
+
+A function held in a variable, a lambda, and a closure held in a parameter named as a function
+(not a call of that function):
+
+  $ run call_value
+  6
+  *** FAILURE: Function g called with incorrect arguments count. Expected: 3. Actual: 0
+  x64: 255
+  6
+  *** FAILURE: Function g called with incorrect arguments count. Expected: 3. Actual: 0
+  -s: 255
+  6
+  *** FAILURE: Function g called with incorrect arguments count. Expected: 3. Actual: 0
+  -i: 255
+  $ run call_lambda
+  31
+  *** FAILURE: Function lambda_0_3 called with incorrect arguments count. Expected: 2. Actual: 3
+  x64: 255
+  31
+  *** FAILURE: Function lambda_0_3 called with incorrect arguments count. Expected: 2. Actual: 3
+  -s: 255
+  31
+  *** FAILURE: Function called with incorrect arguments count. Expected: 2. Actual: 3
+  -i: 255
+  $ run call_shadow
+  3
+  *** FAILURE: Function lambda_1 called with incorrect arguments count. Expected: 1. Actual: 2
+  x64: 255
+  3
+  *** FAILURE: Function lambda_1 called with incorrect arguments count. Expected: 1. Actual: 2
+  -s: 255
+  3
+  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  -i: 255
+
+An imported function: its number of arguments is not known at compile time, the function checks it
+when it runs (the interpreters do not run programs with imports):
+
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -c CallLib.lama
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -I . call_import.lama -o call_import
+  $ ./call_import
+  3
+  *** FAILURE: Function add called with incorrect arguments count. Expected: 2. Actual: 1
+  [255]
+
+A call of a value that is not a function: the interpreters report it as the VM does (see
+calls_linux.t); the native code does not check it yet.
+
+  $ for f in call_int call_sexp; do
+  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -s $f.lama < /dev/null; echo "-s: $?"
+  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -i $f.lama < /dev/null; echo "-i: $?"
+  > done
+  1
+  *** FAILURE: called value is not a function: 5
+  -s: 255
+  1
+  *** FAILURE: called value is not a function: 5
+  -i: 255
+  2
+  *** FAILURE: called value is not a function: A ("b", {1, 2})
+  -s: 255
+  2
+  *** FAILURE: called value is not a function: A ("b", {1, 2})
+  -i: 255

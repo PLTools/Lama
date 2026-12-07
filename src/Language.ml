@@ -67,10 +67,10 @@ let check_call_arity name ~expected ~actual =
       (Printf.sprintf "function \"%s\" expects %d argument%s, %d given" (Subst.subst name) expected
          (if expected = 1 then "" else "s") actual)
 
-(* A failure of pattern matching in the interpreters (-i and -s): the position of the match, the
-   value as the function "string" shows it, and the output of the program up to the failure. The
-   driver reports it as the runtime does for the compiled program *)
-exception Pattern_match_failure of (int * int) * string * int list
+(* A failure of the program in the interpreters (-i and -s), such as a match failure or a call with
+   a wrong number of arguments: the message, in the words of the runtime for the compiled program,
+   and the output of the program up to the failure. The driver reports it as the runtime does *)
+exception Lama_failure of string * int list
 
 (* The contents of a string literal (its doubled quotes already undoubled): "\n", "\t" and "\r"
    stand for the control characters, and a backslash before any other character is kept. Every
@@ -112,7 +112,8 @@ module Value =
     | String  of bytes
     | Array   of ('a, 'b) t array
     | Sexp    of string * ('a, 'b) t array
-    | Closure of string list * 'a * 'b
+    (* the name of the function (None for a lambda), its arguments, code and environment *)
+    | Closure of string option * string list * 'a * 'b
     | FunRef  of string * string list * 'a * int
     | Builtin of string
     with show, html, foldl
@@ -153,6 +154,8 @@ module Value =
       let buf      = Buffer.create 128 in
       let append s = Buffer.add_string buf s in
       let rec inner = function
+      (* the value of write and of a local variable not yet assigned: 0 in the compiled program *)
+      | Empty       -> append "0"
       | Int    n    -> append (string_of_int n)
       | String s    -> append "\""; append @@ Bytes.to_string s; append "\""
       | Closure _ | FunRef _ | Builtin _ -> append "<closure>"
@@ -178,6 +181,27 @@ module Value =
       in
       inner v;
       Bytes.of_string @@ Buffer.contents buf
+
+  end
+
+(* The failures of a program in the interpreters, with the output o so far, worded as the runtime
+   words them for the compiled program; a value is shown as the function "string" shows it *)
+module Fail =
+  struct
+
+    let fail o msg = raise (Lama_failure (msg, o))
+
+    let show v = Bytes.to_string (Value.string_val v)
+
+    let match_failure o ~file (line, col) v =
+      fail o (Printf.sprintf "match failure at %s:%d:%d, value '%s'" file line col (show v))
+
+    (* a function (named, or None for a lambda) called with a wrong number of arguments *)
+    let arity o name ~expected ~actual =
+      fail o (Printf.sprintf "Function %scalled with incorrect arguments count. Expected: %d. Actual: %d"
+                (match name with Some f -> f ^ " " | None -> "") expected actual)
+
+    let not_a_function o v = fail o ("called value is not a function: " ^ show v)
 
   end
 
@@ -489,7 +513,9 @@ module Expr =
     | 0 -> fun rest  -> [], rest
     | n -> function h::tl -> let tl', rest = take (n-1) tl in h :: tl', rest | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
 
-    let rec eval ((st, i, o, vs) as conf) k expr =
+    (* file: the name of the source file, for the messages of the failures *)
+    let rec eval file ((st, i, o, vs) as conf) k expr =
+      let eval = eval file in
       (* let print_values vs =
         Printf.eprintf "Values:\n%!";
         List.iter (fun v -> Printf.eprintf "%s\n%!" @@ show(Value.t) (fun _ -> "<expr>") (fun _ -> "<state>") v) vs;
@@ -497,7 +523,7 @@ module Expr =
       in *)
       match expr with
       | Lambda (args, body) ->
-         eval (st, i, o, Value.Closure (args, body, [|st|]) :: vs) Skip k
+         eval (st, i, o, Value.Closure (None, args, body, [|st|]) :: vs) Skip k
       | Scope (defs, body) ->
          let vars, body, bnds =
            List.fold_left
@@ -530,8 +556,8 @@ module Expr =
       | Var x ->
          let v =
            match State.eval st x with
-           | Value.FunRef (_, args, body, level) ->
-              Value.Closure (args, body, [|State.prune st level|])
+           | Value.FunRef (name, args, body, level) ->
+              Value.Closure (Some (Subst.subst name), args, body, [|State.prune st level|])
            | v -> v
          in
          eval (st, i, o, v :: vs) Skip k
@@ -563,12 +589,14 @@ module Expr =
               (match f with
               | Value.Builtin name ->
                   Builtin.eval (st, i, o, vs') es name
-              | Value.Closure (args, body, closure) ->
+              | Value.Closure (name, args, body, closure) ->
+                  if List.length args <> List.length es then
+                    Fail.arity o name ~expected:(List.length args) ~actual:(List.length es);
                   let st' = State.push (State.leave st closure.(0)) (State.from_list @@ List.combine args es) (List.map (fun x -> x, Mut) args) in
                   let st'', i', o', vs'' = eval (st', i, o, []) Skip body in
                   closure.(0) <- st'';
                   (State.leave st'' st, i', o', match vs'' with [v] -> v::vs' | _ -> Value.Empty :: vs')
-              | _ -> report_error (Printf.sprintf "callee did not evaluate to a function: \"%s\"" (show(Value.t) (fun _ -> "<expr>") (fun _ -> "<state>") f))
+              | _ -> Fail.not_a_function o f
               )
             | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
             )]))
@@ -590,7 +618,7 @@ module Expr =
          let rec branch =
           function (_,_,_,[]) -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
           | ((st, i, o, v::vs) as conf) -> function
-            | [] -> raise (Pattern_match_failure (loc, Bytes.to_string (Value.string_val v), o))
+            | [] -> Fail.match_failure o ~file loc v
             | (patt, body)::tl ->
                 let rec match_patt patt v st =
                   let update x v = function
@@ -1219,12 +1247,13 @@ module Interface =
 
 (* Top-level evaluator
 
-     eval : t -> int list -> int list
+     eval : file:string -> t -> int list -> int list
 
-   Takes a program and its input stream, and returns the output stream
+   Takes the name of the source file (for the messages of the failures), a program and its input
+   stream, and returns the output stream
 *)
-let eval (_, expr) i =
-  let _, _, o, _ = Expr.eval (State.empty, i, [], []) Skip expr in
+let eval ~file (_, expr) i =
+  let _, _, o, _ = Expr.eval file (State.empty, i, [], []) Skip expr in
   o
 
 (* Top-level parser *)

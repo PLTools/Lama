@@ -416,6 +416,36 @@ static bool validate_closure_captures(meta_info *meta, int32_t target_off,
   return true;
 }
 
+/*
+ * A CALL within the unit passes as many arguments as its target BEGIN takes: the compiler rejects
+ * other calls. A call to another unit is checked when it runs, by the BEGIN, as a call of a closure.
+ */
+static bool validate_call_arity(const bytecode *bc, int32_t target_off,
+                                int32_t n_args, size_t current_bc_off) {
+  if (IS_EXT_REF(target_off)) {
+    return true;
+  }
+  if (!validate_target_off(bc, target_off, current_bc_off, TARGET_CALL)) {
+    return false;
+  }
+  byte_reader target;
+  reader_init(&target, bc->code, bc->code_size);
+  reader_seek(&target, (size_t)target_off + 1);
+  if (target.pos + 4 > target.size) {
+    fprintf(stderr, "Error: truncated BEGIN at bc_off=%d\n", target_off);
+    return false;
+  }
+  int32_t target_n_args = reader_i32(&target);
+  if (target_n_args != n_args) {
+    fprintf(stderr,
+            "Error: CALL passes %d arguments to a function of %d at "
+            "bc_off=%zu, target=%d\n",
+            n_args, target_n_args, current_bc_off, target_off);
+    return false;
+  }
+  return true;
+}
+
 #define DEPTH_INC(n)                                                           \
   do {                                                                         \
     VM_DEBUG("  DEPTH: %d -> %d (+%d)\n", ctx->sv.depth, ctx->sv.depth + (n),  \
@@ -974,6 +1004,9 @@ static bool decode_internal(decode_ctx *ctx) {
     case OP_CALL: {
       int32_t target_off = reader_i32(&ctx->reader);
       int32_t n_args = reader_i32(&ctx->reader);
+      if (!validate_call_arity(bc, target_off, n_args, current_bc_off)) {
+        goto cleanup;
+      }
       DEPTH_DEC(n_args);
       DEPTH_PUSH();
 

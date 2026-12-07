@@ -487,6 +487,14 @@ let print_stack _ s =
 
 let show_insn = show insn
 
+(* A call of the function at the label f with n arguments, o the output so far: the number must be
+   that of the function, which is a failure otherwise, named as the compiled function names it *)
+let check_arity env o f n =
+  match env#labeled f with
+  | BEGIN (name, nargs, _, _, _, _) :: _ when nargs <> n ->
+      Fail.arity o (Some name) ~expected:nargs ~actual:n
+  | _ -> ()
+
 let[@ocaml.warning "-8-20"] rec eval env
     ((cstack, stack, glob, loc, i, o) as conf : config) = function
   | [] -> conf
@@ -606,11 +614,17 @@ let[@ocaml.warning "-8-20"] rec eval env
                  dgs
           in
           eval env
-            (cstack, Value.Closure ([], name, closure) :: stack, glob, loc, i, o)
+            ( cstack,
+              Value.Closure (None, [], name, closure) :: stack,
+              glob,
+              loc,
+              i,
+              o )
             prg'
       | CALL (f, n, _) ->
           let args, stack' = split n stack in
-          if env#is_label f then
+          if env#is_label f then (
+            check_arity env o f n;
             eval env
               ( (prg', loc) :: cstack,
                 stack',
@@ -622,7 +636,7 @@ let[@ocaml.warning "-8-20"] rec eval env
                 },
                 i,
                 o )
-              (env#labeled f)
+              (env#labeled f))
           else
             eval env
               (env#builtin f args ((cstack, stack', glob, loc, i, o) : config))
@@ -636,7 +650,8 @@ let[@ocaml.warning "-8-20"] rec eval env
                 (env#builtin f (List.rev args)
                    ((cstack, stack', glob, loc, i, o) : config))
                 prg'
-          | Value.Closure (_, f, closure) ->
+          | Value.Closure (_, _, f, closure) when env#is_label f ->
+              check_arity env o f n;
               eval env
                 ( (prg', loc) :: cstack,
                   stack',
@@ -645,9 +660,13 @@ let[@ocaml.warning "-8-20"] rec eval env
                   i,
                   o )
                 (env#labeled f)
-          | _ ->
-              invalid_arg "not a closure (or a builtin) in CALL: %s\n"
-              @@ show value f)
+          (* a closure of a builtin, which has no code in the program: called as by CALL *)
+          | Value.Closure (_, _, f, _) ->
+              eval env
+                (env#builtin f (List.rev args)
+                   ((cstack, stack', glob, loc, i, o) : config))
+                prg'
+          | _ -> Fail.not_a_function o f)
       | BEGIN (_, _, locals, _, _, _) ->
           eval env
             ( cstack,
@@ -785,14 +804,14 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | FAIL (l, _) ->
           let (x :: _) = stack in
-          raise
-            (Pattern_match_failure (l, Bytes.to_string (Value.string_val x), o)))
+          Fail.match_failure o ~file:env#file l x)
 
 (* Top-level evaluation
 
-     val run : prg -> int list -> int list
+     val run : file:string -> prg -> int list -> int list
 
-   Takes a program, an input stream, and returns an output stream this program calculates
+   Takes the name of the source file (for the messages of the failures), a program, an input stream,
+   and returns an output stream this program calculates
 *)
 
 module M = Map.Make (String)
@@ -809,13 +828,14 @@ class indexer prg =
     method labeled l = M.find l m
   end
 
-let run p i =
+let run ~file p i =
   let module M = Map.Make (String) in
   let glob = State.undefined in
   let _, _, _, _, _, o =
     eval
       (object
          inherit indexer p
+         method file = file
 
          method builtin f args ((cstack, stack, glob, loc, i, o) : config) =
            let _, i, o, r =
@@ -1767,7 +1787,8 @@ let compile cmd ((imports, _), p) =
           LABEL topname;
           BEGIN
             ( topname,
-              (if topname = "main" then 2 else 0),
+              (* main of a program takes argc and argv; the VM calls the top of a unit with none *)
+              (if topname = "main" && cmd#get_mode <> `BC then 2 else 0),
               env#nlocals,
               [],
               [],
