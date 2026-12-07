@@ -63,3 +63,16 @@ the string table of 10 and an import) is changed from 1 to 2.
   Error: CALL passes 2 arguments to a function of 1 at bc_off=19, target=38
   Failed to decode call_patched
   [1]
+
+The top-level code of the main unit declares no arguments in bytecode (the VM enters it with none).
+Older compilers declared 2 (the argc and argv of the native code), and such files still load and
+run: here the BEGIN at the start of the code (offset 38 in the file) is changed back to 2.
+
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b call_patched.lama
+  $ ../../virtual_machine/lama.exe -d call_patched.bc | grep -E "BEGIN" | head -1
+  0x00000000:	BEGIN	0 0
+  $ printf '\002' | dd of=call_patched.bc bs=1 seek=39 conv=notrunc 2> /dev/null
+  $ ../../virtual_machine/lama.exe -d call_patched.bc | grep -E "BEGIN" | head -1
+  0x00000000:	BEGIN	2 0
+  $ ../../virtual_machine/lama.exe call_patched.bc
+  1

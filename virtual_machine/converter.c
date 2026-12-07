@@ -909,6 +909,11 @@ static bool decode_internal(decode_ctx *ctx) {
     case OP_BEGIN: {
       int32_t n_args = reader_i32(&ctx->reader);
       int32_t n_locals = reader_i32(&ctx->reader);
+      // The top-level code of the unit, at offset 0, is entered with no arguments, whatever it
+      // declares: older compilers declared 2 for the main unit (argc and argv of the native code)
+      if (current_bc_off == 0) {
+        n_args = 0;
+      }
       ctx->sv.depth = 0;
 
       ctx->func =
