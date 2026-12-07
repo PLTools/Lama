@@ -99,3 +99,5 @@
  (deps ../test57.lama))
 (cram (applies_to test58)
  (deps ../test58.lama))
+(cram (applies_to test59)
+ (deps ../test59.lama))
