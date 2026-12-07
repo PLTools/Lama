@@ -114,6 +114,7 @@ The checks:
 * __Operands__: counts (of arguments, locals, captured variables, fields, elements) are not negative; local, argument and closure indices are in the range that the enclosing `BEGIN` or `BEGIN_CLOSURE` declares, global indices less than `globals_count`.
 * __Control flow__: the target of a jump is an instruction of the same function; the target of a `CALL` is a `BEGIN`, of a `CLOSURE` a `BEGIN` or `BEGIN_CLOSURE` whose number of captured variables is that of the `CLOSURE` (in this unit or another). A target is the start of an instruction, not an offset inside one.
 * __Operand stack__: no instruction takes more values than there are on the operand stack of the function (the values above its locals); all the paths to an instruction agree on the depth of the operand stack; it is `1` at `END`.
+* __Linking__: every external reference resolves; a public function or global variable does not have the name of one of another unit or of the runtime (a "multiple definition", as the native linker reports it: otherwise it would hide the other one in the units loaded after it).
 
 ## Instruction reference conventions
 

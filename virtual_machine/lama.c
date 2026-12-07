@@ -47,6 +47,9 @@ static void print_usage(FILE *dest, const char *prog_name) {
   fprintf(dest,
           "You can also specify unit name instead of a bytecode file, but "
           "you need to manually include relevant search paths.\n");
+  fprintf(dest,
+          "Options come before the unit: the arguments after it, options or "
+          "not, are passed to the program.\n");
   fprintf(dest, "Options:\n");
   fprintf(dest, "  -h, --help              Show this help message\n");
   fprintf(dest, "  -d, --disassemble       Disassemble the bytecode unit\n");
@@ -73,8 +76,11 @@ int main(int argc, char *argv[]) {
   int opt;
   int option_index = 0;
 
-  while ((opt = getopt_long(argc, argv, "hdI:", long_options, &option_index)) !=
-         -1) {
+  // "+": stop at the first non-option, the unit, as POSIX requires (GNU getopt
+  // would take options from the arguments of the program too); "--" ends the
+  // options as well
+  while ((opt = getopt_long(argc, argv, "+hdI:", long_options,
+                            &option_index)) != -1) {
     switch (opt) {
     case 'h':
       print_usage(stdout, argv[0]);

@@ -27,6 +27,11 @@ void ffi_call_table_destroy(ffi_call_table *table);
  * not define the function.
  */
 size_t ffi_call_table_intern(ffi_call_table *table, const char *name);
+
+/*
+ * Whether the runtime defines the external function name of Lama
+ */
+bool ffi_function_defined(const char *name);
 size_t ffi_call_table_len(ffi_call_table *table);
 
 ffi_resolved *ffi_call_table_release(ffi_call_table *table);

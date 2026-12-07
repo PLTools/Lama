@@ -36,3 +36,36 @@ The same for a function.
   $ $VM Main2.bc
   Error: Main2.bc: at 0x00000013: undefined function 'g'
   [1]
+
+A public function or global variable of a unit must not have the name of one of the runtime: it
+would hide it for the units loaded after it. The native linker reports the same clash ("multiple
+definition of `Llength'").
+
+  $ cat > U.lama <<EOF
+  > public fun length (x) { 0 }
+  > EOF
+  $ cat > Main3.lama <<EOF
+  > import U;
+  > write (length ("abcd"))
+  > EOF
+  $ lamac -c U.lama && lamac -b U.lama && lamac -b Main3.lama
+  $ $VM Main3.bc
+  Error: U.bc: multiple definition of function 'length', first defined in the runtime
+  [1]
+
+The same for a global variable: see malformed.t, the compiler does not let a unit define sysargs.
+
+Nor the name of a public symbol of another unit.
+
+  $ cat > B.lama <<EOF
+  > public fun h (a) { a + 2 }
+  > EOF
+  $ cat > Main5.lama <<EOF
+  > import A;
+  > import B;
+  > write (h (1))
+  > EOF
+  $ lamac -c A.lama && lamac -c B.lama && lamac -b B.lama && lamac -b Main5.lama
+  $ $VM Main5.bc
+  Error: B.bc: multiple definition of function 'h', first defined in A.bc
+  [1]

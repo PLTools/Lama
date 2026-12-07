@@ -100,6 +100,10 @@ static const func_metadata *lookup_metadata(const char *name) {
   return NULL;
 }
 
+bool ffi_function_defined(const char *name) {
+  return lookup_function(name, lookup_metadata(name)) != NULL;
+}
+
 size_t ffi_call_table_intern(ffi_call_table *table, const char *name) {
   for (size_t i = 0; i < table->names.len; i++) {
     if (strcmp(table->names.data[i], name) == 0) {

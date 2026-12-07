@@ -50,6 +50,14 @@ Program arguments are passed after the unit name or `.bc` path:
 ./lama.exe Main.bc arg1 arg2
 ```
 
+The options of the VM come before the unit: everything after it is passed to the program, also the
+arguments that start with `-` (`./lama.exe Main.bc -d` runs `Main` with the argument `-d`). `--`
+ends the options too.
+
+The VM checks every unit when it loads it, and links the units: a malformed file, an undefined
+function or global variable, or a public symbol defined twice (or defined by the runtime too) is an
+error, reported as `Error: <file>: ...`, with exit code 1 (see [Loading](SPEC.md#loading)).
+
 To print bytecode metadata and instructions without executing the program:
 
 ```bash
