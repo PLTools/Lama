@@ -616,6 +616,54 @@ extern void *Lsubstring (intptr_t* args /*void *subj, intptr_t p, intptr_t l*/) 
           LEN(d->data_header));
 }
 
+// Whether the regular expression r means the same when anchored as ^(r): it has no back-reference,
+// which the extra group would renumber, and no ')' without a '(', which glibc takes literally
+static bool can_anchor (const char *r) {
+  intptr_t depth = 0;
+
+  if (*r == 0) return false;
+
+  while (*r) {
+    switch (*r++) {
+      case '\\':
+        if (*r == 0 || isdigit((unsigned char)*r)) return false;
+        r++;
+        break;
+
+      case '[':
+        // a bracket expression: ']' right after '[' or "[^" is a member; "[:", "[." and "[=" open
+        // an item that ends with ":]", ".]" and "=]"; a backslash is a member
+        if (*r == '^') r++;
+        if (*r == ']') r++;
+        while (*r != ']') {
+          if (*r == 0) return false;
+          if (r[0] == '[' && (r[1] == ':' || r[1] == '.' || r[1] == '=')) {
+            char end = r[1];
+
+            for (r += 2; !(r[0] == end && r[1] == ']'); r++)
+              if (*r == 0) return false;
+            r += 2;
+          } else r++;
+        }
+        r++;
+        break;
+
+      case '(': depth++; break;
+
+      case ')':
+        if (depth == 0) return false;
+        depth--;
+        break;
+    }
+  }
+
+  return depth == 0;
+}
+
+// regexpMatch accepts a match at the given position only. A pattern that is not anchored would make
+// regexec search the whole rest of the subject for the leftmost match, and the lexers that match at
+// each position in turn quadratic. So the pattern is compiled as ^(r), which has the same match at
+// the position (the longest one), unless that would change its meaning.
 extern regex_t *Lregexp (char *regexp) {
   ASSERT_STRING("regexp", regexp);
 
@@ -623,6 +671,24 @@ extern regex_t *Lregexp (char *regexp) {
 
   if (regexp_compiled == NULL) failure("regexp: out of memory\n");
 
+  if (can_anchor(regexp)) {
+    size_t n        = strlen(regexp);
+    char  *anchored = (char *)malloc(n + 4);
+
+    if (anchored == NULL) failure("regexp: out of memory\n");
+
+    memcpy(anchored, "^(", 2);
+    memcpy(anchored + 2, regexp, n);
+    memcpy(anchored + 2 + n, ")", 2);
+
+    memset(regexp_compiled, 0, sizeof(regex_t));
+    int res = regcomp(regexp_compiled, anchored, REG_EXTENDED);
+    free(anchored);
+
+    if (res == 0) return regexp_compiled;
+  }
+
+  // the pattern as it is: its error, if any, is reported
   memset(regexp_compiled, 0, sizeof(regex_t));
 
   int res = regcomp(regexp_compiled, regexp, REG_EXTENDED);
@@ -649,7 +715,19 @@ extern intptr_t LregexpMatch (regex_t *b, char *s, intptr_t pos) {
             UNBOX(pos),
             LEN(TO_DATA(s)->data_header));
 
-  int res = regexec(b, s + UNBOX(pos), (size_t) 1, &match, 0);
+  int flags = 0;
+
+#ifdef REG_STARTEND
+  // the subject ends where the string does: regexec does not need to look for its end, which would
+  // take time proportional to the rest of the subject
+  uintptr_t rest = LEN(TO_DATA(s)->data_header) - (uintptr_t)UNBOX(pos);
+
+  match.rm_so = 0;
+  match.rm_eo = (regoff_t)rest;
+  if ((uintptr_t)match.rm_eo == rest) flags = REG_STARTEND;
+#endif
+
+  int res = regexec(b, s + UNBOX(pos), (size_t) 1, &match, flags);
 
   if (res == 0 && match.rm_so == 0) {
       return BOX(match.rm_eo);
