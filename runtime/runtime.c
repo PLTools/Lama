@@ -1337,6 +1337,8 @@ static char *lama_format (const char *fmt) {
 _Noreturn void Bfailure (char *s, ...) {
   va_list args;
 
+  ASSERT_STRING("failure:1", s);
+
   va_start(args, s);
   vfailure(lama_format(s), args);
 }
