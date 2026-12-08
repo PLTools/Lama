@@ -4,6 +4,58 @@ looks for the units it imports (-I), for x86-64. The same for x86-32 and the VM 
   $ R=$(cd ../.. && pwd)
   $ lamac () { "$R/src/Driver.exe" -runtime "$R/runtime" -I "$R/runtime" "$@"; }
 
+A public variable is defined by its unit even if the unit does not use it: another unit assigns and
+reads it.
+
+  $ mkdir unused && cd unused
+  $ cat > Q.lama <<'EOF'
+  > public q;
+  > write (1)
+  > EOF
+  $ cat > M.lama <<'EOF'
+  > import Q;
+  > q := 5;
+  > write (q)
+  > EOF
+  $ lamac -c Q.lama && cat Q.i
+  I,Std;
+  V,q;
+  $ lamac -I . M.lama && ./M
+  1
+  5
+  $ cd ..
+
+A public external variable is not: another unit (or the runtime) defines it, here R, and E exports
+it again. A public external variable that no unit defines can be declared as long as nothing uses it.
+
+  $ mkdir external && cd external
+  $ cat > R.lama <<'EOF'
+  > public r = 7;
+  > r := r + 1
+  > EOF
+  $ cat > E.lama <<'EOF'
+  > import R;
+  > public external r;
+  > public external z;
+  > write (r)
+  > EOF
+  $ cat > M.lama <<'EOF'
+  > import E;
+  > write (r);
+  > r := 10;
+  > write (r)
+  > EOF
+  $ lamac -c R.lama && lamac -I . -c E.lama && cat E.i
+  I,Std;
+  I,R;
+  V,r;
+  V,z;
+  $ lamac -I . M.lama && ./M
+  8
+  8
+  10
+  $ cd ..
+
 The bytecode compiler (-b) writes the interface of a unit as -c does, the same file; a unit that
 imports it is compiled against it.
 

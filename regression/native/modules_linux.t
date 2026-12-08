@@ -8,6 +8,78 @@ the units of a program for the VM are compiled with -b only.
   $ bc () { "$R/src/Driver.exe" -runtime "$R/runtime" -I "$R/runtime" -b "$@"; }
   $ lamavm () { "$R/virtual_machine/lama.exe" "$@"; }
 
+A public variable that its unit does not use:
+
+  $ cat > Q.lama <<'EOF'
+  > public q;
+  > write (1)
+  > EOF
+  $ cat > M.lama <<'EOF'
+  > import Q;
+  > q := 5;
+  > write (q)
+  > EOF
+  $ for t in x32 legacy; do
+  >   mkdir $t && cp Q.lama M.lama $t && (cd $t && $t -c Q.lama && $t -I . M.lama && ./M); echo "$t: $?"
+  > done
+  1
+  5
+  x32: 0
+  1
+  5
+  legacy: 0
+  $ mkdir vm && cp Q.lama M.lama vm && cd vm
+  $ bc Q.lama && cat Q.i
+  I,Std;
+  V,q;
+  $ bc -I . M.lama && lamavm M.bc
+  1
+  5
+  $ cd ..
+
+A public external variable: R defines r, E exports it again; nothing defines z, nothing uses it.
+
+  $ mkdir external && cd external
+  $ cat > R.lama <<'EOF'
+  > public r = 7;
+  > r := r + 1
+  > EOF
+  $ cat > E.lama <<'EOF'
+  > import R;
+  > public external r;
+  > public external z;
+  > write (r)
+  > EOF
+  $ cat > M.lama <<'EOF'
+  > import E;
+  > write (r);
+  > r := 10;
+  > write (r)
+  > EOF
+  $ for t in x32 legacy; do
+  >   mkdir $t && cp *.lama $t && (cd $t && $t -c R.lama && $t -I . -c E.lama && $t -I . M.lama && ./M); echo "$t: $?"
+  > done
+  8
+  8
+  10
+  x32: 0
+  8
+  8
+  10
+  legacy: 0
+
+In the bytecode of E, r and z are not public symbols, only external references:
+
+  $ bc R.lama && bc -I . E.lama && bc -I . M.lama && lamavm M.bc
+  8
+  8
+  10
+  $ lamavm -d E.bc | sed -n '/^Public functions/,/^Code/p'
+  Public functions:                      
+  Public globals:                        
+  Code:
+  $ cd ..
+
 A program of three units for the VM, compiled with -b only; B imports A, the program imports B and
 A. The interface of a unit records its imports, as with -c.
 
