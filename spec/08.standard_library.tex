@@ -20,7 +20,8 @@ The following declarations are accessible:
 \descr{\lstinline|fun lowercase (n)|}{Convert \lstinline|n|, treated as ASCII code, into the code of the same symbol in lower case.}
 
 \descr{\lstinline|fun assert (n, s, ...)|}{Asserts that \lstinline|n| is non-zero; otherwise raises \lstinline|failure| with
-  a corresponding error message.}
+  the error message made of the format string \lstinline|s| and the remaining arguments, as by \lstinline|printf|. Returns 0.
+  A call without the format string is a compile-time error.}
 
 \descr{\lstinline|fun string (x)|}{Converts \lstinline|x| into its string representation.}
 

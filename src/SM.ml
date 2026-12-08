@@ -875,7 +875,8 @@ let run ~file p i =
 
 (* The variadic functions of the standard library, which the runtime implements (runtime/printf.S,
    virtual_machine/ffi.c), with the number of the arguments they take before the variadic ones *)
-let vararg_functions = [ ("printf", 1); ("fprintf", 2); ("sprintf", 1); ("failure", 1) ]
+let vararg_functions =
+  [ ("printf", 1); ("fprintf", 2); ("sprintf", 1); ("failure", 1); ("assert", 2) ]
 
 (* A call of a variadic function f with fewer arguments would read arguments that are not there *)
 let check_vararg_call ~loc f nargs =
