@@ -56,6 +56,61 @@ it again. A public external variable that no unit defines can be declared as lon
   10
   $ cd ..
 
+A quote in a public name: in the interface, as in the assembly code, the name has a dollar sign in
+its place (no identifier of the source has one).
+
+  $ mkdir quote && cd quote
+  $ cat > Prim.lama <<'EOF'
+  > public fun foo' (x) { x + 1 }
+  > public bar' = 5;
+  > public x'y' = 10;
+  > public fun app' (f, x) { f (x) }
+  > EOF
+  $ cat > main.lama <<'EOF'
+  > import Prim;
+  > var f = foo';
+  > write (foo' (bar'));
+  > write (f (x'y'));
+  > write (app' (foo', 41));
+  > bar' := 100;
+  > write (bar')
+  > EOF
+  $ lamac -c Prim.lama && cat Prim.i
+  I,Std;
+  F,foo$;
+  V,bar$;
+  V,x$y$;
+  F,app$;
+  $ lamac -I . main.lama && ./main
+  6
+  11
+  42
+  100
+
+A quote in the name of a unit: the name of its initialization procedure has a dollar sign in its
+place. Mid imports P', so its interface has the name of P' (and the program is linked with P'.o):
+
+  $ cat > "P'.lama" <<'EOF'
+  > public fun p () { write (7) }
+  > write (6)
+  > EOF
+  $ cat > Mid.lama <<'EOF'
+  > import P';
+  > public fun mid () { p () }
+  > EOF
+  $ cat > usep.lama <<'EOF'
+  > import Mid;
+  > mid ()
+  > EOF
+  $ lamac -c "P'.lama" && lamac -I . -c Mid.lama && cat Mid.i
+  I,Std;
+  I,P';
+  F,mid;
+  $ lamac -I . usep.lama && ./usep
+  6
+  7
+  $ cd ..
+
 The bytecode compiler (-b) writes the interface of a unit as -c does, the same file; a unit that
 imports it is compiled against it.
 
