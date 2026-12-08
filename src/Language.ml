@@ -1544,10 +1544,12 @@ let check_public_definitions cmd imports defs =
      eval : file:string -> t -> unit
 
    Takes the name of the source file (for the messages of the failures) and a program, and runs the
-   program, which reads the standard input and writes the standard output
+   program, which reads the standard input and writes the standard output. A recursion too deep for
+   the stack of the interpreter is a failure, as in the virtual machine
 *)
 let eval ~file (_, expr) =
-  ignore (Expr.eval file (State.empty, []) Skip expr)
+  try ignore (Expr.eval file (State.empty, []) Skip expr)
+  with Stack_overflow -> Fail.fail "stack overflow"
 
 (* Top-level parser *)
 
