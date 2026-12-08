@@ -82,7 +82,9 @@ where $e$~--- a \nonterm{primary} (see Fig.~\ref{expressions})~--- is converted 
 \end{lstlisting}
 
 where "\lstinline|makeLazy|"~--- a function from standard unit "\lstinline|Lazy|" (see Section~\ref{sec:std:lazy}). An import for
-"\lstinline|Lazy|" is added implicitly.
+"\lstinline|Lazy|" is added implicitly. The function is called by its name: where a definition of the program named "\lstinline|makeLazy|"
+(a function or a variable, at the top level or local) is visible, it shadows that of "\lstinline|Lazy|", and "\lstinline|lazy|" calls it
+instead; the compiler warns about it (see Section~\ref{sec:driver:diagnostics}).
 
 An expression
 
@@ -169,7 +171,10 @@ The syntax for syntax definition expressions is shown in Fig.~\ref{syntax_expres
 \end{figure}
 
 Syntax expressions can be used wherever general expressions are allowed. Each syntax expression is expanded in a certain combination of \lstinline|Ostap| primitives;
-an import for "\lstinline|Ostap|" is added implicitly. For example,
+an import for "\lstinline|Ostap|" is added implicitly. The combinators are called by their names ("\lstinline|seq|", "\lstinline|alt|",
+"\lstinline|opt|", "\lstinline|rep|", "\lstinline|rep0|" and the infix operator "\lstinline|@@|"): where a definition of the program
+with such a name is visible, also a name bound in the syntax expression itself, it shadows the combinator, and the syntax expression calls
+it instead; the compiler warns about it (see Section~\ref{sec:driver:diagnostics}). For example,
 
 \begin{lstlisting}
     import Matcher;

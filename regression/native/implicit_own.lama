@@ -1,0 +1,13 @@
+-- The combinators of the program which "syntax" calls: seq, the operator @@ and a variable alt; and
+-- a local makeLazy, which computes the value at once. The program calls no function of Ostap or Lazy,
+-- so it runs in the interpreters too
+fun seq (a, k) {k (a)}
+infix @@ at * ([_, a], f) {f (a)}
+var alt = fun (a, b) {a};
+fun twice (x) {
+  fun makeLazy (f) {var v = f (); fun () {v}}
+  lazy (2 * x)
+}
+var p = syntax (x=$(1) y=$(2) {x + y} | $(3));
+write (p);
+write (twice (5) ())
