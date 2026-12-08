@@ -1,0 +1,86 @@
+-- two closures are equal if they are closures of the same function and the values they capture are
+-- equal; the order of two closures which are not equal is not specified (the runtime compares the
+-- addresses of their code), only that it is the reverse one when they are swapped
+
+var cs = {};
+
+fun f (x) { x }
+fun h (x) { x }
+var g = f;
+fun same () { fun (x) { x } }
+fun mk (n) { fun (x) { x + n } }
+fun outer (n) { fun g () { n } g }
+-- k makes the closure of g, so it captures n too
+fun outer2 (n) { fun g () { n } fun k () { g () } k }
+-- a closure changes its own copy of c
+fun counter () { var c = 0; fun () { c := c + 1; c } }
+var a = counter (), b = counter ();
+-- a variable which the function does not use is not captured
+fun unused () {
+  var x = 1, y = 1;
+  fun g () { x }
+  var c = g;
+  y := 2;
+  (var d = g; c = d)
+}
+-- the local n of g hides the parameter n
+fun hidden (n) { fun g () { var n = 5; n } g }
+-- g uses the parameter n, k the local n and g
+fun shadowed (n) {
+  fun g () { n }
+  (var n = 7; fun k () { g () + n } k)
+}
+fun nested (n) { fun () { fun () { n } } }
+fun pattern (v) { case v of [z] -> fun () { z } esac }
+fun wrap (c) { fun () { c } }
+fun glob () { cs }
+
+-- functions without captured values
+write (f = f);
+write (g = f);
+write (compare (g, f));
+write (f = h);
+write (compare (f, h) != 0);
+write ((compare (f, h) < 0) == (compare (h, f) > 0));
+-- lambdas
+write (same () = same ());
+write (fun (x) { x } = fun (x) { x });
+-- captured values
+write (mk (1) = mk (1));
+write (mk (1) = mk (2));
+write (mk ([1, "a"]) = mk ([1, "a"]));
+write (outer (1) = outer (1));
+write (outer (1) = outer (2));
+write (outer2 (1) = outer2 (1));
+write (outer2 (1) = outer2 (2));
+write (a = b);
+a ();
+write (a = b);
+b ();
+write (a = b);
+write (unused ());
+write (hidden (1) = hidden (2));
+write (shadowed (1) = shadowed (1));
+write (shadowed (1) = shadowed (2));
+write (nested (1) () = nested (1) ());
+write (nested (1) = nested (2));
+write (pattern ([1]) = pattern ([1]));
+write (pattern ([1]) = pattern ([2]));
+write (wrap (wrap (1)) = wrap (wrap (1)));
+write (wrap (wrap (1)) = wrap (wrap (2)));
+write (wrap (glob) = wrap (glob));
+-- closures in the body of a loop at the top level, which capture its variable z
+for var i = 0;, i < 2, i := i + 1 do var z = i / 2; cs := (fun () { z }) : cs od;
+write (case cs of c : d : _ -> c = d esac);
+cs := {};
+for var i = 0;, i < 2, i := i + 1 do var z = i; cs := (fun () { z }) : cs od;
+write (case cs of c : d : _ -> c = d esac);
+-- builtins taken as values
+write ((var l = length; l = length));
+write (length = string);
+write ((var p = infix +; p = infix +));
+-- a closure and a value of another kind
+write (f = 1);
+write (f = "f");
+write (compare (f, [1]) > 0);
+write (compare (1, f) < 0)
