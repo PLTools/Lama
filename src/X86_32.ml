@@ -895,8 +895,11 @@ let genasm cmd prog =
   in
   let data = [Meta "\t.data"] @
              (List.map (fun (s, v) -> Meta (Printf.sprintf "%s:\t.string\t%s" v (X86_64.asm_string s))) env#strings) @
-             [Meta "_init:\t.int 0";
+             (* the words are aligned, as on x86-64: see X86_64.genasm *)
+             [Meta (Printf.sprintf "\t.balign\t%d" word_size);
+              Meta "_init:\t.int 0";
               Meta "\t.section custom_data,\"aw\",@progbits";
+              Meta (Printf.sprintf "\t.balign\t%d" word_size);
               Meta (Printf.sprintf "filler:\t.fill\t%d, 4, 1" env#max_locals_size)] @
               (List.concat @@
                  List.map
