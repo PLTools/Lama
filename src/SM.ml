@@ -558,35 +558,9 @@ let[@ocaml.warning "-8-20"] rec eval env
     *)
       match insn with
       | IMPORT _ | PUBLIC _ | EXTERN _ | LINE _ -> eval env conf prg'
-      | BINOP "==" ->
-          let (y :: x :: stack') = stack in
-          let z =
-            match (x, y) with
-            | Value.Int _, Value.Int _ ->
-                Value.of_int
-                @@ Expr.to_func "==" (Value.to_int x) (Value.to_int y)
-            | Value.Int _, _ | _, Value.Int _ -> Value.of_int 0
-            | _ ->
-                failwith "unexpected operands in comparison: %s vs. %s\n"
-                  (show Value.t
-                     (fun _ -> "<not supported>")
-                     (fun _ -> "<not supported>")
-                     x)
-                  (show Value.t
-                     (fun _ -> "<not supported>")
-                     (fun _ -> "<not supported>")
-                     y)
-          in
-          eval env (cstack, z :: stack', glob, loc) prg'
       | BINOP op ->
           let (y :: x :: stack') = stack in
-          eval env
-            ( cstack,
-              (Value.of_int @@ Expr.to_func op (Value.to_int x) (Value.to_int y))
-              :: stack',
-              glob,
-              loc )
-            prg'
+          eval env (cstack, Builtin.binop op x y :: stack', glob, loc) prg'
       | CONST n ->
           eval env (cstack, Value.of_int n :: stack, glob, loc) prg'
       | STRING s ->
@@ -632,9 +606,9 @@ let[@ocaml.warning "-8-20"] rec eval env
               eval env
                 (cstack, z :: stack', update glob loc z r, loc)
                 prg'
-          | Value.Int _ ->
+          | _ ->
               let (x :: stack') = stack' in
-              Value.update_elem x (Value.to_int j) z;
+              Builtin.update_elem x j z;
               eval env (cstack, z :: stack', glob, loc) prg')
       | SLABEL _ | LABEL _ | FLABEL _ -> eval env conf prg'
       | JMP l -> eval env conf (env#labeled l)
@@ -643,8 +617,8 @@ let[@ocaml.warning "-8-20"] rec eval env
           eval env
             (cstack, stack', glob, loc)
             (if
-               (c = "z" && Value.to_int x = 0)
-               || (c = "nz" && Value.to_int x <> 0)
+               (c = "z" && not (Builtin.truth x))
+               || (c = "nz" && Builtin.truth x)
              then env#labeled l
              else prg')
       | CLOSURE (name, dgs) ->
@@ -682,15 +656,9 @@ let[@ocaml.warning "-8-20"] rec eval env
       | CALLC (n, _) -> (
           let vs, stack' = split (n + 1) stack in
           let (f :: args) = List.rev vs in
-          (* a builtin has no code in the program that checks the number of the arguments *)
-          let check_builtin_arity f =
-            match Builtin.arity f with
-            | Some m when m <> n -> Fail.arity (Some f) ~expected:m ~actual:n
-            | _ -> ()
-          in
           match f with
+          (* a builtin has no code in the program: Builtin.eval checks the number of the arguments *)
           | Value.Builtin f ->
-              check_builtin_arity f;
               eval env
                 (cstack, env#builtin f (List.rev args) :: stack', glob, loc)
                 prg'
@@ -704,7 +672,6 @@ let[@ocaml.warning "-8-20"] rec eval env
                 (env#labeled f)
           (* a closure of a builtin, which has no code in the program: called as by CALL *)
           | Value.Closure (_, _, f, _) ->
-              check_builtin_arity f;
               eval env
                 (cstack, env#builtin f (List.rev args) :: stack', glob, loc)
                 prg'
