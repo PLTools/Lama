@@ -1,0 +1,26 @@
+-- a variable holds 0 until it is assigned, and write returns 0, in every mode (the interpreters
+-- reported an undefined name or failed)
+
+var x, y = write (5);
+
+fun f () {
+  var z;
+  z
+}
+
+fun g (n) {
+  var s;
+  while n > 0 do s := s + n; n := n - 1 od;
+  s
+}
+
+-- a variable read before its definition is evaluated
+var a = b + 2;
+var b = a + 2;
+
+write (x);
+write (y);
+write (f ());
+write (g (4));
+write (a);
+write (b)
