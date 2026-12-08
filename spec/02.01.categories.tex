@@ -18,7 +18,7 @@
     $\mathcal L$       & $l$                             &                                                         & locations \\[1mm]
     $\mathcal M$       & $\mu$                           & $\mathcal L\to\mathcal C$                               & abstract memory (a partial map from\\
                        &                                 &                                                         & locations to composite values) \\[1mm]
-    $\mathcal C$       & $c$                             & $St\times\mathcal{M}\times\mathcal{W}$                  & configurations (state, memory and world)\\[2mm]
+    $\mathcal K$       & $c$                             & $St\times\mathcal{M}\times\mathcal{W}$                  & configurations (state, memory and world)\\[2mm]
     $\mathcal P$       &                                 & $\mathbb Z^\bot\uplus$                                   & primitive values (integer or default\\
                        &                                 & $\primi{ref}{\mathscr{X}}\uplus$                        & value, references to variables or\\
                        &                                 & $\primi{elemRef}{\mathcal L\;\mathbb N}$                & array elements)\\[2mm]
@@ -30,7 +30,8 @@
     $Arr$              &                                 & $\mathbb N\times (\mathbb N\to\mathcal V)$              & arrays (length and element function) \\[1mm]
     $Sexp$             &                                 & $\mathscr T \times Arr$                                 & S-expressions (tag and array of subvalues) \\[1mm]
     $Clo$              &                                 & $\mathscr X^* \times\mathscr E\times\Sigma^*_{\mathscr X}$ & closures (argument names, function body\\
-                       &                                 &                                                         & and a stack of local scopes) 
+                       &                                 &                                                         & and a copy of the stack of local scopes, \\
+                       &                                 &                                                         & see Section~\ref{sec:scope_expressions}) 
   \end{tabular}
   \caption{Basic Categories}
   \label{categories}
