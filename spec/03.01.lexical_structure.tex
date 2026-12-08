@@ -5,12 +5,14 @@
 \section{Lexical Structure}
 \label{sec:lexical_structure}
 
-The character set for the language is \textsc{ASCII}, case-sensitive. In the following lexical description we will use
+The language is case-sensitive. Identifiers, keywords, infix operators and delimiters are made of \textsc{ASCII} characters;
+comments, string and character literals may contain arbitrary bytes (for example, text in \textsc{UTF-8}), and the length of a string
+is the number of its bytes. In the following lexical description we will use
 the POSIX-Extended Regular Expressions in lexical definitions.
 
 \subsection{Whitespaces and Comments}
 
-Whitespaces and comments are \textsc{ASCII} sequences which serve as delimiters for other tokens but otherwise are
+Whitespaces and comments are sequences of characters which serve as delimiters for other tokens but otherwise are
 ignored.
 
 The following characters are treated as whitespaces:
@@ -63,7 +65,7 @@ a carriage return character respectively; a backslash followed by any other char
 \lstinline|"\(a\)"| is a string of five characters, and in \lstinline|"\\n"| the first backslash is kept and the second one, together
 with "\texttt{n}", denotes a newline. All the compilation targets and interpreters treat string literals the same way.
 
-Character literals as a rule are comprised of a single \textsc{ASCII} character; if this character is a quote (') it has to be doubled. Additionally
+Character literals as a rule are comprised of a single character (a byte); if this character is a quote (') it has to be doubled. Additionally
 two-character abbreviations "\textbackslash t" and "\textbackslash n" are recognized and converted into a single-character representation.
 
 \begin{figure}[t]
@@ -86,10 +88,10 @@ two-character abbreviations "\textbackslash t" and "\textbackslash n" are recogn
 The following identifiers are reserved for keywords:
 
 \begin{lstlisting}
-    after    array    at      before   box   case     do     elif     else
-    esac     eta      false   fi       for   fun      if     import   infix
-    infixl   infixr   lazy    od       of    public   sexp   skip     str
-    syntax   then     true    val      var   while    let    in
+    after    array    at       before   box      case     do       elif     else
+    esac     eta      external false    fi       for      fun      if       import
+    in       infix    infixl   infixr   lazy     let      od       of       public
+    sexp     skip     str      syntax   then     true     val      var      while
 \end{lstlisting}
 
 \subsection{Infix Operators}
@@ -101,20 +103,28 @@ Infix operators defined as follows:
 \]
 
 There is a predefined set of built-in infix operators (see Fig.~\ref{builtin_infixes}); additionally
-an end-user can define custom infix operators (see Section~\ref{sec:custom_infix}). Note, sometimes 
-additional whitespaces are required to disambiguate infix operator applications. For example, if a
-custom infix operator "\lstinline|+-|" is defined, then the expression "\lstinline|a +- b|" can no longer be
-recognized as "\lstinline|a +(-b)|". Note also that a custom operator containing "\lstinline|--|" can not be
+an end-user can define custom infix operators (see Section~\ref{sec:custom_infix}). Note, sometimes
+additional whitespaces are required to disambiguate infix operator applications. A sequence of infix operator characters
+in a program is not split into operators by the longest match: it is matched against the operators known at each
+precedence level, so an operator which is a prefix of the sequence can be recognized, the rest of the sequence
+starting the next operand. Which reading is chosen depends on the precedence levels of the operators involved.
+For example, if a custom infix operator "\lstinline|+-|" is defined, then the expression "\lstinline|a +- b|" is recognized
+either as an application of "\lstinline|+-|" or as "\lstinline|a + (-b)|", depending on the precedence level of "\lstinline|+-|".
+The expression "\lstinline|a + -b|" always means the latter, and "\lstinline|infix +- (a, b)|" (see Section~\ref{sec:expressions})
+always applies "\lstinline|+-|". Note also that a custom operator containing "\lstinline|--|" can not be
 defined due to lexical conventions.
 
 \subsection{Delimiters}
 
 The following symbols are treated as delimiters:
 
-\begin{lstlisting}
-    .       ,         (        )        {        }
-    ;       #         ->       |
+\begin{lstlisting}[mathescape=false]
+    .       ,         (        )        {        }        [        ]
+    ;       #         ->       |        _        $(
 \end{lstlisting}
+
+The symbol "\lstinline|_|" designates a wildcard in patterns and function arguments (see Section~\ref{sec:expressions}),
+and "\lstinline[mathescape=false]|$(|" starts an expression inside a syntax definition (see Section~\ref{sec:syntax}).
 
 Note, custom infix operators can coincide with delimiters "\lstinline|#|", "\lstinline!|!", and "\lstinline|->|", which can
 sometimes be misleading. A "\lstinline!|!" followed by a pattern and "\lstinline|->|" always separates the branches of a

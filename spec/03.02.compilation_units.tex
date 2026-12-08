@@ -7,7 +7,7 @@
   \[
     \begin{array}{rcl}
       \defterm{compilationUnit}  & : & \nonterm{import}^\star\s\nonterm{scopeExpression}\\
-      \defterm{import}           & : & \term{import}\s\token{UIDENT}\s\term{;}
+      \defterm{import}           & : & \term{import}\s\token{UIDENT}\s(\s\term{,}\s\token{UIDENT}\s)^\star\s\term{;}
     \end{array}
   \]
   \caption{Compilation unit concrete syntax}
@@ -21,7 +21,12 @@ Compilation unit is a minimal structure recognized by the parser. An application
 In order to use other units they have to be imported. In particular, the standard library is comprised of a number of precompiled units,
 which can be imported by an end-user application.
 
-The concrete syntax for compilation unit is shown in Fig.~\ref{compilation_unit}. Besides optional imports a unit must contain
-a \nonterm{scopeExpression}, which may contain some definitions and computations. Note, a unit can not be empty. The computations described in
+The concrete syntax for compilation unit is shown in Fig.~\ref{compilation_unit}. Besides optional imports a unit contains
+a \nonterm{scopeExpression}, which may contain some definitions and computations; a unit may as well consist of definitions only, or be empty.
+An import can list several units: "\lstinline|import A, B;|" is the same as "\lstinline|import A; import B;|". The computations described in
 a unit are performed at the unit initialization time (see Chapter~\ref{sec:driver}).
+
+The public names of all the units of a program share one namespace: two units of a program can not define the same public name
+(this is reported when the program is linked or, in the bytecode mode, loaded). A definition in a unit hides a definition with the
+same name of a unit it imports.
 
