@@ -208,11 +208,16 @@ class options args =
     method topname =
       match !mode with `Compile -> labeled_init self#basename | _ -> SM.main_name
 
+    (* writes the file through a temporary one renamed into it: another compiler can read it at the
+       same time (the interface of a unit, rewritten by -b after -c when the units are compiled in
+       parallel) and must find the old contents or the new ones, not a part of them *)
     method dump_file ext contents =
-      let name = self#basename in
-      let outf = open_out (Printf.sprintf "%s.%s" name ext) in
+      let name = Printf.sprintf "%s.%s" self#basename ext in
+      let tmp = Printf.sprintf "%s.%d.tmp" name (Unix.getpid ()) in
+      let outf = open_out tmp in
       Printf.fprintf outf "%s" contents;
-      close_out outf
+      close_out outf;
+      Sys.rename tmp name
 
     method dump_AST ast =
       if !dump land dump_ast > 0 then (
