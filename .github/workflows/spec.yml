@@ -1,0 +1,101 @@
+name: Specification
+
+# Builds the PDF and the HTML version of the language specification (spec/) and publishes both on
+# GitHub Pages, https://pltools.github.io/Lama/ (index.html and lama-spec.pdf).  On pull requests and
+# on a manual run the result is an artifact of the run; a push to 1.30, or a manual run on it,
+# deploys it, once GitHub Pages is enabled for the repository (Settings > Pages > Source: GitHub
+# Actions); until then the deploy job only reports that it is not.
+
+on:
+  pull_request:
+    paths:
+      - "spec/**"
+      - ".github/workflows/spec.yml"
+  push:
+    branches:
+      - "1.30"
+    paths:
+      - "spec/**"
+      - ".github/workflows/spec.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a new push to a pull request cancels its previous run; deployments are never cancelled midway
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # LaTeXML 0.8.8 and TeX Live 2023 of Ubuntu 24.04
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout tree
+        uses: actions/checkout@v6
+
+      - name: Install LaTeX and LaTeXML
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            latexml texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended \
+            texlive-science texlive-bibtex-extra
+
+      - name: Build the PDF and the HTML
+        run: make -C spec site
+
+      - name: Report the problems of the conversion to HTML
+        run: |
+          for log in spec/_latexml/latexml.log spec/_latexml/latexmlpost.log; do
+            summary=$(tail -n 1 "$log")
+            echo "$log: $summary"
+            case "$summary" in
+              *" error"*) echo "::warning file=$log::$summary" ;;
+            esac
+          done
+
+      - name: Upload the site
+        uses: actions/upload-artifact@v7
+        with:
+          name: lama-spec
+          path: spec/_html
+          if-no-files-found: error
+
+      - name: Upload the site for GitHub Pages
+        if: github.ref == 'refs/heads/1.30' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: spec/_html
+
+  deploy:
+    if: github.ref == 'refs/heads/1.30' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      # fails if GitHub Pages is not enabled for the repository (it does not enable it)
+      - name: Check that GitHub Pages is enabled
+        id: pages
+        continue-on-error: true
+        uses: actions/configure-pages@v6
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.pages.outcome == 'success'
+        uses: actions/deploy-pages@v5
+
+      - name: Report that GitHub Pages is not enabled
+        if: steps.pages.outcome != 'success'
+        run: >-
+          echo "::warning::Not deployed: GitHub Pages is not enabled for this repository
+          (Settings > Pages > Build and deployment > Source: GitHub Actions)."
