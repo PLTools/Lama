@@ -1,5 +1,5 @@
 define pp
-  p (char*) Lstring ((void*) $arg0)    
+  p (char*) Lstring ((void*) $arg0)  
 end    
 
 define pc
