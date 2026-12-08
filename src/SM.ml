@@ -106,6 +106,15 @@ type insn =
 (* The type for the stack machine program *)
 type prg = insn list [@@deriving gt ~options:{ show }]
 
+(* The numbers of the arguments of the functions of the runtime, as its interface (Std.i) gives them
+   (not for the variadic ones), by their names. A function of the runtime has no prologue that
+   checks the number of the arguments of a call, as a function of Lama has: a closure of one is made
+   with an entry that checks it (see ByteCode.compile, X86_64.closure_stubs) *)
+let runtime_arities cmd =
+  List.filter_map
+    (function `Fun (name, Some n) -> Some (name, n) | _ -> None)
+    (snd (Interface.find "Std" cmd#get_include_paths))
+
 module ByteCode = struct
   module M = Map.Make (String)
   module S = Set.Make (String)
@@ -179,7 +188,14 @@ module ByteCode = struct
   let magic = "LaMa"
   let format_version = 1
 
+  (* The label of the function that a closure of the function f of the runtime calls: a function of
+     the bytecode, which checks the number of the arguments in its BEGIN and calls f with them. No
+     label in the stack machine code has a dot *)
+  let closure_wrapper f = "_closure." ^ f
+
   let compile cmd insns =
+    let runtime_arities = runtime_arities cmd in
+    let wrappers = Stdlib.ref [] in
     let code = Buffer.create 256 in
     let st = StringTab.create () in
     let lmap = Hashtbl.create 32 in
@@ -322,7 +338,13 @@ module ByteCode = struct
       (* 0x54 l:32 n:32 d*:32 *)
       | CLOSURE (s, ds) ->
           add_code_bytes [ (5 * 16) + 4 ];
-          add_func_fixup s;
+          (* a closure of a function of the runtime (not one of the unit with the same name, which
+             is not external) gets a wrapper with the number of its arguments *)
+          (match List.assoc_opt s runtime_arities with
+          | Some n when ds = [] && S.mem s !extern_funcs ->
+              if not (List.mem_assoc s !wrappers) then wrappers := (s, n) :: !wrappers;
+              add_func_fixup (closure_wrapper s)
+          | _ -> add_func_fixup s);
           add_code_ints [ 0; List.length ds ];
           add_designations None ds
       (* 0x55 n:32            *)
@@ -365,6 +387,13 @@ module ByteCode = struct
             (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
     in
     List.iter insn_code insns;
+    List.iter
+      (fun (f, n) ->
+        List.iter insn_code
+          ([ LABEL (closure_wrapper f); BEGIN (closure_wrapper f, n, 0, [], [], []) ]
+          @ List.init n (fun i -> LD (Value.Arg i))
+          @ [ CALL (f, n, false); END ]))
+      (List.rev !wrappers);
     add_code_bytes [ 255 ];
     let code = Buffer.to_bytes code in
     List.iter
@@ -666,8 +695,15 @@ let[@ocaml.warning "-8-20"] rec eval env
       | CALLC (n, _) -> (
           let vs, stack' = split (n + 1) stack in
           let (f :: args) = List.rev vs in
+          (* a builtin has no code in the program that checks the number of the arguments *)
+          let check_builtin_arity f =
+            match Builtin.arity f with
+            | Some m when m <> n -> Fail.arity o (Some f) ~expected:m ~actual:n
+            | _ -> ()
+          in
           match f with
           | Value.Builtin f ->
+              check_builtin_arity f;
               eval env
                 (env#builtin f (List.rev args)
                    ((cstack, stack', glob, loc, i, o) : config))
@@ -684,6 +720,7 @@ let[@ocaml.warning "-8-20"] rec eval env
                 (env#labeled f)
           (* a closure of a builtin, which has no code in the program: called as by CALL *)
           | Value.Closure (_, _, f, _) ->
+              check_builtin_arity f;
               eval env
                 (env#builtin f (List.rev args)
                    ((cstack, stack', glob, loc, i, o) : config))
@@ -1144,6 +1181,8 @@ class env cmd imports =
     val end_label = ""
     (* the numbers of the arguments of the functions defined in the unit, by their internal names *)
     val arities = M.empty
+    (* those of the imported functions that their interfaces give: the functions of the runtime *)
+    val import_arities = M.empty
     method show_funinfo = funinfo#show_funinfo
     method get_closure p = try funinfo#lookup_closure p with Not_found -> []
     method get_fun_closure f = funinfo#get_closure f
@@ -1170,12 +1209,16 @@ class env cmd imports =
             List.fold_left
               (fun env -> function
                 | `Variable name -> env#add_name name `Extern Mut
-                | `Fun name -> env#add_fun_name name `Extern
+                | `Fun (name, arity) -> (env#add_fun_name name `Extern)#import_arity name arity
                 | _ -> env)
               env intfs)
           self imports
       in
       env
+
+    method import_arity name = function
+      | None -> {<import_arities = M.remove name import_arities>}
+      | Some n -> {<import_arities = M.add name n import_arities>}
 
     method global_scope = scope_index = 0
 
@@ -1395,9 +1438,13 @@ class env cmd imports =
            ; arities = M.add name' (List.length args) arities>}
             #register_fun name'
 
-    (* the number of the arguments of a function, if it is defined in the unit; not known for an
-       external or imported one (an interface does not tell it) or a builtin *)
-    method arity (name : string) = M.find_opt name arities
+    (* the number of the arguments of a function defined in the unit, or of an imported one whose
+       interface gives it (a function of the runtime, not variadic); not known for a function of
+       another unit of Lama, which checks it when it runs *)
+    method arity (name : string) =
+      match M.find_opt name arities with
+      | Some _ as n -> n
+      | None -> M.find_opt name import_arities
 
     method lookup name =
       match State.eval scope.st name with
