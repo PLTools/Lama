@@ -470,7 +470,7 @@ type stack = value list [@@deriving gt ~options:{ show }]
 (* The type for the stack machine configuration: control stack, stack, global and local states,
    input and output streams
 *)
-type config = control * stack * global * local * int list * int list
+type config = control * stack * global * local * string list * int list
 
 (* Stack machine interpreter
 
@@ -830,7 +830,7 @@ let[@ocaml.warning "-8-20"] rec eval env
 
 (* Top-level evaluation
 
-     val run : file:string -> prg -> int list -> int list
+     val run : file:string -> prg -> string list -> int list
 
    Takes the name of the source file (for the messages of the failures), a program, an input stream,
    and returns an output stream this program calculates

@@ -1,0 +1,4 @@
+-- read fails when there is no integer to read, in every mode
+
+write (read ());
+write (read ())
