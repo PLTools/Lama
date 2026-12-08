@@ -496,10 +496,10 @@ type control = (prg * local) list [@@deriving gt ~options:{ show }]
 (* Data stack *)
 type stack = value list [@@deriving gt ~options:{ show }]
 
-(* The type for the stack machine configuration: control stack, stack, global and local states,
-   input and output streams
+(* The type for the stack machine configuration: control stack, stack, global and local states (the
+   program reads its input and writes its output when it runs, see Language.Builtin.eval)
 *)
-type config = control * stack * global * local * string list * int list
+type config = control * stack * global * local
 
 (* Stack machine interpreter
 
@@ -538,16 +538,16 @@ let print_stack _ s =
 
 let show_insn = show insn
 
-(* A call of the function at the label f with n arguments, o the output so far: the number must be
-   that of the function, which is a failure otherwise, named as the compiled function names it *)
-let check_arity env o f n =
+(* A call of the function at the label f with n arguments: the number must be that of the function,
+   which is a failure otherwise, named as the compiled function names it *)
+let check_arity env f n =
   match env#labeled f with
   | BEGIN (name, nargs, _, _, _, _) :: _ when nargs <> n ->
-      Fail.arity o (Some name) ~expected:nargs ~actual:n
+      Fail.arity (Some name) ~expected:nargs ~actual:n
   | _ -> ()
 
 let[@ocaml.warning "-8-20"] rec eval env
-    ((cstack, stack, glob, loc, i, o) as conf : config) = function
+    ((cstack, stack, glob, loc) as conf : config) = function
   | [] -> conf
   | insn :: prg' -> (
       (*
@@ -577,7 +577,7 @@ let[@ocaml.warning "-8-20"] rec eval env
                      (fun _ -> "<not supported>")
                      y)
           in
-          eval env (cstack, z :: stack', glob, loc, i, o) prg'
+          eval env (cstack, z :: stack', glob, loc) prg'
       | BINOP op ->
           let (y :: x :: stack') = stack in
           eval env
@@ -585,30 +585,26 @@ let[@ocaml.warning "-8-20"] rec eval env
               (Value.of_int @@ Expr.to_func op (Value.to_int x) (Value.to_int y))
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | CONST n ->
-          eval env (cstack, Value.of_int n :: stack, glob, loc, i, o) prg'
+          eval env (cstack, Value.of_int n :: stack, glob, loc) prg'
       | STRING s ->
           eval env
             ( cstack,
               (Value.of_string @@ Bytes.of_string s) :: stack,
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | SEXP (s, n) ->
           let vs, stack' = split n stack in
           eval env
-            (cstack, (Value.sexp s @@ List.rev vs) :: stack', glob, loc, i, o)
+            (cstack, (Value.sexp s @@ List.rev vs) :: stack', glob, loc)
             prg'
       | ELEM ->
           let (a :: b :: stack') = stack in
           eval env
-            (env#builtin ".elem" [ a; b ] (cstack, stack', glob, loc, i, o))
+            (cstack, env#builtin ".elem" [ a; b ] :: stack', glob, loc)
             prg'
       | LD x ->
           eval env
@@ -620,34 +616,32 @@ let[@ocaml.warning "-8-20"] rec eval env
               | Value.Access i -> loc.closure.(i))
               :: stack,
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
-      | LDA x -> eval env (cstack, Value.Var x :: stack, glob, loc, i, o) prg'
+      | LDA x -> eval env (cstack, Value.Var x :: stack, glob, loc) prg'
       | ST x ->
           let (z :: stack') = stack in
-          eval env (cstack, z :: stack', update glob loc z x, loc, i, o) prg'
+          eval env (cstack, z :: stack', update glob loc z x, loc) prg'
       | STI ->
           let (z :: Value.Var r :: stack') = stack in
-          eval env (cstack, z :: stack', update glob loc z r, loc, i, o) prg'
+          eval env (cstack, z :: stack', update glob loc z r, loc) prg'
       | STA -> (
           let (z :: j :: stack') = stack in
           match j with
           | Value.Var r ->
               eval env
-                (cstack, z :: stack', update glob loc z r, loc, i, o)
+                (cstack, z :: stack', update glob loc z r, loc)
                 prg'
           | Value.Int _ ->
               let (x :: stack') = stack' in
               Value.update_elem x (Value.to_int j) z;
-              eval env (cstack, z :: stack', glob, loc, i, o) prg')
+              eval env (cstack, z :: stack', glob, loc) prg')
       | SLABEL _ | LABEL _ | FLABEL _ -> eval env conf prg'
       | JMP l -> eval env conf (env#labeled l)
       | CJMP (c, l) ->
           let (x :: stack') = stack in
           eval env
-            (cstack, stack', glob, loc, i, o)
+            (cstack, stack', glob, loc)
             (if
                (c = "z" && Value.to_int x = 0)
                || (c = "nz" && Value.to_int x <> 0)
@@ -668,14 +662,12 @@ let[@ocaml.warning "-8-20"] rec eval env
             ( cstack,
               Value.Closure (None, [], name, closure) :: stack,
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | CALL (f, n, _) ->
           let args, stack' = split n stack in
           if env#is_label f then (
-            check_arity env o f n;
+            check_arity env f n;
             eval env
               ( (prg', loc) :: cstack,
                 stack',
@@ -684,74 +676,63 @@ let[@ocaml.warning "-8-20"] rec eval env
                   args = Array.of_list (List.rev args);
                   locals = [||];
                   closure = [||];
-                },
-                i,
-                o )
+                } )
               (env#labeled f))
-          else
-            eval env
-              (env#builtin f args ((cstack, stack', glob, loc, i, o) : config))
-              prg'
+          else eval env (cstack, env#builtin f args :: stack', glob, loc) prg'
       | CALLC (n, _) -> (
           let vs, stack' = split (n + 1) stack in
           let (f :: args) = List.rev vs in
           (* a builtin has no code in the program that checks the number of the arguments *)
           let check_builtin_arity f =
             match Builtin.arity f with
-            | Some m when m <> n -> Fail.arity o (Some f) ~expected:m ~actual:n
+            | Some m when m <> n -> Fail.arity (Some f) ~expected:m ~actual:n
             | _ -> ()
           in
           match f with
           | Value.Builtin f ->
               check_builtin_arity f;
               eval env
-                (env#builtin f (List.rev args)
-                   ((cstack, stack', glob, loc, i, o) : config))
+                (cstack, env#builtin f (List.rev args) :: stack', glob, loc)
                 prg'
           | Value.Closure (_, _, f, closure) when env#is_label f ->
-              check_arity env o f n;
+              check_arity env f n;
               eval env
                 ( (prg', loc) :: cstack,
                   stack',
                   glob,
-                  { args = Array.of_list args; locals = [||]; closure },
-                  i,
-                  o )
+                  { args = Array.of_list args; locals = [||]; closure } )
                 (env#labeled f)
           (* a closure of a builtin, which has no code in the program: called as by CALL *)
           | Value.Closure (_, _, f, _) ->
               check_builtin_arity f;
               eval env
-                (env#builtin f (List.rev args)
-                   ((cstack, stack', glob, loc, i, o) : config))
+                (cstack, env#builtin f (List.rev args) :: stack', glob, loc)
                 prg'
-          | _ -> Fail.not_a_function o f)
+          | _ -> Fail.not_a_function f)
       | BEGIN (_, _, locals, _, _, _) ->
           eval env
             ( cstack,
               stack,
               glob,
-              { loc with locals = Array.init locals (fun _ -> Value.Empty) },
-              i,
-              o )
+              { loc with locals = Array.init locals (fun _ -> Value.Empty) } )
             prg'
       | END -> (
           match cstack with
           | (prg', loc') :: cstack' ->
               eval env
-                (cstack', (*Value.Empty ::*) stack, glob, loc', i, o)
+                (cstack', (*Value.Empty ::*) stack, glob, loc')
                 prg'
           | [] -> conf)
       | RET -> (
           match cstack with
           | (prg', loc') :: cstack' ->
-              eval env (cstack', stack, glob, loc', i, o) prg'
+              eval env (cstack', stack, glob, loc') prg'
           | [] -> conf)
-      | DROP -> eval env (cstack, List.tl stack, glob, loc, i, o) prg'
-      | DUP -> eval env (cstack, List.hd stack :: stack, glob, loc, i, o) prg'
+      | DROP -> eval env (cstack, List.tl stack, glob, loc) prg'
+      | DUP -> eval env (cstack, List.hd stack :: stack, glob, loc) prg'
       | SWAP ->
           let (x :: y :: stack') = stack in
-          eval env (cstack, y :: x :: stack', glob, loc, i, o) prg'
+          eval env (cstack, y :: x :: stack', glob, loc) prg'
       | TAG (t, n) ->
           let (x :: stack') = stack in
           eval env
@@ -763,9 +744,7 @@ let[@ocaml.warning "-8-20"] rec eval env
               | _ -> 0)
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | ARRAY n ->
           let (x :: stack') = stack in
@@ -776,9 +755,7 @@ let[@ocaml.warning "-8-20"] rec eval env
               match x with Value.Array a when Array.length a = n -> 1 | _ -> 0)
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | PATT StrCmp ->
           let (x :: y :: stack') = stack in
@@ -791,9 +768,7 @@ let[@ocaml.warning "-8-20"] rec eval env
               | _ -> 0)
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | PATT Array ->
           let (x :: stack') = stack in
@@ -802,9 +777,7 @@ let[@ocaml.warning "-8-20"] rec eval env
               (Value.of_int @@ match x with Value.Array _ -> 1 | _ -> 0)
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | PATT String ->
           let (x :: stack') = stack in
@@ -813,9 +786,7 @@ let[@ocaml.warning "-8-20"] rec eval env
               (Value.of_int @@ match x with Value.String _ -> 1 | _ -> 0)
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | PATT Sexp ->
           let (x :: stack') = stack in
@@ -824,9 +795,7 @@ let[@ocaml.warning "-8-20"] rec eval env
               (Value.of_int @@ match x with Value.Sexp _ -> 1 | _ -> 0)
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | PATT Boxed ->
           let (x :: stack') = stack in
@@ -835,9 +804,7 @@ let[@ocaml.warning "-8-20"] rec eval env
               (Value.of_int @@ match x with Value.Int _ -> 0 | _ -> 1)
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | PATT UnBoxed ->
           let (x :: stack') = stack in
@@ -846,9 +813,7 @@ let[@ocaml.warning "-8-20"] rec eval env
               (Value.of_int @@ match x with Value.Int _ -> 1 | _ -> 0)
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | PATT Closure ->
           let (x :: stack') = stack in
@@ -857,20 +822,18 @@ let[@ocaml.warning "-8-20"] rec eval env
               (Value.of_int @@ match x with Value.Closure _ -> 1 | _ -> 0)
               :: stack',
               glob,
-              loc,
-              i,
-              o )
+              loc )
             prg'
       | FAIL (l, _) ->
           let (x :: _) = stack in
-          Fail.match_failure o ~file:env#file l x)
+          Fail.match_failure ~file:env#file l x)
 
 (* Top-level evaluation
 
-     val run : file:string -> prg -> string list -> int list
+     val run : file:string -> prg -> unit
 
-   Takes the name of the source file (for the messages of the failures), a program, an input stream,
-   and returns an output stream this program calculates
+   Takes the name of the source file (for the messages of the failures) and a program, and runs the
+   program, which reads the standard input and writes the standard output
 *)
 
 module M = Map.Make (String)
@@ -887,42 +850,25 @@ class indexer prg =
     method labeled l = M.find l m
   end
 
-let run ~file p i =
+let run ~file p =
   let module M = Map.Make (String) in
   let glob = State.undefined in
-  let _, _, _, _, _, o =
-    eval
-      (object
-         inherit indexer p
-         method file = file
+  ignore
+  @@ eval
+       (object
+          inherit indexer p
+          method file = file
 
-         method builtin f args ((cstack, stack, glob, loc, i, o) : config) =
-           let _, i, o, r =
-             Language.Builtin.eval (State.I, i, o, [])
-               (List.map Obj.magic @@ List.rev args)
-               f
-           in
-           ( cstack,
-             (match r with
-             | [ r ] -> Obj.magic r :: stack
-             | _ -> Value.Empty :: stack),
-             glob,
-             loc,
-             i,
-             o )
-         [@@ocaml.warning "-8"]
-      end)
-      (* the globals are those of the program: a builtin is called by its name (CALL, or CALLC of a
-         closure of it), and a global variable of the program may have the name of one *)
-      ( [],
-        [],
-        glob,
-        { locals = [||]; args = [||]; closure = [||] },
-        i,
-        [] )
-      p
-  in
-  o
+          (* the builtin f applied to the arguments args, the last one first (as on the stack) *)
+          method builtin f args = Language.Builtin.eval (List.rev args) f
+       end)
+       (* the globals are those of the program: a builtin is called by its name (CALL, or CALLC of
+          a closure of it), and a global variable of the program may have the name of one *)
+       ( [],
+         [],
+         glob,
+         { locals = [||]; args = [||]; closure = [||] } )
+       p
 
 (* Stack machine compiler
 

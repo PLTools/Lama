@@ -20,30 +20,17 @@ let[@ocaml.warning "-32"] main =
             SM.ByteCode.compile cmd (SM.compile cmd prog);
             (* the same interface as the native modes write: other units are compiled against it *)
             cmd#dump_file "i" (Language.Interface.gen prog)
-        | _ ->
-            (* the lines of the input, which read takes as integers when the program calls it *)
-            let rec read acc =
-              try
-                let r = input_line stdin in
-                Printf.printf " > ";
-                (* NOTE(Kakadu): This kind of ouput (leading >) will be in a conflict with dune's
-                   integration tests machinery *)
-                read (r :: acc)
-              with End_of_file -> List.rev acc
-            in
-            let input = read [] in
-            let print_output = List.iter (fun i -> Printf.printf "%d\n" i) in
+        | _ -> (
+            (* the program reads the standard input and writes the standard output as it runs *)
             let file = Filename.basename cmd#get_infile in
             try
-              print_output
-                (if cmd#get_mode = `Eval then Language.eval ~file prog input
-                 else SM.run ~file (SM.compile cmd prog) input)
-            with Language.Lama_failure (msg, output) ->
-              (* as the runtime reports it *)
-              print_output output;
+              if cmd#get_mode = `Eval then Language.eval ~file prog
+              else SM.run ~file (SM.compile cmd prog)
+            with Language.Lama_failure msg ->
+              (* as the runtime reports it, after the output so far *)
               flush stdout;
               Printf.eprintf "*** FAILURE: %s\n" msg;
-              exit 255)
+              exit 255))
     | `Fail er ->
         Printf.eprintf "Error: %s\n" er;
         exit 255

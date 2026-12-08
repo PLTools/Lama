@@ -1,0 +1,11 @@
+-- read prompts when the program calls it, and write writes its line at once: the prompts and the
+-- output come in the order of the program, in every mode (the interpreters used to read all the
+-- input first, and to write all the output at the end)
+
+var n = read ();
+write (n);
+while n > 0 do
+  write (read () * 10);
+  n := n - 1
+od;
+write (read () + read ())

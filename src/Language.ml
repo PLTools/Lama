@@ -68,9 +68,10 @@ let check_call_arity name ~expected ~actual =
          (if expected = 1 then "" else "s") actual)
 
 (* A failure of the program in the interpreters (-i and -s), such as a match failure or a call with
-   a wrong number of arguments: the message, in the words of the runtime for the compiled program,
-   and the output of the program up to the failure. The driver reports it as the runtime does *)
-exception Lama_failure of string * int list
+   a wrong number of arguments: the message, in the words of the runtime for the compiled program.
+   The driver reports it as the runtime does, after the output of the program up to the failure,
+   which the interpreters write as the program runs *)
+exception Lama_failure of string
 
 (* The contents of a string literal (its doubled quotes already undoubled): "\n", "\t" and "\r"
    stand for the control characters, and a backslash before any other character is kept. Every
@@ -184,24 +185,24 @@ module Value =
 
   end
 
-(* The failures of a program in the interpreters, with the output o so far, worded as the runtime
-   words them for the compiled program; a value is shown as the function "string" shows it *)
+(* The failures of a program in the interpreters, worded as the runtime words them for the compiled
+   program; a value is shown as the function "string" shows it *)
 module Fail =
   struct
 
-    let fail o msg = raise (Lama_failure (msg, o))
+    let fail msg = raise (Lama_failure msg)
 
     let show v = Bytes.to_string (Value.string_val v)
 
-    let match_failure o ~file (line, col) v =
-      fail o (Printf.sprintf "match failure at %s:%d:%d, value '%s'" file line col (show v))
+    let match_failure ~file (line, col) v =
+      fail (Printf.sprintf "match failure at %s:%d:%d, value '%s'" file line col (show v))
 
     (* a function (named, or None for a lambda) called with a wrong number of arguments *)
-    let arity o name ~expected ~actual =
-      fail o (Printf.sprintf "Function %scalled with incorrect arguments count. Expected: %d. Actual: %d"
+    let arity name ~expected ~actual =
+      fail (Printf.sprintf "Function %scalled with incorrect arguments count. Expected: %d. Actual: %d"
                 (match name with Some f -> f ^ " " | None -> "") expected actual)
 
-    let not_a_function o v = fail o ("called value is not a function: " ^ show v)
+    let not_a_function v = fail ("called value is not a function: " ^ show v)
 
   end
 
@@ -223,33 +224,39 @@ module Builtin =
 
     (* A line of the input as an integer, as the runtime reads it: an optional sign and digits, in the
        range of the integers (that of OCaml, as on x86-64) *)
-    let read_int o line =
+    let read_int line =
       let s = String.trim line in
       let n = String.length s in
       let digits_from k = k < n && String.for_all (function '0' .. '9' -> true | _ -> false) (String.sub s k (n - k)) in
       if not (digits_from 0 || (n > 0 && (s.[0] = '-' || s.[0] = '+') && digits_from 1))
-      then Fail.fail o "read: integer expected"
+      then Fail.fail "read: integer expected"
       else match int_of_string_opt s with
            | Some x -> x
-           | None   -> Fail.fail o (Printf.sprintf "read: integer %s is out of range" s)
+           | None   -> Fail.fail (Printf.sprintf "read: integer %s is out of range" s)
 
-    let eval (st, i, o, vs) args = function
-    | "read"     -> (match i with z::i' -> (st, i', o, (Value.of_int (read_int o z))::vs) | [] -> Fail.fail o "read: integer expected")
-    | "write"    -> (st, i, o @ [Value.to_int @@ List.hd args], Value.Empty :: vs)
+    (* The result of the builtin name applied to the arguments args. As in the runtime, read prompts
+       when it is called and reads a line of the standard input then, and write writes its line at
+       once, so that the prompts and the output come in the order of the program *)
+    let eval args = function
+    | "read"     -> print_string " > ";
+                    flush stdout;
+                    (match In_channel.input_line stdin with
+                     | Some line -> Value.of_int (read_int line)
+                     | None      -> Fail.fail "read: integer expected")
+    | "write"    -> Printf.printf "%d\n%!" (Value.to_int @@ List.hd args); Value.Empty
     | ".elem"    -> (match args with
-                     | [b; j] -> (st, i, o, let i = Value.to_int j in
-                                  (match b with
-                                   | Value.String   s  -> Value.of_int @@ Char.code (Bytes.get s i)
-                                   | Value.Array    a  -> a.(i)
-                                   | Value.Sexp (_, a) -> a.(i)
+                     | [b; j] -> let i = Value.to_int j in
+                                 (match b with
+                                  | Value.String   s  -> Value.of_int @@ Char.code (Bytes.get s i)
+                                  | Value.Array    a  -> a.(i)
+                                  | Value.Sexp (_, a) -> a.(i)
                                   | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
-                                  ) :: vs
                                  )
                      | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
                     )
-    | "length"     -> (st, i, o, (Value.of_int (match List.hd args with Value.Sexp (_, a) | Value.Array a -> Array.length a | Value.String s -> Bytes.length s | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)))::vs)
-    | ".array"     -> (st, i, o, (Value.of_array @@ Array.of_list args)::vs)
-    | "string"     -> (match args with | [a] -> (st, i, o, (Value.of_string @@ Value.string_val a)::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))
+    | "length"     -> Value.of_int (match List.hd args with Value.Sexp (_, a) | Value.Array a -> Array.length a | Value.String s -> Bytes.length s | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))
+    | ".array"     -> Value.of_array @@ Array.of_list args
+    | "string"     -> (match args with | [a] -> Value.of_string @@ Value.string_val a | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))
     | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
   end
 
@@ -455,11 +462,11 @@ module Pattern =
 (* Simple expressions: syntax and semantics *)
 module Expr =
   struct
-    (* The type of configuration: a state, an input stream (its lines, which read converts), an output
-       stream, and a stack of values
+    (* The type of configuration: a state and a stack of values (the program reads its input and
+       writes its output when it runs, see Builtin.eval)
     *)
     @type 'a value  = ('a, 'a value State.t array) Value.t with show, html, foldl
-    @type 'a config = 'a value State.t * string list * int list * 'a value list with show, html, foldl
+    @type 'a config = 'a value State.t * 'a value list with show, html, foldl
     (* Reff : parsed expression should return value Reff (look for ":=");
        Val : -//- returns simple value;
        Void : parsed expression should not return any value;  *)
@@ -561,7 +568,7 @@ module Expr =
     | n -> function h::tl -> let tl', rest = take (n-1) tl in h :: tl', rest | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
 
     (* file: the name of the source file, for the messages of the failures *)
-    let rec eval file ((st, i, o, vs) as conf) k expr =
+    let rec eval file ((st, vs) as conf) k expr =
       let eval = eval file in
       (* let print_values vs =
         Printf.eprintf "Values:\n%!";
@@ -570,7 +577,7 @@ module Expr =
       in *)
       match expr with
       | Lambda (args, body) ->
-         eval (st, i, o, Value.Closure (None, args, body, [|st|]) :: vs) Skip k
+         eval (st, Value.Closure (None, args, body, [|st|]) :: vs) Skip k
       | Scope (defs, body) ->
          let vars, body, bnds =
            List.fold_left
@@ -586,20 +593,20 @@ module Expr =
                        )
               defs)
          in
-         eval (State.push st (State.from_list bnds) vars, i, o, vs) k (Seq (body, Leave))
+         eval (State.push st (State.from_list bnds) vars, vs) k (Seq (body, Leave))
       | Unit ->
-         eval (st, i, o, Value.Empty :: vs) Skip k
+         eval (st, Value.Empty :: vs) Skip k
       | Ignore s ->
-         eval conf k (schedule_list [s; Intrinsic (fun (st, i, o, vs) -> (st, i, o, List.tl vs))])
+         eval conf k (schedule_list [s; Intrinsic (fun (st, vs) -> (st, List.tl vs))])
       | Control f ->
          let s, conf' = f conf in
          eval conf' k s
       | Intrinsic f ->
          eval (f conf) Skip k
       | Const n ->
-         eval (st, i, o, (Value.of_int n) :: vs) Skip k
+         eval (st, (Value.of_int n) :: vs) Skip k
       | String s ->
-         eval (st, i, o, (Value.of_string @@ Bytes.of_string s) :: vs) Skip k
+         eval (st, (Value.of_string @@ Bytes.of_string s) :: vs) Skip k
       | Var x ->
          let v =
            match State.eval st x with
@@ -607,19 +614,19 @@ module Expr =
               Value.Closure (Some (Subst.subst name), args, body, [|State.prune st level|])
            | v -> v
          in
-         eval (st, i, o, v :: vs) Skip k
+         eval (st, v :: vs) Skip k
       | Ref x ->
-         eval (st, i, o, (Value.Var (Value.Global x)) :: vs) Skip k (* only Value.Global is supported in interpretation *)
+         eval (st, (Value.Var (Value.Global x)) :: vs) Skip k (* only Value.Global is supported in interpretation *)
       | Array xs ->
-         eval conf k (schedule_list (xs @ [Intrinsic (fun (st, i, o, vs) -> let es, vs' = take (List.length xs) vs in Builtin.eval (st, i, o, vs') (List.rev es) ".array")]))
+         eval conf k (schedule_list (xs @ [Intrinsic (fun (st, vs) -> let es, vs' = take (List.length xs) vs in (st, Builtin.eval (List.rev es) ".array" :: vs'))]))
       | Sexp (t, xs) ->
-         eval conf k (schedule_list (xs @ [Intrinsic (fun (st, i, o, vs) -> let es, vs' = take (List.length xs) vs in (st, i, o, Value.Sexp (t, Array.of_list (List.rev es)) :: vs'))]))
+         eval conf k (schedule_list (xs @ [Intrinsic (fun (st, vs) -> let es, vs' = take (List.length xs) vs in (st, Value.Sexp (t, Array.of_list (List.rev es)) :: vs'))]))
       | Binop (op, x, y) ->
-         eval conf k (schedule_list [x; y; Intrinsic (function (st, i, o, y::x::vs) -> (st, i, o, (Value.of_int @@ to_func op (Value.to_int x) (Value.to_int y)) :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [x; y; Intrinsic (function (st, y::x::vs) -> (st, (Value.of_int @@ to_func op (Value.to_int x) (Value.to_int y)) :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | Elem (b, i) ->
-         eval conf k (schedule_list [b; i; Intrinsic (function (st, i, o, j::b::vs) -> Builtin.eval (st, i, o, vs) [b; j] ".elem" | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, Builtin.eval [b; j] ".elem" :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | ElemRef (b, i) ->
-         eval conf k (schedule_list [b; i; Intrinsic (function (st, i, o, j::b::vs) -> (st, i, o, (Value.Elem (b, Value.to_int j))::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, (Value.Elem (b, Value.to_int j))::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | Call (f, args) ->
          (* a call of a function by its name: an error, as in the compiler, if the number of arguments
             is wrong *)
@@ -631,29 +638,29 @@ module Expr =
                  Option.iter (fun expected -> check_call_arity name ~expected ~actual:(List.length args)) (Builtin.arity b)
               | _ -> ())
           | _ -> ());
-         eval conf k (schedule_list (f :: args @ [Intrinsic (fun (st, i, o, vs) ->
+         eval conf k (schedule_list (f :: args @ [Intrinsic (fun (st, vs) ->
             let es, vs' = take (List.length args + 1) vs in
             match List.rev es with
             | f :: es ->
               (match f with
               | Value.Builtin name ->
                   (match Builtin.arity name with
-                   | Some n when n <> List.length es -> Fail.arity o (Some name) ~expected:n ~actual:(List.length es)
+                   | Some n when n <> List.length es -> Fail.arity (Some name) ~expected:n ~actual:(List.length es)
                    | _ -> ());
-                  Builtin.eval (st, i, o, vs') es name
+                  (st, Builtin.eval es name :: vs')
               | Value.Closure (name, args, body, closure) ->
                   if List.length args <> List.length es then
-                    Fail.arity o name ~expected:(List.length args) ~actual:(List.length es);
+                    Fail.arity name ~expected:(List.length args) ~actual:(List.length es);
                   let st' = State.push (State.leave st closure.(0)) (State.from_list @@ List.combine args es) (List.map (fun x -> x, Mut) args) in
-                  let st'', i', o', vs'' = eval (st', i, o, []) Skip body in
+                  let st'', vs'' = eval (st', []) Skip body in
                   closure.(0) <- st'';
-                  (State.leave st'' st, i', o', match vs'' with [v] -> v::vs' | _ -> Value.Empty :: vs')
-              | _ -> Fail.not_a_function o f
+                  (State.leave st'' st, match vs'' with [v] -> v::vs' | _ -> Value.Empty :: vs')
+              | _ -> Fail.not_a_function f
               )
             | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
             )]))
 
-      | Leave  -> eval (State.drop st, i, o, vs) Skip k
+      | Leave  -> eval (State.drop st, vs) Skip k
       | Assign (x, e)  ->
          (* The left side is evaluated first, up to the reference it designates (the condition of
             "if", the scrutinee and the branch of "case", the expressions before the last one of a
@@ -668,10 +675,10 @@ module Expr =
          | Scope (ds, b)          -> Scope (ds, push b)
          | Case (s, bs, loc, atr) -> Case (s, List.map (fun (p, b) -> p, push b) bs, loc, atr)
          | r ->
-            schedule_list [r; Control (fun (st, i, o, vs) ->
+            schedule_list [r; Control (fun (st, vs) ->
               let top, st = State.split level st in
-              schedule_list [e; Intrinsic (function (st, i, o, v::x::vs) -> (update (State.restore top st) x v, i, o, v::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))],
-              (st, i, o, vs))]
+              schedule_list [e; Intrinsic (function (st, v::x::vs) -> (update (State.restore top st) x v, v::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))],
+              (st, vs))]
          in
          eval conf k (push x)
       | Seq (s1, s2) ->
@@ -679,16 +686,16 @@ module Expr =
       | Skip ->
          (match k with Skip -> conf | _ -> eval conf Skip k)
       | If (e, s1, s2) ->
-         eval conf k (schedule_list [e; Control (function (st, i, o, e::vs) -> (if Value.to_int e <> 0 then s1 else s2), (st, i, o, vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [e; Control (function (st, e::vs) -> (if Value.to_int e <> 0 then s1 else s2), (st, vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | While (e, s) ->
-         eval conf k (schedule_list [e; Control (function (st, i, o, e::vs) -> (if Value.to_int e <> 0 then seq s expr else Skip), (st, i, o, vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [e; Control (function (st, e::vs) -> (if Value.to_int e <> 0 then seq s expr else Skip), (st, vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | DoWhile (s, e) ->
          eval conf (seq (While (e, s)) k) s
       | Case (e, bs, loc, _)->
          let rec branch =
-          function (_,_,_,[]) -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
-          | ((st, i, o, v::vs) as conf) -> function
-            | [] -> Fail.match_failure o ~file loc v
+          function (_, []) -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+          | ((st, v::vs) as conf) -> function
+            | [] -> Fail.match_failure ~file loc v
             | (patt, body)::tl ->
                 let rec match_patt patt v st =
                   let update x v = function
@@ -719,7 +726,7 @@ module Expr =
                 in
                 match match_patt patt v (Some State.undefined) with
                 | None     -> branch conf tl
-                | Some st' -> eval (State.push st st' (List.map (fun x -> x, Unmut) @@ Pattern.vars patt), i, o, vs) k (Seq (body, Leave))
+                | Some st' -> eval (State.push st st' (List.map (fun x -> x, Unmut) @@ Pattern.vars patt), vs) k (Seq (body, Leave))
          in
          eval conf Skip (schedule_list [e; Intrinsic (fun conf -> branch conf bs)])
 
@@ -1447,14 +1454,13 @@ let check_public_definitions cmd imports defs =
 
 (* Top-level evaluator
 
-     eval : file:string -> t -> string list -> int list
+     eval : file:string -> t -> unit
 
-   Takes the name of the source file (for the messages of the failures), a program and its input
-   stream, and returns the output stream
+   Takes the name of the source file (for the messages of the failures) and a program, and runs the
+   program, which reads the standard input and writes the standard output
 *)
-let eval ~file (_, expr) i =
-  let _, _, o, _ = Expr.eval file (State.empty, i, [], []) Skip expr in
-  o
+let eval ~file (_, expr) =
+  ignore (Expr.eval file (State.empty, []) Skip expr)
 
 (* Top-level parser *)
 

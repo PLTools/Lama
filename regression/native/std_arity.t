@@ -26,6 +26,7 @@ Fewer arguments and more, a call written as x.f, and a call in a function that i
   -b: 255
   Error: function "substring" expects 3 arguments, 2 given at (2, 8)
   -s: 255
+  1
   Error: undefined name "substring" at (2, 8)
   -i: 255
   $ compile std_call_many
@@ -39,6 +40,7 @@ Fewer arguments and more, a call written as x.f, and a call in a function that i
   -b: 255
   Error: function "length" expects 1 argument, 2 given at (2, 8)
   -s: 255
+  1
   Error: function "length" expects 1 argument, 2 given at (2, 8)
   -i: 255
   $ compile std_call_dot
