@@ -165,6 +165,16 @@ module Value =
       inner v;
       Bytes.of_string @@ Buffer.contents buf
 
+    (* The hash of the tag of an S-expression in the runtime of x86-64: its first 10 characters,
+       6 bits each (see X86_64) *)
+    let tag_hash tag =
+      let chars = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'" in
+      let h = Stdlib.ref 0 in
+      for i = 0 to min (String.length tag) 10 - 1 do
+        h := (!h lsl 6) lor String.index chars tag.[i]
+      done;
+      !h
+
   end
 
 (* The failures of a program in the interpreters, worded as the runtime words them for the compiled
@@ -192,17 +202,25 @@ module Fail =
 module Builtin =
   struct
 
-    let list        = ["read"; "write"; ".elem"; "length"; ".array"; "string"]
+    (* the built-in infix operators that a program can take as values ("infix +"), by the names of
+       their functions in Std *)
+    let infixes =
+      List.map (fun op -> sys_infix_name op, op)
+        [":"; "!!"; "&&"; "=="; "!="; "<="; "<"; ">="; ">"; "+"; "-"; "*"; "/"; "%"]
+
+    let list        = ["read"; "write"; ".elem"; "length"; ".array"; "string"; "compare"]
+                      @ List.map fst infixes
     let bindings () = List.map (fun name -> name, Value.Builtin name) list
     let names       = List.map (fun name -> name, FVal) list
 
-    (* The numbers of the arguments of the functions of Std that the interpreters implement, as the
-       interface of the runtime (Std.i) gives them: a call with another number fails, as in the
-       compiled program *)
+    (* The numbers of the arguments of the functions of Std that the interpreters implement (those of
+       the built-in infix operators too), as the interface of the runtime (Std.i) gives them: a call
+       with another number fails, as in the compiled program *)
     let arity = function
-    | "read"                       -> Some 0
+    | "read"                        -> Some 0
     | "write" | "length" | "string" -> Some 1
-    | _                            -> None
+    | "compare"                     -> Some 2
+    | f                             -> if List.mem_assoc f infixes then Some 2 else None
 
     (* A line of the input as an integer, as the runtime reads it: an optional sign and digits, in the
        range of the integers (that of OCaml, as on x86-64) *)
@@ -280,6 +298,58 @@ module Builtin =
          | "!!" -> bool (x <> 0 || y <> 0)
          | _    -> failwith (Printf.sprintf "Unknown binary operator %s" op)
 
+    (* compare (x, y), as the runtime compares two values (Lcompare); "x = y" means that it is 0.
+       It is 0 if they are equal, structurally, otherwise a number whose sign orders them. Two
+       integers are compared by their difference (bounded by the range of the integers), and are
+       less than the other values; these are ordered by their kinds (string, array, S-expression,
+       closure), then strings by their bytes (as by strcmp), arrays by their lengths and then their
+       elements, and S-expressions by the hashes of their tags, their lengths and their elements.
+       The runtime compares two closures by the addresses of their code first, which the
+       interpreters do not have: a closure is equal only to itself, and greater than another one *)
+    let compare x y =
+      let diff a b =
+        let d = a - b in
+        if (a >= 0) <> (b >= 0) && (d >= 0) <> (a >= 0)
+        then (if a < b then min_int else max_int)
+        else d
+      in
+      let kind = function Value.String _ -> 1 | Value.Array _ -> 3 | Value.Sexp _ -> 5 | _ -> 7 in
+      let strings a b =
+        let la = Bytes.length a and lb = Bytes.length b in
+        let byte s i = Char.code (Bytes.get s i) in
+        let rec loop i =
+          if i < min la lb then (if byte a i <> byte b i then byte a i - byte b i else loop (i + 1))
+          else if la = lb then 0
+          (* a string is greater than its proper prefix even if a byte 0 follows it *)
+          else if la < lb then (if byte b la <> 0 then - byte b la else -1)
+          else if byte a lb <> 0 then byte a lb else 1
+        in
+        loop 0
+      in
+      let rec values x y =
+        match x, y with
+        | Value.Int a, Value.Int b -> diff a b
+        | Value.Int _, _ -> -1
+        | _, Value.Int _ -> 1
+        | _ when x == y -> 0
+        | _ when kind x <> kind y -> kind x - kind y
+        | Value.String a, Value.String b -> strings a b
+        | Value.Array a, Value.Array b -> fields a b
+        | Value.Sexp (s, a), Value.Sexp (t, b) ->
+           (match diff (Value.tag_hash s) (Value.tag_hash t) with 0 -> fields a b | d -> d)
+        | _ -> 1
+      and fields a b =
+        let n = Array.length a in
+        (* the last fields by a tail call, so that a long list does not exhaust the stack *)
+        let rec loop i =
+          if i = n then 0
+          else if i = n - 1 then values a.(i) b.(i)
+          else match values a.(i) b.(i) with 0 -> loop (i + 1) | d -> d
+        in
+        if n <> Array.length b then n - Array.length b else loop 0
+      in
+      values x y
+
     (* The result of the builtin name applied to the arguments args, which are checked as the runtime
        checks them. A call with a wrong number of arguments fails, as that of a closure of the
        function in the compiled program (the compiler rejects such a direct call). As in the runtime,
@@ -303,9 +373,15 @@ module Builtin =
                                           | Value.Array a | Value.Sexp (_, a) -> Array.length a
                                           | _ -> Fail.fail "the length of a closure is not available in the interpreters")
       | "string", [x]    -> Value.of_string (Value.string_val x)
+      | "compare", [x; y] -> Value.of_int (compare x y)
       | ".elem" , [x; j] -> elem x j
       | ".array", _      -> Value.of_array (Array.of_list args)
-      | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+      | _ ->
+         (* the function of a built-in infix operator *)
+         match List.assoc_opt name infixes, args with
+         | Some ":", [x; y] -> Value.sexp "cons" [x; y]
+         | Some op , [x; y] -> binop op x y
+         | _                -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
   end
 
 (* States *)

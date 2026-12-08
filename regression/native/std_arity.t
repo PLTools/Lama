@@ -111,17 +111,25 @@ arguments as an array (string), and a closure called in tail position:
   *** FAILURE: Function write called with incorrect arguments count. Expected: 1. Actual: 2
   -i: 255
 
-Functions that the interpreters do not have: substring, which takes its arguments as an array, and
-the infix operator ":" (the x86-64 code names it as the compiler does):
+The function of the infix operator ":" (named as the compiler names it):
+
+  $ run std_closure_cons
+  1
+  *** FAILURE: Function s__Infix_58 called with incorrect arguments count. Expected: 2. Actual: 1
+  x64: 255
+  1
+  *** FAILURE: Function s__Infix_58 called with incorrect arguments count. Expected: 2. Actual: 1
+  -s: 255
+  1
+  *** FAILURE: Function s__Infix_58 called with incorrect arguments count. Expected: 2. Actual: 1
+  -i: 255
+
+A function that the interpreters do not have: substring, which takes its arguments as an array:
 
   $ x64 () { ../../src/Driver.exe -runtime ../../runtime -I ../../runtime $1.lama -o $1 && ./$1; }
   $ x64 std_closure_sub
   3
   *** FAILURE: Function substring called with incorrect arguments count. Expected: 3. Actual: 2
-  [255]
-  $ x64 std_closure_cons
-  1
-  *** FAILURE: Function s__Infix_58 called with incorrect arguments count. Expected: 2. Actual: 1
   [255]
 
 A variadic function takes any number of arguments, but at least those before the variadic ones (see
