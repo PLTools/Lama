@@ -521,6 +521,40 @@ let closure_entry asm_name =
 let vararg_functions =
   List.map (fun (f, n) -> (labeled f, n)) SM.vararg_functions
 
+(* The layout of an object of the runtime, which the code checks before it calls a value: the header
+   is the word header_offset bytes below the contents, its 3 low bits are the tag. The runtime asserts
+   it at compile time, see __gc_heap_begin in runtime/gc.c *)
+let header_offset = 2 * word_size
+let closure_tag = 7
+
+(* Checks that the value in r15, about to be called, is a closure, as the VM does: a word-aligned
+   pointer (a boxed integer is odd) whose header is in the committed heap, [__gc_heap_begin,
+   __gc_heap_end), which the runtime exports, and has the tag of a closure; otherwise calls
+   Bcall_failure, which reports the value and exits. The header is read only if it is in the heap:
+   the value may be any pointer, such as a FILE* from fopen. Clobbers rax, writes nothing to the
+   stack; the stack is aligned for the call there, as for the call of the value *)
+let check_closure env =
+  let fail, env = env#check_label in
+  let ok, env = env#check_label in
+  ( env,
+    [
+      Binop ("test", L (word_size - 1), r15);
+      CJmp ("nz", fail);
+      Lea (I (-header_offset, r15), rax);
+      Binop ("cmp", M (D, I, V, "__gc_heap_begin"), rax);
+      CJmp ("b", fail);
+      Binop ("cmp", M (D, I, V, "__gc_heap_end"), rax);
+      CJmp ("ae", fail);
+      Mov (I (0, rax), rax);
+      Binop ("&&", L closure_tag, rax);
+      Binop ("cmp", L closure_tag, rax);
+      CJmp ("e", ok);
+      Label fail;
+      Mov (r15, rdi);
+      Call "Bcall_failure";
+      Label ok;
+    ] )
+
 let compile_call env ?fname nargs tail =
   let fname =
     Option.map
@@ -557,12 +591,15 @@ let compile_call env ?fname nargs tail =
           push_args env (mov x (env#loc (Value.Arg (n - 1))) @ acc) (n - 1)
     in
     let env, pushs = push_args env [] nargs in
+    (* the closure is loaded and checked in the frame: its slot may be in the frame, and the stack
+       is aligned there for the call in the check *)
     let env, setup_closure =
       match fname with
       | Some _ -> (env, [])
       | None ->
           let closure, env = env#pop in
-          (env, [ Mov (closure, r15) ])
+          let env, check = check_closure env in
+          (env, Mov (closure, r15) :: check)
     in
     let add_argc_counter = [ Mov (L nargs, r11) ] in
     let jump =
@@ -570,9 +607,9 @@ let compile_call env ?fname nargs tail =
     in
     let _, env = env#allocate in
     ( env,
-      pushs
+      pushs @ setup_closure
       @ [ Mov (rbp, rsp); Pop rbp ]
-      @ setup_closure @ add_argc_counter @ jump )
+      @ add_argc_counter @ jump )
   in
   let compile_common_call env fname nargs =
     let setup_arguments env nargs =
@@ -616,7 +653,8 @@ let compile_call env ?fname nargs tail =
       | Some _ -> (env, [])
       | None ->
           let closure, env = env#pop in
-          (env, [ Mov (closure, r15) ])
+          let env, check = check_closure env in
+          (env, Mov (closure, r15) :: check)
     in
     let call env fname =
       match fname with
@@ -627,8 +665,8 @@ let compile_call env ?fname nargs tail =
       let y, env = env#allocate in
       (env, [ Mov (rax, y) ])
     in
-    (* The number of the arguments: checked in the prologue of a function in debug mode, and used by
-       the wrappers of the variadic functions in printf.S, which may also be called as closures *)
+    (* The number of the arguments: checked in the prologue of a Lama function, and used by the
+       wrappers of the variadic functions in printf.S, which may also be called as closures *)
     let add_argc_counter = [ Mov (L nargs, r11) ] in
     let stack_slots, env, setup_args_code = setup_arguments env nargs in
     let push_registers, pop_registers = protect_registers env in

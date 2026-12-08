@@ -47,6 +47,22 @@ memory_chunk heap;
 static memory_chunk heap;
 #endif
 
+uintptr_t *__gc_heap_begin = NULL, *__gc_heap_end = NULL;
+
+// The native code (src/X86_64.ml and src/X86_32.ml, check_closure) calls a value v only if it is a
+// closure: v is a multiple of the word size (a boxed integer is odd), its header, header_offset =
+// 2 words below v, is in [__gc_heap_begin, __gc_heap_end), and the 3 low bits of the header are
+// closure_tag = 7. Contents are word-aligned, as the heap is, and the header is the first word of an
+// object. A runtime built with DEBUG_VERSION has another layout (data.id) and does not run native
+// code.
+#ifndef DEBUG_VERSION
+_Static_assert(offsetof(data, data_header) == 0 && DATA_HEADER_SZ == 2 * sizeof(uintptr_t),
+               "the native code reads the header of a closure 2 words below its contents");
+#endif
+_Static_assert(DATA_HEADER_SZ % sizeof(uintptr_t) == 0, "the contents of an object are word-aligned");
+_Static_assert(CLOSURE_TAG == 7 && TAG(~(uintptr_t)0) == 7,
+               "the native code checks that the 3 low bits of the header of a closure are 7");
+
 #ifdef DEBUG_VERSION
 void dump_heap ();
 #endif
@@ -80,8 +96,10 @@ static void heap_commit (size_t words) {
     perror("ERROR: heap_commit: mprotect failed");
     exit(1);
   }
-  heap.size = words;
-  heap.end  = heap.begin + words;
+  heap.size       = words;
+  heap.end        = heap.begin + words;
+  __gc_heap_begin = heap.begin;
+  __gc_heap_end   = heap.end;
 }
 
 // used while GC is disabled: the heap grows instead of being collected
@@ -684,6 +702,8 @@ void __shutdown (void) {
   heap.size         = 0;
   heap.reserved     = 0;
   heap.current      = NULL;
+  __gc_heap_begin   = NULL;
+  __gc_heap_end     = NULL;
   __gc_stack_top    = 0;
   __gc_stack_bottom = 0;
 }

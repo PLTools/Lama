@@ -137,22 +137,78 @@ when it runs (the interpreters do not run programs with imports):
   *** FAILURE: Function add called with incorrect arguments count. Expected: 2. Actual: 1
   [255]
 
-A call of a value that is not a function: the interpreters report it as the VM does (see
-calls_linux.t); the native code does not check it yet.
+A call of a value that is not a function: the output so far, then the failure, exit code 255, as in
+the VM (see calls_linux.t). The x86-64 code checks that the value is a closure before it calls it:
+an integer, a string, an S-expression, and a value called in tail position:
 
-  $ for f in call_int call_sexp; do
-  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -s $f.lama < /dev/null; echo "-s: $?"
-  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -i $f.lama < /dev/null; echo "-i: $?"
-  > done
+  $ run call_int
+  1
+  *** FAILURE: called value is not a function: 5
+  x64: 255
   1
   *** FAILURE: called value is not a function: 5
   -s: 255
   1
   *** FAILURE: called value is not a function: 5
   -i: 255
+  $ run call_string
+  3
+  *** FAILURE: called value is not a function: "abc"
+  x64: 255
+  3
+  *** FAILURE: called value is not a function: "abc"
+  -s: 255
+  3
+  *** FAILURE: called value is not a function: "abc"
+  -i: 255
+  $ run call_sexp
+  2
+  *** FAILURE: called value is not a function: A ("b", {1, 2})
+  x64: 255
   2
   *** FAILURE: called value is not a function: A ("b", {1, 2})
   -s: 255
   2
   *** FAILURE: called value is not a function: A ("b", {1, 2})
   -i: 255
+  $ run call_tailint
+  4
+  *** FAILURE: called value is not a function: 8
+  x64: 255
+  4
+  *** FAILURE: called value is not a function: 8
+  -s: 255
+  4
+  *** FAILURE: called value is not a function: 8
+  -i: 255
+
+A pointer outside the heap, a FILE* from fopen (the interpreters have no fopen): its header is not
+read. The value is printed as an address, which changes from run to run:
+
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime call_file.lama -o call_file
+  $ (./call_file; echo "x64: $?") 2>&1 | sed -E 's/0x[0-9a-f]+$/0x<address>/'
+  5
+  *** FAILURE: called value is not a function: 0x<address>
+  x64: 255
+
+Closures called after the heap has grown: the check reads the bounds of the heap, which the runtime
+moves with it (the interpreters have no makeArray):
+
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime call_heap.lama -o call_heap
+  $ ./call_heap
+  2
+  5
+  9
+
+Calls of closures with the right number of arguments keep working: of functions and lambdas, with
+arguments on the stack, in tail position, closures of functions of the runtime (string, length and
+printf, held in variables), and the higher-order functions of the standard library:
+
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -I ../../stdlib/x64 call_closures.lama -o call_closures
+  $ ./call_closures
+  36
+  36
+  [1, "a", B (2)] 3
+  12
+  42
+  20

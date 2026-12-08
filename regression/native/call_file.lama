@@ -1,0 +1,4 @@
+-- a pointer outside the heap: a FILE* from fopen
+var f = fopen ("/dev/null", "r");
+write (5);
+f ()
