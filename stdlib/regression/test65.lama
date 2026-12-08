@@ -1,0 +1,11 @@
+-- stringInt fails on a number outside the range of the integers of the platform (63 bits on x86-64
+-- and in the VM, 31 bits on x86-32) instead of wrapping it; a string without a number gives 0
+
+printf ("%d\n", stringInt ("1073741823"));
+printf ("%d\n", stringInt ("-1073741824"));
+printf ("%d\n", stringInt ("  42abc"));
+printf ("%d\n", stringInt ("abc"));
+printf ("%d\n", stringInt ("1073741824"));
+printf ("%d\n", stringInt ("4611686018427387903"));
+printf ("%d\n", stringInt ("-4611686018427387904"));
+printf ("%d\n", stringInt ("4611686018427387904"))
