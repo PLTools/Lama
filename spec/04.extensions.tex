@@ -1,5 +1,5 @@
 % !TEX TS-program = pdflatex
-% !TeX spellcheck = en_US
+% !TeX spellcheck = en_GB
 % !TEX root = lama-spec.tex
 \chapter{Extensions}
 \label{sec:extensions}
@@ -212,7 +212,7 @@ to "\lstinline|rep0|",  "\lstinline|rep|", or "\lstinline|opt|" combinators of \
    identifier? 
 \end{lstlisting}
 
-A value recognized by a primitive parser can be matched against a pattern, for example
+A value recognised by a primitive parser can be matched against a pattern, for example
 
 \begin{lstlisting}
    value=(identifier | constant)
@@ -229,7 +229,7 @@ the default result. Thus,
    parse -eof
 \end{lstlisting}
 
-returns what "\lstinline|parse|" recognized; the input stream is parsed against "\lstinline|eof|", but the result of "\lstinline|eof|"
-is omitted. The value of a parser "\lstinline|token[$s$]|" is the recognized string, and that of "\lstinline|eof|" is the empty string; a parser
+returns what "\lstinline|parse|" recognised; the input stream is parsed against "\lstinline|eof|", but the result of "\lstinline|eof|"
+is omitted. The value of a parser "\lstinline|token[$s$]|" is the recognised string, and that of "\lstinline|eof|" is the empty string; a parser
 followed by "\term{?}" returns "\lstinline|None|" or "\lstinline|Some ($v$)|", and a parser followed by "\term{*}" or "\term{+}" returns
 the list of the values of the repetitions (see Section~\ref{sec:ostap}).
