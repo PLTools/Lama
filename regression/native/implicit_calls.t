@@ -168,3 +168,22 @@ error:
   exit 255
   stderr: Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at arity.lama:3:1
   stderr: Error: function "seq" expects 1 argument, 2 given
+
+The units imported implicitly are imported as the others: a public definition of the program can not
+have a public name of theirs, which would be defined twice in the program (at link time, or when the
+virtual machine loads it):
+
+  $ cat > public.lama <<'EOF'
+  > public fun seq (a, b) {a}
+  > fun f () {syntax (token ["a"] token ["b"])}
+  > write (1)
+  > EOF
+  $ streams lamac -c public.lama
+  exit 255
+  stderr: Error: public name "seq" is already defined in unit Ostap at public.lama:1:12
+  $ streams lamac -b public.lama
+  exit 255
+  stderr: Error: public name "seq" is already defined in unit Ostap at public.lama:1:12
+  $ streams lamac -i public.lama
+  exit 255
+  stderr: Error: public name "seq" is already defined in unit Ostap at public.lama:1:12
