@@ -390,6 +390,17 @@ module ByteCode = struct
           with Not_found ->
             failwith (Printf.sprintf "ERROR: undefined label '%s'" l)))
       !fixups;
+    (* A public variable is a global of its unit even if the unit does not use it, as in the native
+       code; but a public external one (or one also imported), which another unit or the runtime
+       defines, is only referred to by its name, as any external global *)
+    let pubs =
+      List.filter
+        (fun (name, flag) -> flag <> pub_flag_global || not (S.mem name !extern_globals))
+        !pubs
+    in
+    List.iter
+      (fun (name, flag) -> if flag = pub_flag_global then ignore (add_global name))
+      (List.rev pubs);
     let pubs_resolved =
       List.rev_map (fun (name, flag) ->
           let pos =
@@ -403,7 +414,7 @@ module ByteCode = struct
                 failwith (Printf.sprintf "ERROR: undefined label of public '%s'" name)
           in
           (StringTab.add st name, pos, flag))
-        !pubs
+        pubs
     in
     let imports = List.rev_map (fun l -> StringTab.add st l) !imports in
     let st = Buffer.to_bytes st.StringTab.buffer in
