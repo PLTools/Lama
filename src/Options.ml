@@ -150,7 +150,8 @@ class options args =
             (Commandline_error
                (Printf.sprintf "Output file ('%s') already specified" name'))
 
-    method private add_include_path path = paths := path :: !paths
+    (* the paths are searched in the order they are given in, see get_include_paths *)
+    method private add_include_path path = paths := !paths @ [path]
 
     method private set_mode s =
       match !mode with
@@ -185,6 +186,9 @@ class options args =
       | Some name -> name
 
     method get_help = !help
+    (* the paths to search the units in, in this order: the first one that has a unit is taken (for
+       its interface and for its object file alike); the runtime path (by default, also the path of
+       the standard library) comes first, then the paths given with -I in the order of the options *)
     method get_include_paths = self#get_runtime_path :: !paths
     method get_runtime_path =
       match !explicit_runtime_path with
