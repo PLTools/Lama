@@ -1703,7 +1703,7 @@ module Interface =
 (* A definition at the top level shadows a public name of an imported unit (Std included), as a
    definition in a local scope does. But a public definition cannot have such a name: the two units
    would define the same symbol, and the program could not be linked (nor loaded by the VM). The
-   imports are the units that the program imports, Std first *)
+   imports are the units that the program imports, explicitly (Std first) or implicitly *)
 let check_public_definitions cmd imports defs =
   let imported =
     List.concat_map
@@ -1814,7 +1814,6 @@ let parse cmd =
         <(is, infix)> : imports[cmd]
         <(d, infix')> : definitions[infix]
         expr:expr[infix'][Expr.Weak]? {
-            check_public_definitions cmd is d;
             (env#get_imports @ is, Infix.extract_exports infix'), Expr.Scope (d, match expr with None -> Expr.materialize Expr.Weak Expr.Skip | Some e -> e)
           }
         )
@@ -1878,6 +1877,10 @@ let run_parser cmd =
     )
     (if cmd#is_workaround then ostap (p:!(constparse cmd) -EOF)  else ostap (p:!(parse cmd) -EOF))
   in
-  (* the semantic checks of the parsed program *)
+  (* the semantic checks of the parsed program; its imports are the explicit ones and those of "lazy"
+     and "syntax" *)
+  (match prog with
+   | (imports, _), Expr.Scope (defs, _) -> check_public_definitions cmd imports defs
+   | _                                   -> ());
   Expr.check_references e;
   prog
