@@ -1,0 +1,29 @@
+-- Definitions named like functions, a variable and an infix operator of Std in a nested scope shadow
+-- them in that scope only, as they shadow the top-level definitions of the program: printf and
+-- string here, which shadow those of Std in the whole program
+
+fun printf () { 1000 }
+fun string (x) { x * 2 }
+
+fun f (s) {
+  fun length (x) { 100 }
+  fun substring (a, b, c) { a + b + c }
+  fun printf (x) { x }
+  var sysargs = 9, string = 8;
+  infixl ++ before + (x, y) { x * 10 + y }
+  var g = length;
+  write (length (s));
+  write (substring (1, 2, 3));
+  write (printf (5));
+  write (sysargs);
+  write (string);
+  write (1 ++ 2 + 3);
+  write (g (s));
+  fun () { fun length (x) { 200 } length (s) } ()
+}
+
+write (f ("abc"));
+write (length ("abc"));
+write (printf ());
+write (string (21));
+write (length ([1, 2, 3, 4]))

@@ -1,0 +1,25 @@
+-- Top-level definitions named like functions, a variable and an infix operator of Std shadow them:
+-- the calls, also those of closures, go to the definitions of the program, which take their own
+-- number of arguments (length takes two, printf none)
+
+fun length (x, y) { x + y + 100 }
+fun string (x) { x * 2 }
+fun printf () { 1000 }
+fun substring (s, i, n) { s + i + n }
+var sysargs = 5;
+infixl ++ before + (x, y) { x * 10 + y }
+var f = length, g = string, h = printf, k = substring, p = infix ++;
+
+write (length (1, 0));
+write (string (21));
+write (printf ());
+write (substring (1, 2, 3));
+write (sysargs);
+sysargs := sysargs + 1;
+write (sysargs);
+write (1 ++ 2 + 3);
+write (f (2, 0));
+write (g (3));
+write (h ());
+write (k (1, 1, 1));
+write (p (1, 2))

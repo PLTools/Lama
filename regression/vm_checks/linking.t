@@ -38,22 +38,16 @@ The same for a function (Main2, which does not use y, was compiled before A chan
   [1]
 
 A public function or global variable of a unit must not have the name of one of the runtime: it
-would hide it for the units loaded after it. The native linker reports the same clash ("multiple
-definition of `Llength'").
+would hide it for the units loaded after it. The compiler does not let a unit define one (see
+../native/std_names.t), the VM rejects a bytecode file that has one (see malformed.t), as the native
+linker reports the clash ("multiple definition of `Llength'").
 
   $ cat > U.lama <<EOF
   > public fun length (x) { 0 }
   > EOF
-  $ cat > Main3.lama <<EOF
-  > import U;
-  > write (length ("abcd"))
-  > EOF
-  $ lamac -c U.lama && lamac -b U.lama && lamac -b Main3.lama
-  $ $VM Main3.bc
-  Error: U.bc: multiple definition of function 'length', first defined in the runtime
-  [1]
-
-The same for a global variable: see malformed.t, the compiler does not let a unit define sysargs.
+  $ lamac -b U.lama
+  Error: public name "length" is already defined in unit Std at (1, 12)
+  [255]
 
 Nor the name of a public symbol of another unit.
 
