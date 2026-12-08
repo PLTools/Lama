@@ -159,8 +159,9 @@ of a function with a wrong number of arguments, an assignment to a function, an 
   -i: 255
 
 The interpreters do not link other units: of Std they have only their builtins (read, write,
-length and string). Any other name of Std or of another unit is undefined there, reported before
-the program runs; an external declaration is not supported:
+length, string, compare, and the functions of the built-in infix operators, which a program takes
+as values). Any other name of Std or of another unit is undefined there, reported before the
+program runs; an external declaration is not supported:
 
   $ interpret () {
   >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -s $1.lama < /dev/null; echo "-s: $?"
@@ -360,6 +361,60 @@ The length of an integer, a division and a remainder by zero:
   9
   *** FAILURE: division by zero
   -i: 255
+
+compare computes as the function of the runtime: here the values that the legacy x86-32 runtime
+computes otherwise, the bounds of the integers of x86-64, tags that share their first 10 characters
+(see ../test144.lama for the others), and long lists:
+
+  $ cat > compare.lama <<'EOF'
+  > var m = 4611686018427387903, s = "abc", l = {}, k = {}, i;
+  > s[2] := 0;
+  > for i := 0, i < 100000, i := i + 1 do l := i : l; k := i : k od;
+  > write (compare ("ab", "abc"));
+  > write (compare ("abc", "ab"));
+  > write (compare ("ab", s));
+  > write (compare (s, "ab"));
+  > write (compare ([1, 5], [1, 2]));
+  > write (compare (m, -m - 1));
+  > write (compare (-m - 1, m));
+  > write (compare (Abcdefghijk, Abcdefghijz));
+  > write (compare (l, k));
+  > write (compare (l, 1 : k))
+  > EOF
+  $ run compare
+  -99
+  99
+  -1
+  1
+  3
+  4611686018427387903
+  -4611686018427387904
+  0
+  0
+  99998
+  x64: 0
+  -99
+  99
+  -1
+  1
+  3
+  4611686018427387903
+  -4611686018427387904
+  0
+  0
+  99998
+  -s: 0
+  -99
+  99
+  -1
+  1
+  3
+  4611686018427387903
+  -4611686018427387904
+  0
+  0
+  99998
+  -i: 0
 
 A list whose last tail is not {} is shown with "|", here in a match failure:
 

@@ -1,0 +1,37 @@
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 ../test144.lama -o test144
+  $ ./test144 < ../test144.input
+  1
+  1
+  1
+  0
+  0
+  1
+  1
+  -2
+  2
+  -1
+  1
+  -1
+  -2
+  -2
+  1
+  -1
+  -1
+  -1
+  0
+  5
+  1
+  1
+  1
+  6
+  12
+  3
+  1
+  1
+  1
+  0
+  0
+  1
+  0
+  1
+  7
