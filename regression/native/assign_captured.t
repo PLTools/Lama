@@ -94,6 +94,34 @@ defines it:
   Error: the variable "x" is captured by the function and can not be assigned in it at (4, 7)
   [255]
 
+A captured variable in a reference which is an "if", assigned in a lambda:
+
+  $ cat > indirect.lama <<'EOF'
+  > fun f () {
+  >   var n = 0, m = 0;
+  >   fun (k) { if k then n else m fi := 1 }
+  > }
+  > f () (1)
+  > EOF
+  $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime indirect.lama < /dev/null
+  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  [255]
+  $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime indirect.lama < /dev/null
+  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  [255]
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b indirect.lama
+  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  [255]
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime indirect.lama -o indirect
+  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  [255]
+  $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime indirect.lama -o indirect
+  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  [255]
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime indirect.lama -o indirect
+  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  [255]
+
 A name of a pattern, assigned in a lambda:
 
   $ cat > pattern.lama <<'EOF'
