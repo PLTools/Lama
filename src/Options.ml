@@ -11,7 +11,6 @@ class options args =
   let n = Array.length args in
   let dump_ast = 0b1 in
   let dump_sm = 0b010 in
-  let dump_source = 0b100 in
   (* Kakadu: binary masks are cool for C code, but for OCaml I don't see any reason to save memory like this *)
   (* DB: that's not to save memory, but to ease the check :^)                                                *)
   let generic_runtime_path =
@@ -37,7 +36,6 @@ class options args =
              stack machine initerpreter\n"
     ^ "  -g              --- add more debug info and runtime checks\n"
     ^ "  -dp             --- dump AST (the output will be written into .ast file)\n"
-    ^ "  -dsrc           --- dump pretty-printed source code\n"
     ^ "  -ds             --- dump stack machine code (the output will be written \
              into .sm file; has no\n"
     ^ "                      effect if -i option is specfied)\n"
@@ -101,7 +99,6 @@ class options args =
             | "-b"       -> self#set_mode `BC
             | "-i"       -> self#set_mode `Eval
             | "-ds"      -> self#set_dump dump_sm
-            | "-dsrc"    -> self#set_dump dump_source
             | "-dp"      -> self#set_dump dump_ast
             | "-h"       -> self#set_help
             | "-v"       -> self#set_version
@@ -232,9 +229,6 @@ class options args =
         Buffer.add_string buf "</li></body>";
         Buffer.add_string buf "</html>";
         self#dump_file "html" (Buffer.contents buf))
-
-    method dump_source (ast : Language.Expr.t) =
-      if !dump land dump_source > 0 then Pprinter.pp Format.std_formatter ast
 
     method dump_SM sm =
       if !dump land dump_sm > 0 then self#dump_file "sm" (SM.show_prg sm)

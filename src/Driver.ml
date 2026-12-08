@@ -10,7 +10,6 @@ let[@ocaml.warning "-32"] main =
     with
     | `Ok prog -> (
         cmd#dump_AST (snd prog);
-        cmd#dump_source (snd prog);
         match cmd#get_mode with
         | `Default | `Compile -> (
             match cmd#march with
