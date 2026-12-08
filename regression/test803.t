@@ -5,5 +5,5 @@
   4
   5
   6
-  Fatal error: exception Failure("int value expected (Closure (Some (\"g\"), [\"unit\"], <not supported>, <not supported>))\n")
-  [2]
+  *** FAILURE: unboxed value expected in write
+  [255]

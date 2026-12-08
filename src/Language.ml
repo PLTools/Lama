@@ -107,7 +107,8 @@ module Value =
 
     @type ('a, 'b) t =
     | Var     of designation
-    | Elem    of ('a, 'b) t * int
+    (* an element to assign: the aggregate and the index, which are checked when it is assigned *)
+    | Elem    of ('a, 'b) t * ('a, 'b) t
     | Int     of int
     | String  of bytes
     | Array   of ('a, 'b) t array
@@ -119,10 +120,6 @@ module Value =
     with show, html, foldl
 
     let is_int = function Int _ -> true | _ -> false
-
-    let to_int = function
-    | Int n -> n
-    | x -> failwith (Printf.sprintf "int value expected (%s)\n" (show(t) (fun _ -> "<not supported>") (fun _ -> "<not supported>") x))
 
     let to_string = function
     | String s -> s
@@ -141,15 +138,9 @@ module Value =
     | Sexp (t, _) -> t
     | _ -> failwith "symbolic expression expected"
 
-    let update_string s i x = Bytes.set s i x; s
-    let update_array  a i x = a.(i) <- x; a
-
-    let update_elem x i v =
-      match x with
-      | Sexp (_, a) | Array a -> ignore (update_array a i v)
-      | String a -> ignore (update_string a i (Char.chr @@ to_int v))
-      | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
-
+    (* A value as the function "string" of the runtime shows it (a closure with no address). A cons
+       cell with two fields, or with none, is a list: the next cells follow up to {} (0) or a cell
+       with no fields, and another tail follows "|" ({1, 2 | 3}) *)
     let string_val v =
       let buf      = Buffer.create 128 in
       let append s = Buffer.add_string buf s in
@@ -157,25 +148,19 @@ module Value =
       | Int    n    -> append (string_of_int n)
       | String s    -> append "\""; append @@ Bytes.to_string s; append "\""
       | Closure _ | FunRef _ | Builtin _ -> append "<closure>"
-      | Array  a    -> append "["; Array.iteri (fun i a -> (if i > 0 then append ", "); inner a) a; append "]"
-      | Sexp (t, a) -> let n = Array.length a in
-                       if t = "cons"
-                       then (
-                         append "{";
-                         let rec inner_list = function
-                         | [||]                    -> ()
-                         | [|x; Int 0|]            -> inner x
-                         | [|x; Sexp ("cons", a)|] -> inner x; append ", "; inner_list a
-                         | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
-                         in inner_list a;
-                         append "}"
-                       )
-                       else (
-                         append t;
-                         (if n > 0 then (append " ("; Array.iteri (fun i a -> (if i > 0 then append ", "); inner a) a;
-                                         append ")"))
-                       )
+      | Array  a    -> append "["; fields a; append "]"
+      | Sexp ("cons", ([||] | [|_; _|] as a)) -> append "{"; list a; append "}"
+      | Sexp (t, a) -> append t; if Array.length a > 0 then (append " ("; fields a; append ")")
       | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+      and fields a = Array.iteri (fun i a -> (if i > 0 then append ", "); inner a) a
+      and list = function
+      | [|x; tail|] ->
+         inner x;
+         (match tail with
+          | Int 0 | Sexp ("cons", [||]) -> ()
+          | Sexp ("cons", ([|_; _|] as a)) -> append ", "; list a
+          | _ -> append " | "; inner tail)
+      | _ -> ()
       in
       inner v;
       Bytes.of_string @@ Buffer.contents buf
@@ -231,30 +216,96 @@ module Builtin =
            | Some x -> x
            | None   -> Fail.fail (Printf.sprintf "read: integer %s is out of range" s)
 
-    (* The result of the builtin name applied to the arguments args. As in the runtime, read prompts
-       when it is called and reads a line of the standard input then, and write writes its line at
-       once, so that the prompts and the output come in the order of the program *)
-    let eval args = function
-    | "read"     -> print_string " > ";
-                    flush stdout;
-                    (match In_channel.input_line stdin with
-                     | Some line -> Value.of_int (read_int line)
-                     | None      -> Fail.fail "read: integer expected")
-    | "write"    -> Printf.printf "%d\n%!" (Value.to_int @@ List.hd args); Value.of_int 0
-    | ".elem"    -> (match args with
-                     | [b; j] -> let i = Value.to_int j in
-                                 (match b with
-                                  | Value.String   s  -> Value.of_int @@ Char.code (Bytes.get s i)
-                                  | Value.Array    a  -> a.(i)
-                                  | Value.Sexp (_, a) -> a.(i)
-                                  | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
-                                 )
-                     | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
-                    )
-    | "length"     -> Value.of_int (match List.hd args with Value.Sexp (_, a) | Value.Array a -> Array.length a | Value.String s -> Bytes.length s | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))
-    | ".array"     -> Value.of_array @@ Array.of_list args
-    | "string"     -> (match args with | [a] -> Value.of_string @@ Value.string_val a | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))
-    | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+    (* The checks of the runtime of the compiled program, with its messages: a value has to be an
+       integer (unboxed) or not (boxed), memo naming the operation as the runtime names it *)
+    let unboxed memo = function Value.Int n -> n | _ -> Fail.fail ("unboxed value expected in " ^ memo)
+    let boxed   memo = function Value.Int _ -> Fail.fail ("boxed value expected in " ^ memo) | _ -> ()
+
+    let check_index n i =
+      if i < 0 || i >= n then Fail.fail (Printf.sprintf "index %d out of bounds [0, %d)" i n)
+
+    (* The words of a compiled closure, its code and the values it captures, which the runtime lets a
+       program take as its elements and counts as its length, the interpreters do not have *)
+    let closure_elements () = Fail.fail "the elements of a closure are not available in the interpreters"
+
+    (* x[j], as the runtime takes it (Belem) *)
+    let elem x j =
+      boxed ".elem:1" x;
+      let i = unboxed ".elem:2" j in
+      match x with
+      | Value.String s -> check_index (Bytes.length s) i; Value.of_int (Char.code (Bytes.get s i))
+      | Value.Array a | Value.Sexp (_, a) -> check_index (Array.length a) i; a.(i)
+      | _ -> closure_elements ()
+
+    (* x[j] := v, as the runtime assigns it (Bsta, which takes v, j and x): a string keeps the value
+       modulo 256 *)
+    let update_elem x j v =
+      let i = unboxed ".sta:2" j in
+      boxed ".sta:3" x;
+      match x with
+      | Value.String s -> check_index (Bytes.length s) i; Bytes.set s i (Char.chr (unboxed ".sta:1" v land 255))
+      | Value.Array a | Value.Sexp (_, a) -> check_index (Array.length a) i; a.(i) <- v
+      | _ -> closure_elements ()
+
+    (* A condition holds for an integer other than 0, and for any other value, which is never the
+       integer 0 in the compiled program *)
+    let truth = function Value.Int n -> n <> 0 | _ -> true
+
+    (* x op y for a built-in infix operator op, as the function of the runtime for it computes it
+       (the function that the program calls when it takes the operator as a value, and that the
+       virtual machine calls for the operator): "==" compares any values, integers by value and the
+       others by identity; the other operators take integers *)
+    let binop op x y =
+      let bool b = Value.of_int (if b then 1 else 0) in
+      match op with
+      | "==" -> bool (match x, y with
+                      | Value.Int x, Value.Int y -> x = y
+                      | Value.Int _, _ | _, Value.Int _ -> false
+                      | _ -> x == y)
+      | _ ->
+         let x = unboxed (Printf.sprintf "captured %s:1" op) x in
+         let y = unboxed (Printf.sprintf "captured %s:2" op) y in
+         match op with
+         | "+"  -> Value.of_int (x + y)
+         | "-"  -> Value.of_int (x - y)
+         | "*"  -> Value.of_int (x * y)
+         | "/"  -> if y = 0 then Fail.fail "division by zero" else Value.of_int (x / y)
+         | "%"  -> if y = 0 then Fail.fail "division by zero" else Value.of_int (x mod y)
+         | "<"  -> bool (x < y)
+         | "<=" -> bool (x <= y)
+         | ">"  -> bool (x > y)
+         | ">=" -> bool (x >= y)
+         | "!=" -> bool (x <> y)
+         | "&&" -> bool (x <> 0 && y <> 0)
+         | "!!" -> bool (x <> 0 || y <> 0)
+         | _    -> failwith (Printf.sprintf "Unknown binary operator %s" op)
+
+    (* The result of the builtin name applied to the arguments args, which are checked as the runtime
+       checks them. A call with a wrong number of arguments fails, as that of a closure of the
+       function in the compiled program (the compiler rejects such a direct call). As in the runtime,
+       read prompts when it is called and reads a line of the standard input then, and write writes
+       its line at once, so that the prompts and the output come in the order of the program *)
+    let eval args name =
+      (match arity name with
+       | Some expected when expected <> List.length args ->
+          Fail.arity (Some name) ~expected ~actual:(List.length args)
+       | _ -> ());
+      match name, args with
+      | "read"  , []     -> print_string " > ";
+                            flush stdout;
+                            (match In_channel.input_line stdin with
+                             | Some line -> Value.of_int (read_int line)
+                             | None      -> Fail.fail "read: integer expected")
+      | "write" , [x]    -> Printf.printf "%d\n%!" (unboxed "write" x); Value.of_int 0
+      | "length", [x]    -> boxed ".length" x;
+                            Value.of_int (match x with
+                                          | Value.String s -> Bytes.length s
+                                          | Value.Array a | Value.Sexp (_, a) -> Array.length a
+                                          | _ -> Fail.fail "the length of a closure is not available in the interpreters")
+      | "string", [x]    -> Value.of_string (Value.string_val x)
+      | ".elem" , [x; j] -> elem x j
+      | ".array", _      -> Value.of_array (Array.of_list args)
+      | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
   end
 
 (* States *)
@@ -512,7 +563,7 @@ module Expr =
     let update st x v =
       match x with
       | Value.Var (Value.Global x) -> State.update x v st
-      | Value.Elem (x, i) -> Value.update_elem x i v; st
+      | Value.Elem (x, i) -> Builtin.update_elem x i v; st
       | _                 -> report_error (Printf.sprintf "invalid value \"%s\" in update" @@ show(Value.t) (fun _ -> "<expr>") (fun _ -> "<state>") x)
 
     (* Expression evaluator
@@ -528,26 +579,6 @@ module Expr =
        which takes an environment (of the same type), a name of the function, a list of actual parameters and a configuration,
        an returns a pair: the return value for the call and the resulting configuration
     *)
-    let to_func op =
-      let bti   = function true -> 1 | _ -> 0 in
-      let itb b = b <> 0 in
-      let (|>) f g   = fun x y -> f (g x y) in
-      match op with
-      | "+"  -> (+)
-      | "-"  -> (-)
-      | "*"  -> ( * )
-      | "/"  -> fun x y -> if y = 0 then report_error "division by zero" else x / y
-      | "%"  -> fun x y -> if y = 0 then report_error "division by zero" else x mod y
-      | "<"  -> bti |> (< )
-      | "<=" -> bti |> (<=)
-      | ">"  -> bti |> (> )
-      | ">=" -> bti |> (>=)
-      | "==" -> bti |> (= )
-      | "!=" -> bti |> (<>)
-      | "&&" -> fun x y -> bti (itb x && itb y)
-      | "!!" -> fun x y -> bti (itb x || itb y)
-      | _    -> failwith (Printf.sprintf "Unknown binary operator %s" op)
-
     let seq x = function Skip -> x | y -> Seq (x, y)
 
     let schedule_list = function h::tl -> List.fold_left seq h tl | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
@@ -612,11 +643,11 @@ module Expr =
       | Sexp (t, xs) ->
          eval conf k (schedule_list (xs @ [Intrinsic (fun (st, vs) -> let es, vs' = take (List.length xs) vs in (st, Value.Sexp (t, Array.of_list (List.rev es)) :: vs'))]))
       | Binop (op, x, y) ->
-         eval conf k (schedule_list [x; y; Intrinsic (function (st, y::x::vs) -> (st, (Value.of_int @@ to_func op (Value.to_int x) (Value.to_int y)) :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [x; y; Intrinsic (function (st, y::x::vs) -> (st, Builtin.binop op x y :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | Elem (b, i) ->
          eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, Builtin.eval [b; j] ".elem" :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | ElemRef (b, i) ->
-         eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, (Value.Elem (b, Value.to_int j))::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, (Value.Elem (b, j))::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | Call (f, args) ->
          eval conf k (schedule_list (f :: args @ [Intrinsic (fun (st, vs) ->
             let es, vs' = take (List.length args + 1) vs in
@@ -624,9 +655,6 @@ module Expr =
             | f :: es ->
               (match f with
               | Value.Builtin name ->
-                  (match Builtin.arity name with
-                   | Some n when n <> List.length es -> Fail.arity (Some name) ~expected:n ~actual:(List.length es)
-                   | _ -> ());
                   (st, Builtin.eval es name :: vs')
               | Value.Closure (name, args, body, closure) ->
                   if List.length args <> List.length es then
@@ -666,9 +694,9 @@ module Expr =
       | Skip ->
          (match k with Skip -> conf | _ -> eval conf Skip k)
       | If (e, s1, s2) ->
-         eval conf k (schedule_list [e; Control (function (st, e::vs) -> (if Value.to_int e <> 0 then s1 else s2), (st, vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [e; Control (function (st, e::vs) -> (if Builtin.truth e then s1 else s2), (st, vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | While (e, s) ->
-         eval conf k (schedule_list [e; Control (function (st, e::vs) -> (if Value.to_int e <> 0 then seq s expr else Skip), (st, vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [e; Control (function (st, e::vs) -> (if Builtin.truth e then seq s expr else Skip), (st, vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | DoWhile (s, e) ->
          eval conf (seq (While (e, s)) k) s
       | Case (e, bs, loc, _)->

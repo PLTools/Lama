@@ -208,3 +208,244 @@ The compiled program has them:
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime std_fun.lama -o std_fun && ./std_fun
   3
   [1, "a"]
+
+A failure of the program is reported as the runtime reports it, with its message, after the output
+so far, exit code 255 (the interpreters failed with an OCaml exception, exit code 2, or reported an
+error and lost the output). Here: the x86-64 code and the interpreters; see interpreters_linux.t for
+the VM.
+
+  $ run () {
+  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime $1.lama -o $1 && ./$1; echo "x64: $?"
+  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -s $1.lama < /dev/null; echo "-s: $?"
+  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -i $1.lama < /dev/null; echo "-i: $?"
+  > }
+
+An index out of bounds, an element of an integer, an index that is not an integer:
+
+  $ cat > fail_index.lama <<'EOF'
+  > var a = [1, 2];
+  > write (1);
+  > write (a[2])
+  > EOF
+  $ run fail_index
+  1
+  *** FAILURE: index 2 out of bounds [0, 2)
+  x64: 255
+  1
+  *** FAILURE: index 2 out of bounds [0, 2)
+  -s: 255
+  1
+  *** FAILURE: index 2 out of bounds [0, 2)
+  -i: 255
+  $ cat > fail_negative.lama <<'EOF'
+  > write (2);
+  > write ("ab"[-1])
+  > EOF
+  $ run fail_negative
+  2
+  *** FAILURE: index -1 out of bounds [0, 2)
+  x64: 255
+  2
+  *** FAILURE: index -1 out of bounds [0, 2)
+  -s: 255
+  2
+  *** FAILURE: index -1 out of bounds [0, 2)
+  -i: 255
+  $ cat > fail_elem.lama <<'EOF'
+  > var a = 5;
+  > write (3);
+  > write (a[0])
+  > EOF
+  $ run fail_elem
+  3
+  *** FAILURE: boxed value expected in .elem:1
+  x64: 255
+  3
+  *** FAILURE: boxed value expected in .elem:1
+  -s: 255
+  3
+  *** FAILURE: boxed value expected in .elem:1
+  -i: 255
+  $ cat > fail_elem_index.lama <<'EOF'
+  > var a = [1];
+  > write (4);
+  > write (a["0"])
+  > EOF
+  $ run fail_elem_index
+  4
+  *** FAILURE: unboxed value expected in .elem:2
+  x64: 255
+  4
+  *** FAILURE: unboxed value expected in .elem:2
+  -s: 255
+  4
+  *** FAILURE: unboxed value expected in .elem:2
+  -i: 255
+
+An assignment of an element out of bounds, or of an element of an integer:
+
+  $ cat > fail_store.lama <<'EOF'
+  > var a = [1];
+  > write (5);
+  > a[1] := 2
+  > EOF
+  $ run fail_store
+  5
+  *** FAILURE: index 1 out of bounds [0, 1)
+  x64: 255
+  5
+  *** FAILURE: index 1 out of bounds [0, 1)
+  -s: 255
+  5
+  *** FAILURE: index 1 out of bounds [0, 1)
+  -i: 255
+  $ cat > fail_store_int.lama <<'EOF'
+  > var a = 5;
+  > write (6);
+  > a[0] := 2
+  > EOF
+  $ run fail_store_int
+  6
+  *** FAILURE: boxed value expected in .sta:3
+  x64: 255
+  6
+  *** FAILURE: boxed value expected in .sta:3
+  -s: 255
+  6
+  *** FAILURE: boxed value expected in .sta:3
+  -i: 255
+
+The length of an integer, a division and a remainder by zero:
+
+  $ cat > fail_length.lama <<'EOF'
+  > write (7);
+  > write (length (8))
+  > EOF
+  $ run fail_length
+  7
+  *** FAILURE: boxed value expected in .length
+  x64: 255
+  7
+  *** FAILURE: boxed value expected in .length
+  -s: 255
+  7
+  *** FAILURE: boxed value expected in .length
+  -i: 255
+  $ cat > fail_div.lama <<'EOF'
+  > write (8);
+  > write (1 / 0)
+  > EOF
+  $ run fail_div
+  8
+  *** FAILURE: division by zero
+  x64: 255
+  8
+  *** FAILURE: division by zero
+  -s: 255
+  8
+  *** FAILURE: division by zero
+  -i: 255
+  $ cat > fail_mod.lama <<'EOF'
+  > var z = 0;
+  > write (9);
+  > write (1 % z)
+  > EOF
+  $ run fail_mod
+  9
+  *** FAILURE: division by zero
+  x64: 255
+  9
+  *** FAILURE: division by zero
+  -s: 255
+  9
+  *** FAILURE: division by zero
+  -i: 255
+
+A list whose last tail is not {} is shown with "|", here in a match failure:
+
+  $ cat > fail_improper.lama <<'EOF'
+  > write (10);
+  > case [1 : 2, {1, 2} : 3, A (2 : B, {})] of {} -> 0 esac
+  > EOF
+  $ run fail_improper
+  10
+  *** FAILURE: match failure at fail_improper.lama:2:1, value '[{1 | 2}, {{1, 2} | 3}, A ({2 | B}, 0)]'
+  x64: 255
+  10
+  *** FAILURE: match failure at fail_improper.lama:2:1, value '[{1 | 2}, {{1, 2} | 3}, A ({2 | B}, 0)]'
+  -s: 255
+  10
+  *** FAILURE: match failure at fail_improper.lama:2:1, value '[{1 | 2}, {{1, 2} | 3}, A ({2 | B}, 0)]'
+  -i: 255
+
+A call of a closure of a builtin with a wrong number of arguments (a direct call is a compile-time
+error, see std_arity.t):
+
+  $ cat > fail_builtin.lama <<'EOF'
+  > var f = length;
+  > write (14);
+  > write (f ("a", 2))
+  > EOF
+  $ run fail_builtin
+  14
+  *** FAILURE: Function length called with incorrect arguments count. Expected: 1. Actual: 2
+  x64: 255
+  14
+  *** FAILURE: Function length called with incorrect arguments count. Expected: 1. Actual: 2
+  -s: 255
+  14
+  *** FAILURE: Function length called with incorrect arguments count. Expected: 1. Actual: 2
+  -i: 255
+
+The compiled program does not check the following, and goes on with a meaningless value (it writes
+the address of a string or stores a byte of it into a string, takes the code of a closure as its
+first element and counts it in its length); the interpreters, which have no addresses and no code,
+fail:
+
+  $ cat > fail_write.lama <<'EOF'
+  > write (11);
+  > write ("a")
+  > EOF
+  $ interpret fail_write
+  11
+  *** FAILURE: unboxed value expected in write
+  -s: 255
+  11
+  *** FAILURE: unboxed value expected in write
+  -i: 255
+  $ cat > fail_store_string.lama <<'EOF'
+  > var s = "ab";
+  > write (12);
+  > s[0] := "x"
+  > EOF
+  $ interpret fail_store_string
+  12
+  *** FAILURE: unboxed value expected in .sta:1
+  -s: 255
+  12
+  *** FAILURE: unboxed value expected in .sta:1
+  -i: 255
+  $ cat > fail_closure.lama <<'EOF'
+  > var f = fun (x) { x };
+  > write (12);
+  > write (f[0])
+  > EOF
+  $ interpret fail_closure
+  12
+  *** FAILURE: the elements of a closure are not available in the interpreters
+  -s: 255
+  12
+  *** FAILURE: the elements of a closure are not available in the interpreters
+  -i: 255
+  $ cat > fail_closure_length.lama <<'EOF'
+  > var f = fun (x) { x };
+  > write (13);
+  > write (length (f))
+  > EOF
+  $ interpret fail_closure_length
+  13
+  *** FAILURE: the length of a closure is not available in the interpreters
+  -s: 255
+  13
+  *** FAILURE: the length of a closure is not available in the interpreters
+  -i: 255
