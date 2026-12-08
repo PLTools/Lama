@@ -34,8 +34,9 @@ The assignment operator is unique among all others in the sense that it requires
 property is syntactically ensured using an inference system shown in Fig.~\ref{reference_inference}; here $\mathcal{R}\,(e)$ designates the
 property ``$e$ is a reference'', and $d_1\dots d_n$~--- the definitions of a scope expression (see Section~\ref{sec:scope_expressions}).
 An element "\lstinline|$e$ [$\dots$]|" is a reference for any postfix expression $e$; a let expression and a conditional expression with
-"\lstinline|elif|" are references as the case and the nested conditional expressions they are equivalent to are. The result of
-assignment operator coincides with its right operand, thus
+"\lstinline|elif|" are references as the case and the nested conditional expressions they are equivalent to are. A left operand which is not
+a reference (for example, a constant, a call, an infix expression, an assignment, or "\lstinline|-a[i]|", in which the unary minus applies to the
+element) is a compile-time error. The result of assignment operator coincides with its right operand, thus
 
 \begin{lstlisting}
     x := y := 3

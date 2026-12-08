@@ -452,6 +452,7 @@ module Expr =
     (* reference to an element    *) | ElemRef   of t * t
     (* function call              *) | Call      of t * t list
     (* assignment                 *) | Assign    of t * t
+    (* not a reference (an error) *) | NotRef    of Loc.t
     (* composition                *) | Seq       of t * t
     (* empty statement            *) | Skip
     (* conditional                *) | If        of t * t * t
@@ -720,6 +721,33 @@ module Expr =
     let left  f c x a y = f (c x) a y
     let right f c x a y = c (f x a y)
 
+    (* An expression parsed as a value whose text the parser of references may take: a reference by
+       the reference inference (a variable, an element, or a parenthesized, scope, sequence, "if" or
+       "case" expression whose results are references; a value of Void has Ignore around them). As
+       "-5" is a number too, "-5.f[0]" is both "-(5.f[0])" and "(-5).f[0]", an element: so a minus
+       before an element whose first operand is a number may be the sign of that number *)
+    let rec is_reference = function
+    | Var _ | Elem _                       -> true
+    | Ignore e | Scope (_, e) | Seq (_, e) -> is_reference e
+    | If (_, a, b)                         -> is_reference a && is_reference b
+    | Case (_, bs, _, _)                   -> List.for_all (fun (_, b) -> is_reference b) bs
+    | Binop ("-", Const 0, (Elem _ as e))  ->
+       let rec number_first = function
+       | Const n        -> n >= 0
+       | Elem (b, _)    -> number_first b
+       | Call (f, args) -> number_first f || (match args with b :: _ -> number_first b | [] -> false)
+       | _              -> false
+       in
+       number_first e
+    | _                                    -> false
+
+    (* Succeeds, consuming nothing, where the next token is ":=" (if b) or is not (if not b); infix is
+       the parser of an infix operator token *)
+    let assignment_next b infix s k =
+      match infix s (fun op s' -> Ostap.Types.Parsed ((op, s'), None)) with
+      | Ostap.Types.Parsed ((":=", _), _) -> if b then k () s else Ostap.Types.Failed None
+      | _                                 -> if b then Ostap.Types.Failed None else k () s
+
     let expr f ops opnd atr =
       let ops =
         Array.map
@@ -735,12 +763,33 @@ module Expr =
       let op   i = snd (snd ops.(i)) in
       let nona i = fst ops.(i)      in
       let id   x = x                in
+      (* The level of ":=", whose left operand is a reference *)
+      let assign i = not (nona i) && atrl i Val = Reff in
+      (* An infix expression (an assignment too) is not a reference. The guard notRef atr follows the
+         expression, so that the parser goes through the same parses in the same order as before.
+         At the level of ":=":
+         - an operand alone is never followed by ":=" (that would be a syntax error anyway), so the
+           operand of "lazy" and "eta" in "lazy x := e" is "x := e", not "x";
+         - the last alternative takes a left operand which is not a reference, ":=" and the right
+           operand. The assignment is kept, with NotRef (the place where the left operand starts)
+           instead of the left operand, and the program is rejected after the parsing (see
+           check_references). So a program whose only errors are such left operands is parsed, and
+           the first of them is reported where it starts; a program with another syntax error still
+           fails to parse, with that error.
+           This alternative must never succeed where another parse of the same text can: memoised
+           parsers give the parses they have found to a later continuation in the reverse order, so
+           its parse could come first. Hence is_reference holds for any operand which some parse
+           takes as a reference, and an operand alone is never followed by ":=" *)
       let ostap (
         inner[l][c][atr]: f[ostap (
           {n = l                } => x:opnd[atr] {c x}
-        | {n > l && not (nona l)} => (-x:inner[l+1][id][atrl l atr] -o:op[l] y:inner[l][o c x atr][atrr l atr] |
-                                       x:inner[l+1][id][atr] {c x})
-        | {n > l && nona l} => (x:inner[l+1][id][atrl l atr] o:op[l] y:inner[l+1][id][atrr l atr] {c (o id x atr y)} |
+        | {n > l && not (nona l)} => (-x:inner[l+1][id][atrl l atr] -o:op[l] y:inner[l][o c x atr][atrr l atr] => {notRef atr} => {y} |
+                                       !(if assign l
+                                         then ostap (x:inner[l+1][id][atr] !(assignment_next false (ostap (INFIX))) {c x} |
+                                                     {notRef atr} => start:POS x:inner[l+1][id][atr] => {not (is_reference x)} =>
+                                                                     !(assignment_next true (ostap (INFIX))) o:op[l] y:inner[l][o c (NotRef start) atr][atrr l atr] {y})
+                                         else ostap (x:inner[l+1][id][atr] {c x})))
+        | {n > l && nona l} => (x:inner[l+1][id][atrl l atr] o:op[l] y:inner[l+1][id][atrr l atr] => {notRef atr} => {c (o id x atr y)} |
                                 x:inner[l+1][id][atr] {c x})
           )]
       )
@@ -755,6 +804,32 @@ module Expr =
       match p s (fun _ s' -> Ostap.Types.Parsed (((), s'), None)) with
       | Ostap.Types.Parsed _ -> Ostap.Types.Failed None
       | _                    -> k () s
+
+    (* The places where the left sides of ":=" which are not references start (NotRef, which only the
+       parser makes) in a parsed expression, added to acc *)
+    let rec not_references acc = function
+    | NotRef l                     -> l :: acc
+    | Array es | Sexp (_, es)      -> List.fold_left not_references acc es
+    | Binop (_, a, b) | Elem (a, b) | ElemRef (a, b) | Assign (a, b) | Seq (a, b) | While (a, b) | DoWhile (a, b) ->
+       not_references (not_references acc a) b
+    | Call (f, args)               -> List.fold_left not_references (not_references acc f) args
+    | If (c, a, b)                 -> not_references (not_references (not_references acc c) a) b
+    | Case (e, bs, _, _)           -> List.fold_left (fun acc (_, b) -> not_references acc b) (not_references acc e) bs
+    | Ignore e | Lambda (_, e)     -> not_references acc e
+    | Scope (ds, e)                ->
+       List.fold_left
+         (fun acc -> function
+          | _, (_, (`Fun (_, e) | `Variable (Some e))) -> not_references acc e
+          | _, (_, `Variable None)                     -> acc)
+         (not_references acc e)
+         ds
+    | Const _ | String _ | Var _ | Ref _ | Skip | Unit | Leave | Intrinsic _ | Control _ -> acc
+
+    (* A left side of ":=" which is not a reference is an error, reported where the first one starts *)
+    let check_references e =
+      match List.sort Stdlib.compare (not_references [] e) with
+      | l :: _ -> report_error ~loc:(Some l) "the left side of \":=\" is not a reference"
+      | []     -> ()
 
     (* The parser of an infix operator s. In a case expression "| pattern ->" starts the next branch:
        a custom infix operator "|" is not applied there, even if "->" is a custom infix operator too *)
@@ -782,16 +857,17 @@ module Expr =
       scope[infix][atr]: <(d, infix')> : def[infix] expr:parse[infix'][atr] {Scope (d, expr)} | {isVoid atr} => <(d, infix')> : def[infix] => {d <> []} => {Scope (d, materialize atr Skip)};
       basic[infix][atr]: !(expr (fun x -> x) (Array.map (fun (a, (atr, l)) -> a, (atr, List.map (fun (s, _, f) -> operator s, f) l)) infix) (primary infix) atr);
       primary[infix][atr]:
-          s:(s:"-"? {match s with None -> fun x -> x | _ -> fun x -> Binop ("-", Const 0, x)})
+          neg:(s:"-"? {s <> None})
           b:base[infix][Val] is:(  "." f:LIDENT (*args:(-"(" !(Util.list)[parse infix Val] -")")?*) {`Post (f, None (*args*))}
                                  | "[" i:parse[infix][Val] "]"                                      {`Elem i}
                                  | "(" args:!(Util.list0)[parse infix Val] ")"                      {`Call args} 
           )+
         => {match (List.hd (List.rev is)), atr with
-            | `Elem i, Reff -> true
+            | `Elem i, Reff -> not neg (* "-a[i]" is not a reference *)
             |  _,      Reff -> false
             |  _,      _    -> true} =>
         {
+          let s = if neg then fun x -> Binop ("-", Const 0, x) else fun x -> x in
           let is =
             let rec fix_is = function
             | [ ]                                                 -> []
@@ -1152,15 +1228,22 @@ module Definition =
       (* end of the workaround *)
     )
 
+    (* The assignment operator can not be redefined, and an infix operator can not be defined at its
+       level (its left operand is a reference, not a value) *)
+    let check_assignment coord newp at =
+      if newp = ":=" then report_error ~loc:(Some coord) "the assignment operator \":=\" can not be redefined";
+      if at = Some ":=" then report_error ~loc:(Some coord) "an infix operator can not be defined at the level of \":=\""
+
     let [@ocaml.warning "-26"] makeParser env exprBasic exprScope =
     let ostap (
       arg : x:LIDENT {x};
       position[pub][ass][coord][newp]:
-        %"at" s:INFIX {match ass with
+        %"at" s:INFIX {check_assignment coord newp (Some s);
+                       match ass with
                        | `Nona -> Infix.at coord s newp pub
                        | _     -> report_error ~loc:(Some coord) (Printf.sprintf "associativity for infix \"%s\" can not be specified (it is inherited from that for \"%s\")" newp s)
            }
-        | f:(%"before" {Infix.before} | %"after" {Infix.after}) s:INFIX {f coord s newp ass pub};
+        | f:(%"before" {Infix.before} | %"after" {Infix.after}) s:INFIX {check_assignment coord newp None; f coord s newp ass pub};
       head[infix]:
         m:(%"external" {`Extern} | %"public" e:(%"external")? {match e with None -> `Public | _ -> `PublicExtern})? %"fun" name:LIDENT {unopt_mod m, name, name, infix, false}
     |   m:(%"public" {`Public})? ass:(%"infix" {`Nona} | %"infixl" {`Lefta} | %"infixr" {`Righta})
@@ -1400,7 +1483,7 @@ let run_parser cmd =
     "infix"; "infixl"; "infixr"; "at"; "before"; "after";
     "true"; "false"; "lazy"; "eta"; "syntax"]
   in
-  Util.parse
+  let result = Util.parse
     (object (self)
        inherit Matcher.t s
        inherit Util.Lexers.string s
@@ -1439,3 +1522,7 @@ let run_parser cmd =
      end
     )
     (if cmd#is_workaround then ostap (p:!(constparse cmd) -EOF)  else ostap (p:!(parse cmd) -EOF))
+  in
+  (* the semantic checks of the parsed program *)
+  (match result with `Ok (_, e) -> Expr.check_references e | `Fail _ -> ());
+  result
