@@ -4,6 +4,41 @@
 #include <inttypes.h>
 #include <limits.h>
 
+/*
+
+typedef struct {
+  word tag;
+  char contents[0];
+} data;
+
+typedef struct {
+  word tag;
+  char *constructor;
+  char contents[0];
+} sexp;
+
+typedef size_t  word;
+typedef ptr    *word;
+
+# define ARRAY_T
+# define SEXP_T
+# define STRING_T
+# define CLOSURE_T
+
+# define TYPEOF(ptr) (returns one of the types above)
+# define LENOF(ptr)  (returns the length of data buffer)
+# define TAGOF(ptr)  (returns the pointer to the sexp's constructor name)
+# define MARKBIT(ptr)
+# define FWDPTR(ptr) 
+
+|<--------------- 64 --------------------->|<--- 64 --->|
++---------+--------+-----------+-----------+------------+- - - - - -
+| FOFF:29 | TYPE:2 | MARKBIT:1 | LENGTH:32 | ?CONSTR:64 |        
++---------+--------+-----------+-----------+------------+- - - - - -
+
+*/
+
+
 // this flag makes GC behavior a bit different for testing purposes.
 //#define DEBUG_VERSION
 //#define FULL_INVARIANT_CHECKS
