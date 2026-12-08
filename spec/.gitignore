@@ -3,3 +3,6 @@ commitdate.tex
 *.out
 *.synctex.gz
 *.toc
+# the HTML version (make html)
+_html/
+_latexml/
