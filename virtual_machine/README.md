@@ -22,6 +22,10 @@ make clean
 
 ## Usage
 
+The units of a program are compiled with `lamac -b`, one by one, each after the units it imports:
+`lamac -b` writes the bytecode file of a unit (`.bc`) and its interface (`.i`, the same as
+`lamac -c` writes), against which the units that import it are compiled.
+
 The input can be a path to the main `.bc` file:
 
 ```bash

@@ -16,7 +16,10 @@ let[@ocaml.warning "-32"] main =
             match cmd#march with
             | `X86_32 -> X86_32.build cmd prog
             | `AMD64  -> ignore @@ X86_64.build cmd prog)
-        | `BC -> SM.ByteCode.compile cmd (SM.compile cmd prog)
+        | `BC ->
+            SM.ByteCode.compile cmd (SM.compile cmd prog);
+            (* the same interface as the native modes write: other units are compiled against it *)
+            cmd#dump_file "i" (Language.Interface.gen prog)
         | _ ->
             let rec read acc =
               try
