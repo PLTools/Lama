@@ -1,6 +1,8 @@
+# the second run reads the bibliography, the third one the numbers of its entries
 all: metagen
 	pdflatex lama-spec.tex
 	bibtex lama-spec
+	pdflatex lama-spec.tex
 	pdflatex lama-spec.tex
 
 metagen:
