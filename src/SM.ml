@@ -14,7 +14,18 @@ type scope = {
 }
 [@@deriving gt ~options:{ show }]
 
-let scoped i s = s ^ "_" ^ string_of_int i
+(* The names of the functions that the compiler invents start with "_", which no name in a program
+   can (an identifier starts with a letter), so that they never clash with the names of the program:
+   - main_name, the top-level code of a program; the native code names it main, the entry point;
+   - "_<f>_<k>", a function f defined in a local scope, k being the number of the scope, unique in
+     the unit: functions of different scopes may have the same name;
+   - "_lambda<n>", the lambda number n in the unit; with no "_" before the number, so that it is
+     not the name of a function "lambda" of the local scope number n.
+   The top-level code of a unit is "Init<unit>" (see Options.topname), exported to the other units:
+   a name in a program, which starts with a lowercase letter, can not be that either *)
+let main_name = "_main"
+let scoped i s = "_" ^ s ^ "_" ^ string_of_int i
+let lambda_name n = "_lambda" ^ string_of_int n
 let show_scope = show scope
 
 (* The type for the stack machine instructions *)
@@ -1137,7 +1148,7 @@ class env cmd imports =
       {<funinfo = funinfo#register_closure f self#closure>}
 
     method current_function =
-      match fundefs with Top _ -> "main" | Item (fd, _, _) -> fd.name
+      match fundefs with Top _ -> cmd#topname | Item (fd, _, _) -> fd.name
 
     method private import_imports =
       let paths = cmd#get_include_paths in
@@ -1348,9 +1359,7 @@ class env cmd imports =
       {<decls = (name, m, true) :: decls; scope = { scope with st = st' }>}
 
     method add_lambda (args : string list) (body : Expr.t) =
-      let name' =
-        self#fun_internal_name (Printf.sprintf "lambda_%d" lam_index)
-      in
+      let name' = lambda_name lam_index in
       ( {<fundefs = add_fun fundefs (to_fundef name' args body scope.st)
          ; lam_index = lam_index + 1>}
           #register_fun name',
@@ -1789,7 +1798,7 @@ let compile cmd ((imports, _), p) =
           BEGIN
             ( topname,
               (* main of a program takes argc and argv; the VM calls the top of a unit with none *)
-              (if topname = "main" && cmd#get_mode <> `BC then 2 else 0),
+              (if topname = main_name && cmd#get_mode <> `BC then 2 else 0),
               env#nlocals,
               [],
               [],

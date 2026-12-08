@@ -95,20 +95,20 @@ A function held in a variable, a lambda, and a closure held in a parameter named
   -i: 255
   $ run call_lambda
   31
-  *** FAILURE: Function lambda_0_3 called with incorrect arguments count. Expected: 2. Actual: 3
+  *** FAILURE: Function _lambda0 called with incorrect arguments count. Expected: 2. Actual: 3
   x64: 255
   31
-  *** FAILURE: Function lambda_0_3 called with incorrect arguments count. Expected: 2. Actual: 3
+  *** FAILURE: Function _lambda0 called with incorrect arguments count. Expected: 2. Actual: 3
   -s: 255
   31
   *** FAILURE: Function called with incorrect arguments count. Expected: 2. Actual: 3
   -i: 255
   $ run call_shadow
   3
-  *** FAILURE: Function lambda_1 called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function _lambda1 called with incorrect arguments count. Expected: 1. Actual: 2
   x64: 255
   3
-  *** FAILURE: Function lambda_1 called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function _lambda1 called with incorrect arguments count. Expected: 1. Actual: 2
   -s: 255
   3
   *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
