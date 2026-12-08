@@ -198,8 +198,11 @@ class options args =
     method basename =
       Filename.chop_suffix (Filename.basename self#get_infile) ".lama"
 
+    (* the name of the top-level code in the stack machine code: that of a unit is exported to the
+       units that import it, that of a program is the entry point main of the native code (see
+       SM.main_name) *)
     method topname =
-      match !mode with `Compile -> labeled_init self#basename | _ -> "main"
+      match !mode with `Compile -> labeled_init self#basename | _ -> SM.main_name
 
     method dump_file ext contents =
       let name = self#basename in

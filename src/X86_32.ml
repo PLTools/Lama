@@ -571,7 +571,7 @@ let compile cmd env imports code =
                    env#string "Function %s called with incorrect arguments count. Expected: %d. Actual: %d\n"
                  in
                  let name, env = env#string f in
-                 let correct = asm_f ^ "_argc_correct" in
+                 let correct = X86_64.argc_correct_label asm_f in
                  env,
                  [Binop ("cmp", L nargs, ecx);
                   CJmp  ("e", correct);
@@ -585,7 +585,7 @@ let compile cmd env imports code =
              let has_closure = closure <> [] in
              let env         = env#enter asm_f nargs nlocals has_closure in
              env, [Meta (Printf.sprintf "\t.type %s, @function" asm_f)] @
-                  (if f = "main"
+                  (if f = SM.main_name
                    then []
                    else
                      [Meta (Printf.sprintf "\t.stabs \"%s:F1\",36,0,0,%s" f asm_f)] @
@@ -618,7 +618,7 @@ let compile cmd env imports code =
 	           Mov (M ("$" ^ (env#allocated_size)), ecx);
 	           Repmovsl
                   ] @
-                  (if f = "main"
+                  (if f = SM.main_name
                    then
                      [Call "__gc_init"] @
                      (if legacy then [] else set_gc_stack_top) @
@@ -644,7 +644,7 @@ let compile cmd env imports code =
                  Pop ebp;
                ] @
                env#rest_closure @
-               (if name = "main" then [Binop ("^", eax, eax)] else []) @
+               (if name = X86_64.main_label then [Binop ("^", eax, eax)] else []) @
                [Meta "\t.cfi_restore\t5";
 	        Meta "\t.cfi_def_cfa\t4, 4";
                 Ret;
@@ -819,8 +819,12 @@ class env prg topname =
     method has_stack l = (*Printf.printf "Retrieving stack for %s\n" l;*)
       M.mem l stackmap
 
-    (* prefixes a function name or a label *)
-    method asm_name name = if name = topname then name else labeled name
+    (* prefixes a function name or a label; the top-level code is main in a program, Init<unit> in
+       a unit *)
+    method asm_name name =
+      if name = SM.main_name then X86_64.main_label
+      else if name = topname then name
+      else labeled name
 
     (* gets a name for a global variable *)
     method loc x =
@@ -893,17 +897,17 @@ class env prg topname =
     (* gets a number of stack positions allocated *)
     method allocated = stack_slots
 
-    method allocated_size = Printf.sprintf "LS%s_SIZE" fname
+    method allocated_size = X86_64.allocated_size_label fname
 
     (* enters a function *)
     method enter f nargs nlocals has_closure =
       {< nargs = nargs; static_size = nlocals; stack_slots = nlocals; stack = []; fname = f; has_closure = has_closure; first_line = true >}
 
     (* returns a label for the epilogue *)
-    method epilogue = Printf.sprintf "L%s_epilogue" fname
+    method epilogue = X86_64.epilogue_label fname
 
     (* returns a name for local size meta-symbol *)
-    method lsize = Printf.sprintf "L%s_SIZE" fname
+    method lsize = X86_64.size_label fname
 
     (* returns a list of live registers *)
     method live_registers depth =
@@ -921,7 +925,7 @@ class env prg topname =
     method gen_line line =
       let lab = Printf.sprintf ".L%d" nlabels in
       {< nlabels = nlabels + 1; first_line = false >},
-      if fname = "main"
+      if fname = X86_64.main_label
       then
          [Meta (Printf.sprintf "\t.stabn 68,0,%d,%s" line lab); Label lab]
       else

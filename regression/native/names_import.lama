@@ -1,0 +1,7 @@
+-- main is the public function of NamesLib, not the top-level code of this program
+import NamesLib;
+var f = fun (x) { x * 3 };
+write (main (5));
+write (adder (10) (1));
+write (twice (21));
+write (f (2))
