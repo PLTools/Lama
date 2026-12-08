@@ -7,14 +7,18 @@
       \defterm{scopeExpression}                & : & \nonterm{definition}^\star\s[\s\nonterm{expression}\s]&\\
       \defterm{definition}                     & : & \nonterm{variableDefinition}&\alt\\
                                                &   & \nonterm{functionDefinition}&\alt\\
-                                               &   & \nonterm{infixDefinition}&\\
+                                               &   & \nonterm{infixDefinition}&\alt\\
+                                               &   & \nonterm{externalDefinition}&\\
       \defterm{variableDefinition}             & : & (\s\term{var}\alt\term{public}\s)\s\nonterm{variableDefinitionSequence}\s\term{;}&\\
       \defterm{variableDefinitionSequence}     & : & \nonterm{variableDefinitionItem}\s(\s\term{,}\s\nonterm{variableDefinitionItem}\s)^\star&\\
       \defterm{variableDefinitionItem}         & : & \token{LIDENT}\s[\s\term{=}\s\nonterm{basicExpression}\s]&\\
       \defterm{functionDefinition}             & : & [\s\term{public}\s]\s\term{fun}\s\token{LIDENT}\s\term{(}\s\nonterm{functionArguments}\s\term{)}&\\
                                                &   & \phantom{XXXXX}\nonterm{functionBody}&\\
       \defterm{functionArguments}              & : & [\s\token{LIDENT}\s(\s\term{,}\s\token{LIDENT}\s)^\star\s]&\\
-      \defterm{functionBody}                   & : & \term{\{}\s\nonterm{scopeExpression}\s\term{\}}&
+      \defterm{functionBody}                   & : & \term{\{}\s\nonterm{scopeExpression}\s\term{\}}&\\
+      \defterm{externalDefinition}             & : & \term{external}\s\term{fun}\s\token{LIDENT}&\\
+                                               &   & \phantom{XXXXX}\term{(}\s\nonterm{functionArguments}\s\term{)}\s\term{;}&\alt\\
+                                               &   & \term{external}\s\token{LIDENT}\s(\s\term{,}\s\token{LIDENT}\s)^\star\s\term{;}&
     \end{array}
   \]
   \caption{Scope expression concrete syntax}
@@ -24,7 +28,7 @@
 \section{Scope Expressions}
 \label{sec:scope_expressions}
 
-Scope expressions provide a mean to put expressions is a scoped context. The definitions in scoped expressions comprise of function definitions and
+Scope expressions provide a means to put expressions in a scoped context. The definitions in scoped expressions comprise of function definitions and
 variable definitions (see Fig.~\ref{scope_expression}). For example:
 
 \begin{lstlisting}
@@ -46,6 +50,18 @@ As scope expressions are expressions, they can be nested:
 
 The definitions on the top-level of compilation unit can be tagged as ``\lstinline|public|'', in which case they are exported and become visible by
 other units which import a given one. Nested scopes can not contain public definitions.
+
+A definition can also declare an \emph{external} function or variable, for example:
+
+\begin{lstlisting}
+    external fun f (x, y); -- an external function with two parameters
+    external z;            -- an external variable
+\end{lstlisting}
+
+An external declaration has neither a body nor an initial value: it makes visible a name which is defined elsewhere, in the runtime or
+in another unit of the program, without importing a unit. The definition is looked up when the program is linked (or, in the bytecode mode,
+loaded), and it is up to the programmer to make sure that it exists and that the unit which defines it is initialized. The source-level
+interpreter (option "\texttt{-i}") does not support external declarations.
 
 The nesting relation has the shape of a tree, and in a concrete node of the tree all definitions in all enclosing scopes are visible:
 
@@ -71,7 +87,7 @@ Multiple definitions of the same name in the same scope are prohibited:
     fun x () {0} -- error
 \end{lstlisting}
 
-However, a definition is a nested scope can override a definition in an enclosing one:
+However, a definition in a nested scope can override a definition in an enclosing one:
 
 \begin{lstlisting}
     var x;
@@ -100,13 +116,42 @@ same scope can be mutually recursive:
     skip
 \end{lstlisting}
 
-A variable, defined in a scope, can be attributed with an expression, calculating its initial value.
-These expressions, however, are evaluated in the order of variable declaration. Thus, while
-technically it is possible to have forward references in the initialization expression, their
-behavior is undefined. For example:
+Functions are values: a lambda expression (see Section~\ref{sec:expressions}) or the name of a function evaluates to a \emph{closure},
+which combines the code of the function with the values of the variables it uses. Global variables (those defined at the top level of a unit)
+are shared by all functions. Other variables which a function uses but which are defined outside of it (the parameters and local variables of
+enclosing functions, the variables of nested scopes and the identifiers bound by patterns) are \emph{copied} into the closure when the closure
+is created: a lambda expression creates a closure each time it is evaluated, and a named function~--- each time its name is evaluated, in particular,
+at each call by this name. Thus an existing closure does not see later assignments to these variables, and an assignment to such a variable in
+the body of the function changes the copy of the closure only; the copy is kept between the calls of the same closure. For example,
 
 \begin{lstlisting}
-    var x = y + 2; -- undefined, as y is not yet initialized at this point
-    var y = x + 2;
+    var g = 1;
+
+    fun f () {
+      var x   = 1,
+          get = fun () {x + g},      -- the closure copies x, which is 1
+          inc = fun () {x := x + 1}; -- the closure copies x, which is 1
+      fun h () {x}
+
+      inc ();         -- changes the copy of x in inc, not x
+      x := 10;
+      g := 100;
+      write (get ()); -- 101: the copy of x is 1, g is shared
+      write (x);      -- 10
+      write (h ())    -- 10: the closure for h is created at this call
+    }
+\end{lstlisting}
+
+A variable, defined in a scope, can be attributed with an expression, calculating its initial value.
+These expressions are evaluated in the order of variable definition. A variable without an initial value holds 0 until
+a value is assigned to it; in particular, a forward reference in an initialization expression reads 0. For example:
+
+\begin{lstlisting}
+    var x = y + 2; -- y is not initialized yet, so x is 2
+    var y = x + 2; -- y is 4
     skip
 \end{lstlisting}
+
+The variables of a function, including those of its nested scopes, are set to 0 when the function is called, and the variables of a unit~---
+when the program starts. A scope which is entered several times during one call, for example, the body of a loop, does not reset its
+variables: a variable without an initial value keeps the value it had at the end of the previous iteration.
