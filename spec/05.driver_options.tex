@@ -1,5 +1,5 @@
 % !TEX TS-program = pdflatex
-% !TeX spellcheck = en_US
+% !TeX spellcheck = en_GB
 % !TEX root = lama-spec.tex
 \chapter{Driver Options and Separate Compilation}
 \label{sec:driver}
@@ -34,8 +34,8 @@ for external units import to work properly. In the native modes these files have
 corresponding units.
 
 Each natively compiled object file implicitly references all imported units; the top-level expression of each
-unit is compiled into \emph{unit initialization procedure}, which calls unit initialization procedures of
-all imported units in the same order these unites were imported. It is guaranteed that unit initialization
+unit is compiled into \emph{unit initialisation procedure}, which calls unit initialisation procedures of
+all imported units in the same order these unites were imported. It is guaranteed that unit initialisation
 procedure for each unit will be called only once (regardless of the imports' shape for the whole application).
 
 Additionally, the following options can be given to the driver:

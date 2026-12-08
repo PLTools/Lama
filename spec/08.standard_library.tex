@@ -1,5 +1,5 @@
 % !TEX TS-program = pdflatex
-% !TeX spellcheck = en_US
+% !TeX spellcheck = en_GB
 % !TEX root = lama-spec.tex
 \chapter{Standard Library}
 \label{sec:stdlib}
@@ -131,7 +131,7 @@ is automatically created and closed within the call. Returns 0. A file which can
 return value is either "\lstinline|0|" (if no environment variable with given name is set), or a string value.}
 
 \descr{\lstinline|fun random (n)|}{Returns a pseudo-random number in the interval $0..n-1$; a non-positive \lstinline|n| is a run-time failure.
-The seed is auto-initialized by current time at program start time.}
+The seed is auto-initialised by current time at program start time.}
 
 \descr{\lstinline|fun time ()|}{Returns the reading of a monotonic clock in microseconds; the reading itself is meaningless, only the differences of
   the readings are (see unit \lstinline|Timer|, Section~\ref{sec:timer}). On \textsc{x86-32} the reading wraps around within the range of integers,
@@ -316,12 +316,12 @@ elements are enumerated in an ascending order.}
 \descr{\lstinline|fun foldSet (f, acc, s)|}{Folds a set "\lstinline|s|" using the function "\lstinline|f|" and initial value "\lstinline|acc|". The function
 "\lstinline|f|" takes two arguments~--- an accumulator and an element of the set. The elements of set are enumerated in an ascending order.}
 
-\subsection{Memoization Tables}
+\subsection{Memoisation Tables}
 
-Memoization tables can be used for \emph{hash-consing}~\cite{hashConsing}~--- a data transformation which converts structurally equal
-data structures into physically equal. Memoization tables are mutable; they do not work for cyclic data structures.
+Memoisation tables can be used for \emph{hash-consing}~\cite{hashConsing}~--- a data transformation which converts structurally equal
+data structures into physically equal. Memoisation tables are mutable; they do not work for cyclic data structures.
 
-\descr{\lstinline|fun emptyCustomMemo (p, c)|}{Creates an empty customized memo table; \lstinline|p| is a predicate to filter out certain data structures (returns true on
+\descr{\lstinline|fun emptyCustomMemo (p, c)|}{Creates an empty customised memo table; \lstinline|p| is a predicate to filter out certain data structures (returns true on
 data structures which \emph{should not be} hash-consed; ``\lstinline|\{\}|'' can be specified for always false predicate); \lstinline|c| is a custom comparison function.}
 
 \descr{\lstinline|fun emptyMemo ()|}{Creates an empty memo table. Equivalent to \lstinline|emptyCustomMemo (\{\}, compare)|.}
@@ -488,7 +488,7 @@ Return value represents parsing result as per "\lstinline|Ostap|".}
 \section{Unit \texttt{Ostap}}
 \label{sec:ostap}
 
-Unit "\lstinline|Ostap|" implements monadic parser combinators in continuation-passing style with memoization~\cite{MonPC,MemoParsing,Meerkat}.
+Unit "\lstinline|Ostap|" implements monadic parser combinators in continuation-passing style with memoisation~\cite{MonPC,MemoParsing,Meerkat}.
 A parser is a function of the shape
 
 \begin{lstlisting}
@@ -503,16 +503,16 @@ a parser error, "\lstinline|line|", "\lstinline|col|"~--- line and column at whi
 
 The unit describes some primitive parsers and combinators which allow to construct new parsers from existing ones.
 
-\descr{\lstinline|fun initOstap ()|}{Clears and initializes the internal memoization tables. Called implicitly at unit initialization time.}
+\descr{\lstinline|fun initOstap ()|}{Clears and initialises the internal memoisation tables. Called implicitly at unit initialisation time.}
 
-\descr{\lstinline|fun memo (f)|}{Takes a parser "\lstinline|f|" and returns its memoized version. Needed for some parsers (for example, left-recursive ones).}
+\descr{\lstinline|fun memo (f)|}{Takes a parser "\lstinline|f|" and returns its memoised version. Needed for some parsers (for example, left-recursive ones).}
 
 \descr{\lstinline|fun token (x)|}{Takes a string or a representation of regular expression, returned by "\lstinline|createRegexp|" (see unit \texttt{Matcher}),
-  and returns a parser which recognizes exactly this string/regular expression; the value of the parser is the recognized string.}
+  and returns a parser which recognises exactly this string/regular expression; the value of the parser is the recognised string.}
 
-\descr{\lstinline|fun eof (k)|}{A parser which recognizes the end of stream; its value is the empty string.}
+\descr{\lstinline|fun eof (k)|}{A parser which recognises the end of stream; its value is the empty string.}
 
-\descr{\lstinline|fun empty (k)|}{A parser which recognizes empty string; its value is "\lstinline|\{\}|".}
+\descr{\lstinline|fun empty (k)|}{A parser which recognises empty string; its value is "\lstinline|\{\}|".}
 
 \descr{\lstinline|fun loc (k)|}{A parser which returns the current position (a pair "\lstinline|[line, col]|") in a stream.}
 

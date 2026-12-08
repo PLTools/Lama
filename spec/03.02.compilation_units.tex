@@ -1,5 +1,5 @@
 % !TEX TS-program = pdflatex
-% !TeX spellcheck = en_US
+% !TeX spellcheck = en_GB
 % !TEX root = lama-spec.tex
 \FloatBarrier
 
@@ -17,14 +17,14 @@
 \section{Compilation Units}
 \label{sec:compilation_units}
 
-Compilation unit is a minimal structure recognized by the parser. An application can contain multiple units, compiled separately.
+Compilation unit is a minimal structure recognised by the parser. An application can contain multiple units, compiled separately.
 In order to use other units they have to be imported. In particular, the standard library is comprised of a number of precompiled units,
 which can be imported by an end-user application.
 
 The concrete syntax for compilation unit is shown in Fig.~\ref{compilation_unit}. Besides optional imports a unit contains
 a \nonterm{scopeExpression}, which may contain some definitions and computations; a unit may as well consist of definitions only, or be empty.
 An import can list several units: "\lstinline|import A, B;|" is the same as "\lstinline|import A; import B;|". The computations described in
-a unit are performed at the unit initialization time (see Chapter~\ref{sec:driver}).
+a unit are performed at the unit initialisation time (see Chapter~\ref{sec:driver}).
 
 The public names of all the units of a program share one namespace: two units of a program can not define the same public name
 (this is reported when the program is linked or, in the bytecode mode, loaded). A definition in a unit hides a definition with the

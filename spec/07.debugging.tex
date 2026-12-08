@@ -1,5 +1,5 @@
 % !TEX TS-program = pdflatex
-% !TeX spellcheck = en_US
+% !TeX spellcheck = en_GB
 % !TEX root = lama-spec.tex
 \chapter{Debugging Support}
 \label{sec:debugging}
@@ -32,7 +32,7 @@ reports that the function "\texttt{f}" is not defined. Only the assembler names 
 "\texttt{break Lf}"), and a global variable $x$ is "\texttt{global\_}$x$"; on \textsc{x86-64} with the option "\texttt{-g}" the debugger
 steps through the lines of the assembler file.
 
-The file "\texttt{gdb/.gdbinit}" of the distribution defines two customized commands; to use them, either the whole file has to be put in a proper
+The file "\texttt{gdb/.gdbinit}" of the distribution defines two customised commands; to use them, either the whole file has to be put in a proper
 place (usually the root of the home directory), or its content has to be imported into an existing \textsc{GDB} profile; consult \textsc{GDB} documentation
 for details. Both commands are written for the legacy runtime library of \textsc{x86-32}:
 

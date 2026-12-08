@@ -1,5 +1,5 @@
 % !TEX TS-program = pdflatex
-% !TeX spellcheck = en_US
+% !TeX spellcheck = en_GB
 % !TEX root = lama-spec.tex
 
 \section{Lexical Structure}
@@ -24,7 +24,7 @@ The following characters are treated as whitespaces:
 \item tabulation character "\texttt{\textbackslash t}".
 \end{itemize}
 
-Additionally, two kinds of comments are recognized:
+Additionally, two kinds of comments are recognised:
 
 \begin{itemize}
 \item the end-of-line comment "\texttt{--}" escapes the rest of the line, including itself;
@@ -66,7 +66,7 @@ a carriage return character respectively; a backslash followed by any other char
 with "\texttt{n}", denotes a newline. All the compilation targets and interpreters treat string literals the same way.
 
 Character literals as a rule are comprised of a single character (a byte); if this character is a quote (') it has to be doubled. Additionally
-two-character abbreviations "\textbackslash t" and "\textbackslash n" are recognized and converted into a single-character representation.
+two-character abbreviations "\textbackslash t" and "\textbackslash n" are recognised and converted into a single-character representation.
 
 \begin{figure}[t]
   \[
@@ -106,9 +106,9 @@ There is a predefined set of built-in infix operators (see Fig.~\ref{builtin_inf
 an end-user can define custom infix operators (see Section~\ref{sec:custom_infix}). Note, sometimes
 additional whitespaces are required to disambiguate infix operator applications. A sequence of infix operator characters
 in a program is not split into operators by the longest match: it is matched against the operators known at each
-precedence level, so an operator which is a prefix of the sequence can be recognized, the rest of the sequence
+precedence level, so an operator which is a prefix of the sequence can be recognised, the rest of the sequence
 starting the next operand. Which reading is chosen depends on the precedence levels of the operators involved.
-For example, if a custom infix operator "\lstinline|+-|" is defined, then the expression "\lstinline|a +- b|" is recognized
+For example, if a custom infix operator "\lstinline|+-|" is defined, then the expression "\lstinline|a +- b|" is recognised
 either as an application of "\lstinline|+-|" or as "\lstinline|a + (-b)|", depending on the precedence level of "\lstinline|+-|".
 The expression "\lstinline|a + -b|" always means the latter, and "\lstinline|infix +- (a, b)|" (see Section~\ref{sec:expressions})
 always applies "\lstinline|+-|". Note also that a custom operator containing "\lstinline|--|" can not be
@@ -130,6 +130,6 @@ Note, custom infix operators can coincide with delimiters "\lstinline|#|", "\lst
 sometimes be misleading. A "\lstinline!|!" followed by a pattern and "\lstinline|->|" always separates the branches of a
 case expression (see Fig.~\ref{case_expression}) and is never an application of a custom infix operator "\lstinline!|!",
 even if "\lstinline|->|" is a custom infix operator too; this holds outside case expressions as well, so such a right operand
-of a custom "\lstinline!|!" has to be parenthesized: "\lstinline!a | (b -> c)!".
+of a custom "\lstinline!|!" has to be parenthesised: "\lstinline!a | (b -> c)!".
 
 
