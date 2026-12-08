@@ -69,6 +69,7 @@ void op_callc(DECL_STATE);
 void op_end(DECL_STATE);
 void op_closure(DECL_STATE);
 void op_ffi_call(DECL_STATE);
+void op_ffi_closure_call(DECL_STATE);
 
 void op_eof(DECL_STATE);
 void op_line(DECL_STATE);

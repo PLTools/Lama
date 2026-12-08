@@ -26,7 +26,8 @@
   ../runtime/runtime.c
   ../runtime/runtime.h
   ../runtime/runtime_common.h
-  ../runtime/printf.S)
+  ../runtime/printf.S
+  ../runtime/Std.i)
  (action
   (run
    make

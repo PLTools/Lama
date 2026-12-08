@@ -1,0 +1,6 @@
+-- closures of functions of Std made in a unit (see std_closures.t)
+public fun aLength () { length }
+public fun aString () { string }
+public fun aCons () { infix : }
+public fun aSub () { substring }
+public fun aWrite () { write }
