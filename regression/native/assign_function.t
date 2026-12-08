@@ -176,8 +176,7 @@ units: their names are undefined there (-i reports the same):
   Error: name "g" does not designate a variable at (3, 1)
   [255]
 
-A name bound by a pattern is a variable, also when a function has the same name (the interpreter
-rejects every assignment to a name bound by a pattern, so it does not run this one; ../test120.lama
+A name bound by a pattern is a variable, also when a function has the same name (../test120.lama
 has the other variables named like functions):
 
   $ cat > pattern.lama <<'EOF'
@@ -185,6 +184,9 @@ has the other variables named like functions):
   > case 2 of f -> f := f + 1; write (f) esac;
   > write (f ())
   > EOF
+  $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime pattern.lama < /dev/null
+  3
+  1
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime pattern.lama < /dev/null
   3
   1

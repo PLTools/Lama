@@ -1,0 +1,30 @@
+-- a closure is a boxed value, and the names that a pattern binds are variables of the branch, which
+-- it can assign, also as the reference of an indirect assignment, in every mode (the interpreter of
+-- the source did not match a closure with #box, nor a builtin taken as a value with #box and #fun,
+-- and rejected an assignment to a name of a pattern)
+
+fun boxed (v) { case v of #box -> 1 | _ -> 0 esac }
+fun closure (v) { case v of #fun -> 1 | _ -> 0 esac }
+fun f (x) { x }
+
+var x = 10;
+
+write (boxed (fun (x) { x }));
+write (boxed (f));
+write (boxed (write));
+write (closure (write));
+write (boxed (5));
+
+write (case 1 of x -> x := 5; x esac);
+write (case [1, A (2)] of [x, A (y)] -> x := x + y; y := 0; x + y esac);
+write (case {1, 2, 3} of l@(h : _) ->
+         var s = 0;
+         while case l of _ : _ -> true | _ -> false esac do s := s + l[0]; l := l[1] od;
+         h := s + h;
+         h
+       esac);
+
+-- the name of the pattern, not the global x, is the reference
+write (case 2 of x -> x esac := 6);
+write (x);
+write (case [3] of [y] -> (case y of _ -> y esac := y + 4); y esac)
