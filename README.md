@@ -34,7 +34,10 @@ This abstract stack machine code can in turn be serialized as bytecode for execu
 
 ## Language Specification
 
-The language specification can be found [here](lama-spec.pdf).
+The language specification is published [as a web page](https://pltools.github.io/Lama/) and
+[as a PDF](https://pltools.github.io/Lama/lama-spec.pdf), built from its LaTeX sources in [spec](spec)
+on the branch `1.30`. To build it locally, run `make -C spec` for the PDF or `make -C spec html` for the
+web page (see [spec/html](spec/html/README.md)).
 
 ## Installation
 
