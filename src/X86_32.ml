@@ -154,6 +154,36 @@ let compile cmd env imports code =
     (if tail && not legacy then [Lea (I (word_size * n, esp), ecx); Mov (ecx, gc_stack_top)] else []) @
     argc n
   in
+  (* The layout of an object of the runtime, which the code checks before it calls a value: the header
+     is the word header_offset bytes below the contents (a data_header and a forward_address in the
+     shared runtime, a tag in the legacy one), its 3 low bits are the tag. Both runtimes assert it at
+     compile time, see __gc_heap_begin in runtime/gc.c and in runtime32/runtime.c *)
+  let header_offset = if legacy then word_size else 2 * word_size in
+  (* Checks that the value in %edx, about to be called, is a closure, as on x86-64 (see check_closure
+     in X86_64.ml): a word-aligned pointer whose header is in the heap, [__gc_heap_begin,
+     __gc_heap_end), which both runtimes export, and has the tag of a closure; otherwise calls
+     Bcall_failure, which reports the value and exits. Clobbers %eax, writes nothing to the stack on
+     the way to the call *)
+  let check_closure env =
+    let fail, env = env#check_label in
+    let ok, env = env#check_label in
+    env,
+    [Binop ("test", L (word_size - 1), edx);
+     CJmp  ("nz", fail);
+     Lea   (I (- header_offset, edx), eax);
+     Binop ("cmp", M "__gc_heap_begin", eax);
+     CJmp  ("b", fail);
+     Binop ("cmp", M "__gc_heap_end", eax);
+     CJmp  ("ae", fail);
+     Mov   (I (0, eax), eax);
+     Binop ("&&", L X86_64.closure_tag, eax);
+     Binop ("cmp", L X86_64.closure_tag, eax);
+     CJmp  ("e", ok);
+     Label fail;
+     Push  edx;
+     Call  "Bcall_failure";
+     Label ok]
+  in
   let runtime_functions =
     if legacy then []
     else
@@ -187,9 +217,10 @@ let compile cmd env imports code =
         in
         let env    , pushs = push_args env [] n in
         let closure, env   = env#pop in
+        let env    , check = check_closure env in
         let _      , env   = env#allocate in
-        env, pushs @ [Mov (closure, edx);
-                      Mov (I(0, edx), eax);
+        env, pushs @ [Mov (closure, edx)] @ check @
+                     [Mov (I(0, edx), eax);
                       Mov (ebp, esp);
                       Pop (ebp)] @
                       (if env#has_closure then [Pop ebx] else []) @
@@ -210,6 +241,7 @@ let compile cmd env imports code =
           let env, pushs   = push_args env [] n in
           let pushs        = List.rev pushs     in
           let closure, env = env#pop            in
+          let env, check   = check_closure env  in
           (* in the shared runtime, the closure may be one of a function of the runtime: as for a
              direct call of one, __gc_stack_top is set before the arguments are pushed *)
           let set_top, reset_top =
@@ -217,7 +249,7 @@ let compile cmd env imports code =
           in
           env,
           pushr @ set_top @ pushs @
-          [Mov (closure, edx)] @ closure_call_setup n ~tail:false @
+          [Mov (closure, edx)] @ check @ closure_call_setup n ~tail:false @
           [CallI edx; Binop ("+", L (word_size * List.length pushs), esp)] @
           reset_top @ (List.rev popr)
         in

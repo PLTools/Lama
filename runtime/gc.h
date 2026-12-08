@@ -122,6 +122,11 @@ void pop_extra_root (void **p);
 // bounds of Lama's stack, scanned for roots: [__gc_stack_top + word, __gc_stack_bottom)
 extern uintptr_t __gc_stack_top, __gc_stack_bottom;
 
+// bounds of the committed heap, [__gc_heap_begin, __gc_heap_end): heap.begin and heap.end, NULL
+// before __init and after __shutdown. The native code reads them in a call of a value, to check that
+// the value is a closure in the heap before it reads its header (see gc.c)
+extern uintptr_t *__gc_heap_begin, *__gc_heap_end;
+
 // MANDATORY TO CALL BEFORE ANY INTERACTION WITH GC (apart from cases where we
 // are working with virtual stack as happens in tests)
 void __gc_init (void);

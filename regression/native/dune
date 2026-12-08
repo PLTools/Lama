@@ -31,6 +31,16 @@
   ../../runtime32/Std.i))
 
 (cram
+ (applies_to calls)
+ (deps
+  ../../stdlib/x64/List.i
+  ../../stdlib/x64/List.o
+  ../../stdlib/x64/Fun.i
+  ../../stdlib/x64/Fun.o
+  ../../stdlib/x64/Ref.i
+  ../../stdlib/x64/Ref.o))
+
+(cram
  (applies_to calls_linux)
  (enabled_if (= %{system} "linux"))
  (deps
@@ -38,4 +48,22 @@
   ../../runtime/x32/runtime.a
   ../../runtime/x32/Std.i
   ../../runtime32/runtime.a
-  ../../runtime32/Std.i))
+  ../../runtime32/Std.i
+  ../../stdlib/x64/List.i
+  ../../stdlib/x64/List.bc
+  ../../stdlib/x64/Fun.i
+  ../../stdlib/x64/Fun.bc
+  ../../stdlib/x64/Ref.i
+  ../../stdlib/x64/Ref.bc
+  ../../stdlib/x32/List.i
+  ../../stdlib/x32/List.o
+  ../../stdlib/x32/Fun.i
+  ../../stdlib/x32/Fun.o
+  ../../stdlib/x32/Ref.i
+  ../../stdlib/x32/Ref.o
+  ../../stdlib/x32-legacy/List.i
+  ../../stdlib/x32-legacy/List.o
+  ../../stdlib/x32-legacy/Fun.i
+  ../../stdlib/x32-legacy/Fun.o
+  ../../stdlib/x32-legacy/Ref.i
+  ../../stdlib/x32-legacy/Ref.o))
