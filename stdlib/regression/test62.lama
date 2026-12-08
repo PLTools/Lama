@@ -1,0 +1,33 @@
+-- The program of issue #6: with custom infix operators "|" and "->", a case expression has the same
+-- branches whatever follows it ("| pattern ->" always starts a branch)
+
+infix | at ++ (lhs, rhs) {
+  lhs ++ rhs
+}
+
+infix -> at ++ (lhs, rhs) {
+  lhs ++ rhs
+}
+
+printf ("%s\n",
+  case "?" of
+    "?" -> "W"
+  | "A" -> "T"
+  esac.string
+);
+
+printf ("%s\n",
+  case "?" of
+    "?" -> "W"
+  | "A" -> "T"
+  esac
+);
+
+printf ("%s\n",
+  case "A" of
+    "?" -> "W"
+  | "A" -> "T"
+  esac.string
+);
+
+printf ("%s\n", "W" | ("A" -> "T"))

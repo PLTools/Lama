@@ -115,6 +115,9 @@ The following symbols are treated as delimiters:
 \end{lstlisting}
 
 Note, custom infix operators can coincide with delimiters "\lstinline|#|", "\lstinline!|!", and "\lstinline|->|", which can
-sometimes be misleading. 
+sometimes be misleading. A "\lstinline!|!" followed by a pattern and "\lstinline|->|" always separates the branches of a
+case expression (see Fig.~\ref{case_expression}) and is never an application of a custom infix operator "\lstinline!|!",
+even if "\lstinline|->|" is a custom infix operator too; this holds outside case expressions as well, so such a right operand
+of a custom "\lstinline!|!" has to be parenthesized: "\lstinline!a | (b -> c)!".
 
 
