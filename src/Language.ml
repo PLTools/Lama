@@ -90,7 +90,7 @@ let unescape_string s =
   iterate 0;
   Buffer.contents buf;;
 
-@type k = Unmut | Mut | FVal with show, html, foldl
+@type k = Mut | FVal with show, html, foldl
 
 (* Values *)
 module Value =
@@ -721,9 +721,10 @@ module Expr =
                   | Pattern.Boxed       , Value.Array  _
                   | Pattern.UnBoxed     , Value.Int    _
                   | Pattern.Boxed       , Value.Sexp  (_, _)
+                  | Pattern.Boxed       , (Value.Closure _ | Value.Builtin _)
                   | Pattern.StringTag   , Value.String _
                   | Pattern.ArrayTag    , Value.Array  _
-                  | Pattern.ClosureTag  , Value.Closure _
+                  | Pattern.ClosureTag  , (Value.Closure _ | Value.Builtin _)
                   | Pattern.SexpTag     , Value.Sexp  (_, _)                                                  -> st
                   | _                                                                                         -> None
                 and match_list ps vs s =
@@ -734,7 +735,9 @@ module Expr =
                 in
                 match match_patt patt v (Some State.undefined) with
                 | None     -> branch conf tl
-                | Some st' -> eval (State.push st st' (List.map (fun x -> x, Unmut) @@ Pattern.vars patt), vs) k (Seq (body, Leave))
+                (* the names of the pattern are variables of the branch, which it can assign, as in
+                   the compiled program *)
+                | Some st' -> eval (State.push st st' (List.map (fun x -> x, Mut) @@ Pattern.vars patt), vs) k (Seq (body, Leave))
          in
          eval conf Skip (schedule_list [e; Intrinsic (fun conf -> branch conf bs)])
 

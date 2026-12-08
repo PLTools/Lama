@@ -207,6 +207,8 @@
  (deps ../test141.lama ../test141.input))
 (cram (applies_to test142)
  (deps ../test142.lama ../test142.input))
+(cram (applies_to test143)
+ (deps ../test143.lama ../test143.input))
 (cram (applies_to test801)
  (deps ../test801.lama ../test801.input))
 (cram (applies_to test802)
