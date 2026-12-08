@@ -961,25 +961,23 @@ class env prg topname =
   end
 
 (* The entries of the closures of the functions of the runtime that the unit makes, as on x86-64 (see
-   X86_64.closure_stubs): the number of the arguments is in %ecx. The legacy runtime takes the
-   arguments of its functions one by one in every call *)
+   X86_64.closure_stubs), one of the program: the number of the arguments is in %ecx. The legacy
+   runtime takes the arguments of its functions one by one in every call *)
 let closure_stubs cmd env =
   List.fold_left
     (fun (env, code) (asm_name, name, n) ->
       let pattern, env = env#string X86_64.arity_failure_format in
       let fname, env = env#string name in
       let stub = X86_64.closure_stub_label asm_name in
-      let fail = stub ^ "_fail" in
       let entry =
         if cmd#is_legacy_x32_runtime then asm_name else X86_64.closure_entry ~is_extern:true asm_name
       in
       env,
       code @
+      List.map (fun d -> Meta d) (X86_64.shared_symbol_directives Options.Linux stub) @
       [Label stub;
        Binop ("cmp", L n, ecx);
-       CJmp  ("ne", fail);
-       Jmp   entry;
-       Label fail;
+       CJmp  ("e", entry);
        Push  ecx;
        Push  (L n);
        Push  fname;

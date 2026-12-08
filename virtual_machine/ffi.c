@@ -92,6 +92,27 @@ static void *lookup_function(const char *name, const func_metadata *meta) {
   return fn;
 }
 
+/*
+ * The numbers of the arguments of the functions of the runtime, by their names,
+ * as its interface (Std.i) gives them (not for the variadic ones): the Makefile
+ * generates the entries from it
+ */
+static const struct {
+  const char *name;
+  int arity;
+} arity_table[] = {
+#include "std_arities.h"
+    {NULL, 0}};
+
+static int lookup_arity(const char *name) {
+  for (int i = 0; arity_table[i].name != NULL; i++) {
+    if (strcmp(name, arity_table[i].name) == 0) {
+      return arity_table[i].arity;
+    }
+  }
+  return -1;
+}
+
 static const func_metadata *lookup_metadata(const char *name) {
   for (int i = 0; func_table[i].name != NULL; i++) {
     if (strcmp(name, func_table[i].name) == 0) {
@@ -134,6 +155,7 @@ size_t ffi_call_table_intern(ffi_call_table *table, const char *name) {
       .fn_ptr = fn,
       .kind = kind,
       .fixed_args = fixed_args,
+      .arity = lookup_arity(name),
   };
 
   da_append(*table, entry);

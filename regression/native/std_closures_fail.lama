@@ -1,0 +1,9 @@
+-- a closure of a function of Std called with a wrong number of arguments fails, wherever it was
+-- made: here (the program has no arguments), in StdClosuresA (one), in StdClosuresB (two or more)
+import StdClosuresA;
+import StdClosuresB;
+var f = case length (sysargs) of 1 -> length | 2 -> aLength () | _ -> bLength () esac,
+    g = case length (sysargs) of 1 -> string | 2 -> aString () | _ -> bString () esac;
+write (f ("ab"));
+write (length (g (12)));
+if length (sysargs) > 3 then g () else f ("ab", 1) fi

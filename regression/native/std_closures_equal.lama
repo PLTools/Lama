@@ -1,0 +1,15 @@
+-- closures of the same function of Std made in different units are equal, those of different
+-- functions are not
+import StdClosuresA;
+import StdClosuresB;
+printf ("same: %s\n", string ({
+  aLength () = bLength (), aLength () = length, bLength () = length,
+  compare (aLength (), bLength ()) == 0, compare (length, bLength ()) == 0,
+  aString () = bString (), bString () = string,
+  aCons () = bCons (), aCons () = infix :,
+  aSub () = substring, aWrite () = write, length = length
+}));
+printf ("different: %s\n", string ({
+  aLength () = bString (), aLength () = aWrite (), compare (aLength (), bString ()) == 0,
+  aCons () = length, bCons () = infix +, aSub () = string
+}))
