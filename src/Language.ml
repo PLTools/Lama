@@ -323,35 +323,6 @@ module Builtin =
        integer 0 in the compiled program *)
     let truth = function Value.Int n -> n <> 0 | _ -> true
 
-    (* x op y for a built-in infix operator op, as the function of the runtime for it computes it
-       (the function that the program calls when it takes the operator as a value, and that the
-       virtual machine calls for the operator): "==" compares any values, integers by value and the
-       others by identity; the other operators take integers *)
-    let binop op x y =
-      let bool b = Value.of_int (if b then 1 else 0) in
-      match op with
-      | "==" -> bool (match x, y with
-                      | Value.Int x, Value.Int y -> x = y
-                      | Value.Int _, _ | _, Value.Int _ -> false
-                      | _ -> x == y)
-      | _ ->
-         let x = unboxed (Printf.sprintf "captured %s:1" op) x in
-         let y = unboxed (Printf.sprintf "captured %s:2" op) y in
-         match op with
-         | "+"  -> Value.of_int (x + y)
-         | "-"  -> Value.of_int (x - y)
-         | "*"  -> Value.of_int (x * y)
-         | "/"  -> if y = 0 then Fail.fail "division by zero" else Value.of_int (x / y)
-         | "%"  -> if y = 0 then Fail.fail "division by zero" else Value.of_int (x mod y)
-         | "<"  -> bool (x < y)
-         | "<=" -> bool (x <= y)
-         | ">"  -> bool (x > y)
-         | ">=" -> bool (x >= y)
-         | "!=" -> bool (x <> y)
-         | "&&" -> bool (x <> 0 && y <> 0)
-         | "!!" -> bool (x <> 0 || y <> 0)
-         | _    -> failwith (Printf.sprintf "Unknown binary operator %s" op)
-
     (* compare (x, y), as the runtime compares two values (Lcompare); "x = y" means that it is 0.
        It is 0 if they are equal, structurally, otherwise a number whose sign orders them. Two
        integers are compared by their difference (bounded by the range of the integers), and are
@@ -404,6 +375,37 @@ module Builtin =
       in
       values x y
 
+    (* x op y for a built-in infix operator op, as the function of the runtime for it computes it
+       (the function that the program calls when it takes the operator as a value, and that the
+       virtual machine calls for the operator): "==" compares any values, integers by value and the
+       others by identity; the other operators take integers. "=", which has no function of its
+       own, compares them structurally, as the runtime's compare *)
+    let binop op x y =
+      let bool b = Value.of_int (if b then 1 else 0) in
+      match op with
+      | "="  -> bool (compare x y = 0)
+      | "==" -> bool (match x, y with
+                      | Value.Int x, Value.Int y -> x = y
+                      | Value.Int _, _ | _, Value.Int _ -> false
+                      | _ -> x == y)
+      | _ ->
+         let x = unboxed (Printf.sprintf "captured %s:1" op) x in
+         let y = unboxed (Printf.sprintf "captured %s:2" op) y in
+         match op with
+         | "+"  -> Value.of_int (x + y)
+         | "-"  -> Value.of_int (x - y)
+         | "*"  -> Value.of_int (x * y)
+         | "/"  -> if y = 0 then Fail.fail "division by zero" else Value.of_int (x / y)
+         | "%"  -> if y = 0 then Fail.fail "division by zero" else Value.of_int (x mod y)
+         | "<"  -> bool (x < y)
+         | "<=" -> bool (x <= y)
+         | ">"  -> bool (x > y)
+         | ">=" -> bool (x >= y)
+         | "!=" -> bool (x <> y)
+         | "&&" -> bool (x <> 0 && y <> 0)
+         | "!!" -> bool (x <> 0 || y <> 0)
+         | _    -> failwith (Printf.sprintf "Unknown binary operator %s" op)
+
     (* The result of the builtin name applied to the arguments args, which are checked as the runtime
        checks them. A call with a wrong number of arguments fails, as that of a closure of the
        function in the compiled program (the compiler rejects such a direct call). As in the runtime,
@@ -427,7 +429,8 @@ module Builtin =
                                           | Value.Array a | Value.Sexp (_, a) -> Array.length a
                                           | _ -> Fail.fail "the length of a closure is not available in the interpreters")
       | "string", [x]    -> Value.of_string (Value.string_val x)
-      | "compare", [x; y] -> Value.of_int (compare x y)
+      (* ".compare" is the comparison of "=", which the compiler calls *)
+      | ("compare" | ".compare"), [x; y] -> Value.of_int (compare x y)
       | ".elem" , [x; j] -> elem x j
       | ".array", _      -> Value.of_array (Array.of_list args)
       | _ ->
@@ -894,7 +897,7 @@ module Expr =
       match s with
       | ":"  -> Sexp   ("cons", [x; y])
       | ":=" -> Assign (x, y)
-      | "="  -> Binop ("==", Call (Var ("compare"), [x; y]), Const (0))
+      | "="  -> Binop ("=", x, y)
       | _    -> Binop  (s, x, y)
     in
     match x with

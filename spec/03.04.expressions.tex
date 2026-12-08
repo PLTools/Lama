@@ -33,10 +33,10 @@ towards zero, and remainder "\lstinline|%|" has the sign of the dividend, so tha
 example, "\lstinline|-7 / 2|" is $-3$ and "\lstinline|-7 % 2|" is $-1$. Division and remainder by zero are run-time failures. The results of
 arithmetic operations which do not fit into the range of integers wrap around (see Chapter~\ref{sec:limitations}).
 
-The operator "\lstinline|=|" compares values of any kind structurally: "\lstinline|x = y|" is an abbreviation for "\lstinline|compare (x, y) == 0|",
-where "\lstinline|compare|" is the function of this name visible at this point, normally the generic comparison of the unit "\lstinline|Std|"
-(see Section~\ref{sec:std}). Unlike other built-in infix operators, "\lstinline|=|" has no functional value: "\lstinline|infix =|" can not be taken
-(see below).
+The operator "\lstinline|=|" compares values of any kind structurally: "\lstinline|x = y|" is 1 if the generic comparison of the runtime, the
+function "\lstinline|compare|" of the unit "\lstinline|Std|" (see Section~\ref{sec:std}), gives 0 for "\lstinline|x|" and "\lstinline|y|", and 0
+otherwise. It is always this comparison: a definition named "\lstinline|compare|" in the program does not change the meaning of "\lstinline|=|".
+Unlike other built-in infix operators, "\lstinline|=|" has no functional value: "\lstinline|infix =|" can not be taken (see below).
 
 Subexpressions are evaluated from left to right: the operands of an infix operator, the elements of arrays, lists and S-expressions, and
 the arguments of a call. In a call the function is evaluated before its arguments, and all the arguments are evaluated before the body of the

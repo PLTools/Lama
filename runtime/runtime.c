@@ -1019,6 +1019,10 @@ extern intptr_t Lcompare (void *p, void *q) {
 #undef COMPARE_AND_RETURN
 }
 
+// The comparison of the built-in operator "=" (x = y if Bcompare (x, y) is 0), which the compiler
+// calls by this name: a function of the program may be named compare and have the label Lcompare
+extern intptr_t Bcompare (void *p, void *q) { return Lcompare(p, q); }
+
 extern void *Belem (void *p, intptr_t i) {
   data *a;
 

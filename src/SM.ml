@@ -226,7 +226,10 @@ module ByteCode = struct
     in
     let add_import l = imports := l :: !imports in
     let add_fixup l = fixups := (Buffer.length code, l) :: !fixups in
-    let add_func_fixup l = func_fixups := (Buffer.length code, l) :: !func_fixups in
+    (* a reference to the function l: of the unit, or else external; or external anyway *)
+    let add_func_fixup ?(extern = false) l =
+      func_fixups := (Buffer.length code, l, extern) :: !func_fixups
+    in
     let add_bytes buffer = 
       List.iter (fun x -> Buffer.add_uint8 buffer x) 
     in
@@ -327,6 +330,13 @@ module ByteCode = struct
       | CALL (".array", n, _) ->
           add_code_bytes [ (7 * 16) + 4 ];
           add_code_ints [ n ]
+      (* 0x56 l:32 n:32       *)
+      | CALL (".compare", n, _) ->
+          (* the comparison of "=": the function compare of the runtime, by its name, external even
+             if the unit has a function of this name *)
+          add_code_bytes [ (5 * 16) + 6 ];
+          add_func_fixup ~extern:true "compare";
+          add_code_ints [ 0; n ]
       (* 0x52 n:32 n:32       *)
       | BEGIN (_, a, l, [], _, _) ->
           add_code_bytes [ (5 * 16) + 2 ];
@@ -397,16 +407,15 @@ module ByteCode = struct
     add_code_bytes [ 255 ];
     let code = Buffer.to_bytes code in
     List.iter
-      (fun (addr_ofs, l) ->
+      (fun (addr_ofs, l, extern) ->
         let resolved_addr =
-          try Hashtbl.find lmap l
-          with Not_found ->
-            if S.mem l !extern_funcs then
+          match if extern then None else Hashtbl.find_opt lmap l with
+          | Some addr -> addr
+          | None when extern || S.mem l !extern_funcs ->
               (* External function: use negative string offset *)
               let str_off = StringTab.add st l in
               -(str_off + 1)
-            else
-              failwith (Printf.sprintf "ERROR: undefined function '%s'" l)
+          | None -> failwith (Printf.sprintf "ERROR: undefined function '%s'" l)
         in
         Bytes.set_int32_le code addr_ofs (Int32.of_int resolved_addr))
       !func_fixups;
@@ -1693,6 +1702,15 @@ let compile cmd ((imports, _), p) =
     | Expr.Ref _ -> failwith "Should not happen: a reference out of the left side of an assignment"
     | Expr.Const n -> (env, false, [ CONST n ])
     | Expr.String s -> (env, false, [ STRING s ])
+    (* "x = y" is the structural equality of the runtime, which no definition of the program can
+       change: its compare is called as a builtin (Bcompare), not by the name compare, which a
+       function of the program may have *)
+    | Expr.Binop ("=", x, y) ->
+        let lop, env = env#get_label in
+        add_code
+          (compile_list false lop env [ x; y ])
+          lop false
+          [ CALL (".compare", 2, false); CONST 0; BINOP "==" ]
     | Expr.Binop (op, x, y) ->
         let lop, env = env#get_label in
         add_code (compile_list false lop env [ x; y ]) lop false [ BINOP op ]
