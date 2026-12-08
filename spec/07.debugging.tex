@@ -4,38 +4,45 @@
 \chapter{Debugging Support}
 \label{sec:debugging}
 
-Current implementation supports a minimalistic debugging with \textsc{GDB}~\cite{gdb} for the Linux target only.
-In order to include the debug information into object files/executable these files
-have to be compiled with the command-line option "\texttt{-g}" (see Section~\ref{sec:driver}).
+The current implementation provides minimal support for debugging with \textsc{GDB}~\cite{gdb} on \textsc{GNU/Linux}; source-level
+debugging does not work with current versions of \textsc{GDB} (see below).
 
-The following debugging features are supported:
+On \textsc{GNU/Linux} the compiler describes a program with debug information in the \textsc{STABS} format, whether or not the
+command-line option "\texttt{-g}" (see Chapter~\ref{sec:driver}) is given. This information comprises:
 
 \begin{itemize}
-\item setting breakpoints on lines; note, the line number information is generated only for identifiers, so, if a line does not contain even a single identifier, it
+\item the source lines; note, the line number information is generated only for identifiers, so, if a line does not contain even a single identifier, it
   will not be visible for the debugger;
-\item setting breakpoints on functions:
+\item the functions:
   \begin{itemize}
-    \item by source name for top-level function;
-    \item by internal name for nested functions or lambdas; an internal name can be found in stack machine program dump (option "\texttt{-ds}", see Section~\ref{sec:driver});
+    \item by source name for top-level functions;
+    \item by internal name for nested functions or lambdas; an internal name can be found in stack machine program dump (option "\texttt{-ds}", see Chapter~\ref{sec:driver});
   \end{itemize}
-\item stepping over/into;
-\item inspecting the values of global variables by their source names;
-\item inspecting the values of local variables (include those in nested scopes) by their source names;
-\item inspecting the values in closures by their indices; the indices for closure elements can be found in stack machine
-  program dump (option "\texttt{-ds}", see Section~\ref{sec:driver}).
+\item the global variables and the local variables (including those in nested scopes) by their source names.
 \end{itemize}
 
-In addition a number of customized debugging command definitions is provided to make the debugging easier. These definitions reside in the "\texttt{gdb/.gdbinit}"
-file of the distribution; to make effect either the whole file has to be put in a proper place (usually the root of the home directory), or its content has to be
-imported into an existing \textsc{GDB} profile; consult \textsc{GDB} documentation for details.
+On \textsc{x86-64} the option "\texttt{-g}" additionally makes the assembler generate \textsc{DWARF} line information which refers to the
+lines of the generated assembler file ("\texttt{.s}"; in the compilation mode "\texttt{-c}" this information is generated even without "\texttt{-g}"),
+and makes the compiler write the state of the symbolic stack into this file as comments. On \textsc{x86-32} the option "\texttt{-g}" has no effect.
 
-The following customized commands are available:
+\textsc{GDB} reads \textsc{STABS} up to version 17, which deprecates them; \textsc{GDB} 18 does not support \textsc{STABS} any more.
+With \textsc{GDB} 18 or later the debug information described above is ignored (with a warning ``\texttt{stabs debug information is not
+supported}''), so the source names of functions and variables and the source lines are not available: for example, "\texttt{break f}"
+reports that the function "\texttt{f}" is not defined. Only the assembler names can be used: a function $f$ is "\texttt{L}$f$" (for example,
+"\texttt{break Lf}"), and a global variable $x$ is "\texttt{global\_}$x$"; on \textsc{x86-64} with the option "\texttt{-g}" the debugger
+steps through the lines of the assembler file.
+
+The file "\texttt{gdb/.gdbinit}" of the distribution defines two customized commands; to use them, either the whole file has to be put in a proper
+place (usually the root of the home directory), or its content has to be imported into an existing \textsc{GDB} profile; consult \textsc{GDB} documentation
+for details. Both commands are written for the legacy runtime library of \textsc{x86-32}:
 
 \begin{itemize}
-\item "\texttt{pp }$e$", where "$e$" is a \textsc{GDB} expression. The commands prints in a human-readable form the value of the expression. For example,
-  "\texttt{pp x}" prints a value of a variable/parameter "\texttt{x}".
-\item "\texttt{pc }$i$", where "$i$" is an integer number. The commands prints a value of $i$-component of current closure.
+\item "\texttt{pp }$e$", where "$e$" is a \textsc{GDB} expression, prints the value of the expression in a human-readable form, as the function
+  "\lstinline|string|" does. It works only for programs compiled with the option "\texttt{-m32-legacy}", for example,
+  "\texttt{pp *(int*)\&global\_x}" prints the value of a global variable "\texttt{x}". For the other targets "\texttt{p (char*) Bclosure\_Lstring ((void*) $e$)}" can be
+  used instead, for example, "\texttt{p (char*) Bclosure\_Lstring (*(void**)\&global\_x)}".
+\item "\texttt{pc }$i$", where "$i$" is an integer number, is meant to print the value of $i$-th component of the current closure. It assumes
+  a frame layout which none of the current targets uses, and does not work.
 \end{itemize}
 
-For the MacOS target the debugging is supported with \textsc{LLDB}.
-But debugging features are not available.
+On \textsc{macOS} the compiler generates neither \textsc{STABS} nor call frame information, and source-level debugging is not supported.
