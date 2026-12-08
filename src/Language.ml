@@ -1156,17 +1156,9 @@ module Expr =
       | %"do" s:scope[infix][Void] %"while" e:parse[infix][Val] => {isVoid atr} =>  %"od" {
           materialize atr @@
             match s with
-            | Scope (defs, s) ->
-               let defs, s =
-                 List.fold_right (fun (name, def) (defs, s) ->
-                     match def with
-                     | (`Local, `Variable (Some expr)) ->
-                        (name, (`Local, `Variable None)) :: defs, Seq (Ignore (Assign (Ref name, expr)), s)
-                     | def -> (name, def) :: defs, s)
-                   defs
-                   ([], s)
-               in
-               Scope (defs, DoWhile (s, e))
+            (* the definitions of the body are visible in the condition: the condition is evaluated
+               in the scope of the body, which is entered on every iteration *)
+            | Scope (defs, s) -> DoWhile (Skip, Scope (defs, Seq (s, e)))
             | _  -> DoWhile (s, e)
       }
       (* Let-in as expression doesn't work due to lack of greed; In case of expressions we need closing "ni" *)
