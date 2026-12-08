@@ -1,0 +1,18 @@
+-- The functions of Std, called through closures with the right number of arguments, also in tail
+-- position and through a closure held in an argument; then a call with a wrong number, which fails
+-- when it runs, as for a function of Lama
+
+fun app (f, x) { f (x) }
+fun app2 (f, x, y) { f (x, y) }
+
+var l = length, s = string, w = write, r = read;
+
+write (l ("abc"));
+write (length (s (12345)));
+w (7);
+write (r ());
+write (app (length, "abcd"));
+write (app (l, [1, 2]));
+app (write, 8);
+write (app2 (fun (x, y) { x + y }, 1, 2));
+write (app2 (length, "ab", 1))

@@ -1,0 +1,2 @@
+write (1);
+write (length ("a", 2))

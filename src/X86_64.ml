@@ -532,6 +532,14 @@ let closure_entry ~is_extern asm_name =
   then labeled_builtin ("closure_" ^ asm_name)
   else asm_name
 
+(* The entry of the closures of the function asm_name of the runtime that the unit makes: see
+   closure_stubs. Local to the assembler file, as the labels inside a function *)
+let closure_stub_label asm_name = ".Lclosure_" ^ asm_name
+
+(* The format of the failure of a call with a wrong number of arguments, as the runtime prints it *)
+let arity_failure_format =
+  "Function %s called with incorrect arguments count. Expected: %d. Actual: %d\n"
+
 (* For vararg functions where we pass them in the stdlib function using va_list,
    we have to unbox values to print them correctly.
    For this we have special assemply functions in `printf.S`.
@@ -776,6 +784,7 @@ let opt_cfi env cfi = match env#mode.target_os with Darwin -> [] | Linux -> cfi
    the updated environment and the list of x86 instructions
 *)
 let compile cmd env imports code =
+  let runtime_arities = SM.runtime_arities cmd in
   let rec compile' env scode =
     match scode with
     | [] -> (env, [])
@@ -806,8 +815,13 @@ let compile cmd env imports code =
             | CLOSURE (name, closure) ->
                 let asm_name = env#asm_name name in
                 let ext = if env#is_external asm_name then E else I in
-                let address =
-                  M (F, ext, A, closure_entry ~is_extern:(ext = E) asm_name)
+                (* a function of the runtime checks the number of the arguments in the entry of its
+                   closures (not one of the unit with the same name, which is not external) *)
+                let address, env =
+                  match List.assoc_opt name runtime_arities with
+                  | Some n when ext = E && closure = [] ->
+                      (M (F, I, A, closure_stub_label asm_name), env#closure_stub asm_name name n)
+                  | _ -> (M (F, ext, A, closure_entry ~is_extern:(ext = E) asm_name), env)
                 in
                 let l, env = env#allocate in
                 let env, push_closure_code =
@@ -945,11 +959,7 @@ let compile cmd env imports code =
                   if f = cmd#topname then (env, [])
                   else
                     let argc_correct_label = argc_correct_label asm_f in
-                    let pat_addr, env =
-                      env#string
-                        "Function %s called with incorrect arguments count. \
-                         Expected: %d. Actual: %d\n"
-                    in
+                    let pat_addr, env = env#string arity_failure_format in
                     let name_addr, env = env#string f in
                     let pat_loc, env = env#allocate in
                     let name_loc, env = env#allocate in
@@ -1303,6 +1313,9 @@ class env prg mode topname =
     val has_closure = false
     val publics = S.empty
     val externs = S.empty
+    (* the functions of the runtime whose closures the unit makes: their labels, names and numbers of
+       arguments *)
+    val closure_stubs : (string * string * int) list = []
     val nlabels = 0
     val nchecks = 0 (* the number of labels after run-time checks *)
     val first_line = true
@@ -1310,6 +1323,12 @@ class env prg mode topname =
     method publics = S.elements publics
     method register_public name = {<publics = S.add name publics>}
     method register_extern name = {<externs = S.add name externs>}
+
+    method closure_stub asm_name name n =
+      if List.exists (fun (f, _, _) -> f = asm_name) closure_stubs then self
+      else {<closure_stubs = (asm_name, name, n) :: closure_stubs>}
+
+    method closure_stubs = List.rev closure_stubs
     method max_locals_size = max_locals_size
     method has_closure = has_closure
     method fname = fname
@@ -1506,6 +1525,36 @@ class env prg mode topname =
       (Printf.sprintf ".Lcheck%d" nchecks, {<nchecks = nchecks + 1>})
   end
 
+(* The entries of the closures of the functions of the runtime that the unit makes. A function of
+   the runtime does not check the number of the arguments of a call, as the prologue of a function of
+   Lama does (a direct call is checked at compile time, see SM.runtime_arities): the entry checks it
+   in r11 and jumps to the function (to its entry for a closure, closure_entry), or fails as that
+   prologue does. It is called as the function, its return address on the stack: the failure, which
+   does not return, aligns the stack for the call of the C function *)
+let closure_stubs env =
+  List.fold_left
+    (fun (env, code) (asm_name, name, n) ->
+      let pattern, env = env#string arity_failure_format in
+      let fname, env = env#string name in
+      let fail = closure_stub_label asm_name ^ "_fail" in
+      ( env,
+        code
+        @ [
+            Label (closure_stub_label asm_name);
+            Binop ("cmp", L n, r11);
+            CJmp ("ne", fail);
+            Jmp (closure_entry ~is_extern:true asm_name);
+            Label fail;
+            Mov (r11, rcx);
+            Mov (L n, rdx);
+            Mov (fname, rsi);
+            Mov (pattern, rdi);
+            Binop ("&&", L (-16), rsp);
+            Binop ("^", rax, rax);
+            Call "failure";
+          ] ))
+    (env, []) env#closure_stubs
+
 (* Generates an assembler text for a program:
    first compiles the program into the stack code,
    then generates assember code,
@@ -1514,6 +1563,7 @@ let genasm cmd prog =
   let mode = { is_debug = cmd#is_debug; target_os = cmd#target_os } in
   let sm = SM.compile cmd prog in
   let env, code = compile cmd (new env sm mode cmd#topname) (fst (fst prog)) sm in
+  let env, stubs = closure_stubs env in
   let globals =
     List.map
       (fun s -> Meta (Printf.sprintf "\t.globl\t%s" (env#prefixed s)))
@@ -1568,7 +1618,7 @@ let genasm cmd prog =
     @ globals @ data
     @ [ Meta "\t.text"; Label ".Ltext" ]
     @ opt_stabs env [ Meta "\t.stabs \"data:t1=r1;0;4294967295;\",128,0,0,0" ]
-    @ code);
+    @ code @ stubs);
   Buffer.contents asm
 
 (* Builds a program: generates the assembler file and compiles it with the clang toolchain *)

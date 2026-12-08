@@ -1,0 +1,2 @@
+var x = "abc";
+write (x.length (1))
