@@ -1344,7 +1344,11 @@ module Interface =
         let s = Util.read fname in
         (match Util.parse (object
                              inherit Matcher.t s
-                             inherit Util.Lexers.ident [] s
+                             (* the names as gen writes them: a quote in an identifier is a dollar
+                                sign in the name of its definition, as in the assembly code and in
+                                the bytecode (see run_parser); the name of a unit is kept as it is *)
+                             inherit Util.Lexers.genericIdent "[a-zA-Z][a-zA-Z_0-9$']*" "identifier" [] s as ident
+                             method getIDENT : 'b. (String.t -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result = ident#getIdent
                              inherit Util.Lexers.string s
                              inherit Util.Lexers.skip  [Matcher.Skip.whitespaces " \t\n"] s
                            end)

@@ -80,6 +80,82 @@ In the bytecode of E, r and z are not public symbols, only external references:
   Code:
   $ cd ..
 
+A quote in a public name, with x86-32 and in the bytecode:
+
+  $ mkdir quote && cd quote
+  $ cat > Prim.lama <<'EOF'
+  > public fun foo' (x) { x + 1 }
+  > public bar' = 5;
+  > public x'y' = 10;
+  > public fun app' (f, x) { f (x) }
+  > EOF
+  $ cat > main.lama <<'EOF'
+  > import Prim;
+  > var f = foo';
+  > write (foo' (bar'));
+  > write (f (x'y'));
+  > write (app' (foo', 41));
+  > bar' := 100;
+  > write (bar')
+  > EOF
+  $ cat > "P'.lama" <<'EOF'
+  > public fun p () { write (7) }
+  > write (6)
+  > EOF
+  $ cat > Mid.lama <<'EOF'
+  > import P';
+  > public fun mid () { p () }
+  > EOF
+  $ cat > usep.lama <<'EOF'
+  > import Mid;
+  > mid ()
+  > EOF
+  $ for t in x32 legacy; do
+  >   mkdir $t && cp *.lama $t && (cd $t && $t -c Prim.lama && $t -I . main.lama && ./main &&
+  >     $t -c "P'.lama" && $t -I . -c Mid.lama && $t -I . usep.lama && ./usep); echo "$t: $?"
+  > done
+  6
+  11
+  42
+  100
+  6
+  7
+  x32: 0
+  6
+  11
+  42
+  100
+  6
+  7
+  legacy: 0
+  $ bc Prim.lama && cat Prim.i
+  I,Std;
+  F,foo$;
+  V,bar$;
+  V,x$y$;
+  F,app$;
+  $ bc -I . main.lama && lamavm main.bc
+  6
+  11
+  42
+  100
+  $ lamavm -d Prim.bc | sed -n '/^Public functions/,/^Code/p' | sed 's/0x[0-9a-f]*: //'
+  Public functions:                      
+     foo$
+     app$
+  Public globals:                        
+     bar$
+     x$y$
+  Code:
+  $ bc "P'.lama" && bc -I . Mid.lama && cat Mid.i
+  I,Std;
+  I,P';
+  F,mid;
+  $ bc -I . usep.lama && lamavm usep.bc
+  6
+  7
+  $ cd ..
+
 A program of three units for the VM, compiled with -b only; B imports A, the program imports B and
 A. The interface of a unit records its imports, as with -c.
 

@@ -3,7 +3,9 @@ exception Commandline_error of string
 type os_t = Linux | Darwin
 
 let init_label = "Init"
-let labeled_init s = init_label ^ s
+(* the name of the initialization procedure of a unit: a quote in the name of the unit is a dollar
+   sign there, as in the names of its definitions (see Language.run_parser) *)
+let labeled_init s = init_label ^ String.map (function '\'' -> '$' | c -> c) s
 
 class options args =
   let n = Array.length args in
