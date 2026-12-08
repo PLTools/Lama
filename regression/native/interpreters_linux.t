@@ -54,3 +54,22 @@ fail with an OCaml exception):
   1
   *** FAILURE: unboxed value expected in captured &&:2
   -i: 255
+
+A recursion too deep for the stack is a failure in the VM and in the interpreter of the source,
+which used to fail with an OCaml exception (the x86-64 code is killed by the system, and the stack
+machine keeps its stack in the heap, as large as the heap):
+
+  $ cat > deep.lama <<'EOF'
+  > fun f (n) { if n then f (n - 1) + 1 else 0 fi }
+  > write (1);
+  > write (f (10000000))
+  > EOF
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b deep.lama
+  $ (ulimit -s 8192 && ../../virtual_machine/lama.exe deep.bc); echo "-b: $?"
+  1
+  *** FAILURE: stack overflow
+  -b: 255
+  $ (ulimit -s 8192 && ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -i deep.lama < /dev/null); echo "-i: $?"
+  1
+  *** FAILURE: stack overflow
+  -i: 255
