@@ -32,13 +32,35 @@ are run-time errors.
 
 The assignment operator is unique among all others in the sense that it requires its left operand to designate a \emph{reference}. This
 property is syntactically ensured using an inference system shown in Fig.~\ref{reference_inference}; here $\mathcal{R}\,(e)$ designates the
-property ``$e$ is a reference''. The result of assignment operator coincides with its right operand, thus
+property ``$e$ is a reference'', and $d_1\dots d_n$~--- the definitions of a scope expression (see Section~\ref{sec:scope_expressions}).
+An element "\lstinline|$e$ [$\dots$]|" is a reference for any postfix expression $e$; a let expression and a conditional expression with
+"\lstinline|elif|" are references as the case and the nested conditional expressions they are equivalent to are. The result of
+assignment operator coincides with its right operand, thus
 
 \begin{lstlisting}
     x := y := 3
 \end{lstlisting}
 
 assigns 3 to both "\lstinline|x|" and "\lstinline|y|".
+
+An assignment evaluates its left operand first, up to the reference it designates: the condition of a conditional expression, the
+scrutinee of a case expression (which chooses the branch), the expressions of a sequence before the last one, and the array and the index
+of an element. Then the right operand is evaluated, once, and its value is stored to the reference. For example,
+
+\begin{lstlisting}
+    (write (3); if c then x else a[write (4); i] fi) := (write (5); z)
+\end{lstlisting}
+
+writes 3, then, if "\lstinline|c|" is nonzero, writes 5 and assigns "\lstinline|z|" to "\lstinline|x|", otherwise writes 4 and 5 and assigns
+"\lstinline|z|" to "\lstinline|a[i]|". The right operand is evaluated in the scope of the assignment: the names defined in the left operand (in
+its scope expressions and by the patterns of its case expressions) are visible in the left operand only, and a variable of the left operand
+is that in the scope of its occurrence. For example, in
+
+\begin{lstlisting}
+    case [a, 1] of [b, x] -> b[x] esac := x
+\end{lstlisting}
+
+the value of the variable "\lstinline|x|" of the enclosing scope is assigned to "\lstinline|a[1]|".
 
 A name which designates a function (including a function of an imported unit or of the standard library) is not a variable, thus
 an assignment to it is a compile-time error.
@@ -48,9 +70,10 @@ an assignment to it is a compile-time error.
   \renewcommand{\arraystretch}{4}
   \[
     \begin{array}{cc}
-      \Ref{x},\,x\;\mbox{is a variable}&\dfrac{\Ref{e}}{\Ref{\lstinline|$e$ [$\dots$]|}}\\
-      \dfrac{\Ref{e_i}}{\Ref{\mbox{\lstinline|if $\dots$ then $\;e_1\;$ else $\;e_2\;$ fi|}}} & \dfrac{\Ref{e_i}}{\Ref{\mbox{\lstinline|case $\dots$ of $\;\dots\;$ -> $\;e_1\;\dots\;\dots\;$ -> $\;e_k\;$ esac|}}}\\
-      \multicolumn{2}{c}{\dfrac{\Ref{e}}{\Ref{\lstinline|$\dots\;$;$\;e$|}}}
+      \Ref{x},\,x\;\mbox{is a variable}&\Ref{\lstinline|$e$ [$\dots$]|}\\
+      \dfrac{\Ref{e}}{\Ref{\lstinline|($e$)|}} & \dfrac{\Ref{e}}{\Ref{d_1\dots d_n\;e}}\\
+      \dfrac{\Ref{e}}{\Ref{\lstinline|$\dots\;$;$\;e$|}} & \dfrac{\Ref{e_1}\quad\Ref{e_2}}{\Ref{\mbox{\lstinline|if $\dots$ then $\;e_1\;$ else $\;e_2\;$ fi|}}}\\
+      \multicolumn{2}{c}{\dfrac{\Ref{e_1}\quad\dots\quad\Ref{e_k}}{\Ref{\mbox{\lstinline!case $\dots$ of $\;\dots\;$ -> $\;e_1\;$ | $\;\dots\;$ | $\;\dots\;$ -> $\;e_k\;$ esac!}}}}
     \end{array}
   \]
   \caption{Reference inference system}

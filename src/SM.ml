@@ -1394,6 +1394,36 @@ class env cmd imports =
             Value.Access index )
       | other -> (self, other)
 
+    (* the level of the scope of names *)
+    method names_level = State.level scope.st
+
+    (* hides the names of the scopes above the level: returns the scopes hidden, the innermost
+       first *)
+    method hide_scopes level =
+      let rec split k st =
+        if k <= 0 then ([], st)
+        else
+          match st with
+          | State.L (xs, s, p) ->
+              let hidden, st = split (k - 1) p in
+              ((xs, s) :: hidden, st)
+          | _ ->
+              failwith
+                (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+      in
+      let hidden, st = split (State.level scope.st - level) scope.st in
+      ({<scope = { scope with st }>}, hidden)
+
+    (* puts the scopes hidden by hide_scopes back *)
+    method unhide_scopes hidden =
+      {<scope = {
+                  scope with
+                  st =
+                    List.fold_right
+                      (fun (xs, s) st -> State.L (xs, s, st))
+                      hidden scope.st;
+                }>}
+
     method next_definition =
       match pick fundefs with
       | _, None -> None
@@ -1536,33 +1566,12 @@ let compile cmd ((imports, _), p) =
           false,
           lines @ [ PROTO (name, env#current_function) ] )
     | Expr.Scope (ds, e) ->
-        let blab, env = env#get_label in
-        let elab, env = env#get_label in
-        let env = env#push_scope blab elab in
-        let env, e, funs =
-          List.fold_left
-            (fun (env, e, funs) -> function
-              | name, (m, `Fun (args, b)) ->
-                  (env#add_fun_name name m, e, (name, args, m, b) :: funs)
-              | name, (m, `Variable None) -> (env#add_name name m Mut, e, funs)
-              | name, (m, `Variable (Some v)) ->
-                  ( env#add_name name m Mut,
-                    Expr.Seq (Expr.Ignore (Expr.Assign (Expr.Ref name, v)), e),
-                    funs ))
-            (env, e, []) (List.rev ds)
-        in
-        let env =
-          List.fold_left
-            (fun env (name, args, m, b) -> env#add_fun name args m b)
-            env funs
-        in
-        let env, flag, code = compile_expr tail l env e in
-        (env#pop_scope, flag, [ SLABEL blab ] @ code @ [ SLABEL elab ])
+        compile_scope env ds e (fun env e -> compile_expr tail l env e)
     | Expr.Unit -> (env, false, [ CONST 0 ])
     | Expr.Ignore s ->
         let ls, env = env#get_label in
         add_code (compile_expr tail ls env s) ls false [ DROP ]
-    | Expr.ElemRef _ -> failwith "Should not happen. Indirect assignemts are temporarily prohibited."
+    | Expr.ElemRef _ -> failwith "Should not happen: a reference out of the left side of an assignment"
     | Expr.Var x -> (
         let env, line = env#gen_line x in
         let env, acc = env#lookup x in
@@ -1573,7 +1582,7 @@ let compile cmd ((imports, _), p) =
               false,
               line @ [ PROTO (name, env#current_function) ] )
         | _ -> (env, false, line @ [ LD acc ]))
-    | Expr.Ref _ -> failwith "Should not happen. Indirect assignemts are temporarily prohibited."
+    | Expr.Ref _ -> failwith "Should not happen: a reference out of the left side of an assignment"
     | Expr.Const n -> (env, false, [ CONST n ])
     | Expr.String s -> (env, false, [ STRING s ])
     | Expr.Binop (op, x, y) ->
@@ -1628,38 +1637,11 @@ let compile cmd ((imports, _), p) =
           (compile_list false lelem env [ a; i ])
           lelem false
           [ ELEM (* CALL (".elem", 2, tail) *) ]
-    | Expr.Assign (Expr.Ref x, e) ->
-        let lassn, env = env#get_label in
-        let env, line = env#gen_line x in
-        let env, acc = env#lookup x in
-        check_assignable ~loc:(Loc.get x) x acc;
-        add_code (compile_expr false lassn env e) lassn false (line @ [ ST acc ])
-    | Expr.Assign (Expr.ElemRef (x, i), e) ->
-        let lassn, env = env#get_label in
-        add_code
-          (compile_list false lassn env [ x; i; e ])
-          lassn false
-          [ STA ]
-    | Expr.Assign (x, _) ->
-        failwith
-          (Printf.sprintf "Indirect assignment is not supported yet: %s" (show Expr.t x))
+    | Expr.Assign (x, e) -> compile_assign l env env#names_level x e
     | Expr.Skip -> (env, false, [])
     | Expr.Seq (s1, s2) -> compile_list tail l env [ s1; s2 ]
     | Expr.If (c, s1, s2) ->
-        let le, env = env#get_label in
-        let l2, env = env#get_label in
-        let env, fe, se = compile_expr false le env c in
-        let env, flag1, s1 = compile_expr tail l env s1 in
-        let env, flag2, s2 = compile_expr tail l env s2 in
-        ( env,
-          true,
-          se
-          @ (if fe then [ LABEL le ] else [])
-          @ [ CJMP ("z", l2) ]
-          @ s1
-          @ (if flag1 then [] else [ JMP l ])
-          @ [ LABEL l2 ] @ s2
-          @ if flag2 then [] else [ JMP l ] )
+        compile_if l env c s1 s2 (fun env s -> compile_expr tail l env s)
     | Expr.While (c, s) ->
         let lexp, env = env#get_label in
         let loop, env = env#get_label in
@@ -1686,47 +1668,142 @@ let compile cmd ((imports, _), p) =
           @ [ CJMP ("nz", loop) ] )
     | Expr.Leave -> (env, false, [])
     | Expr.Case (e, brs, loc, atr) ->
-        let n = List.length brs - 1 in
-        let lfail, env = env#get_label in
-        let lexp, env = env#get_label in
-        let env, fe, se = compile_expr false lexp env e in
-        let env, _, _, code, fail =
-          List.fold_left
-            (fun ((env, lab, i, code, continue) as acc) (p, s) ->
-              if continue then
-                let (lfalse, env), jmp =
-                  if i = n then ((lfail, env), [])
-                  else (env#get_label, [ JMP l ])
-                in
-                let env, lfalse', pcode = pattern env lfalse p in
-                let blab, env = env#get_label in
-                let elab, env = env#get_label in
-                let env = env#push_scope blab elab in
-                let env, bindcode = bindings env p in
-                let env, _, scode = compile_expr tail l env s in
-                let env = env#pop_scope in
-                ( env,
-                  Some lfalse,
-                  i + 1,
-                  ((match lab with
-                   | None -> [ SLABEL blab ]
-                   | Some l -> [ SLABEL blab; LABEL l; DUP ])
-                  @ pcode @ bindcode @ scode @ jmp @ [ SLABEL elab ])
-                  :: code,
-                  lfalse' )
-              else acc)
-            (env, None, 0, [], true) brs
-        in
+        compile_case l env e brs loc atr (fun env s -> compile_expr tail l env s)
+  (* "if c then s1 else s2 fi", the branches compiled by branch *)
+  and compile_if l env c s1 s2 branch =
+    let le, env = env#get_label in
+    let l2, env = env#get_label in
+    let env, fe, se = compile_expr false le env c in
+    let env, flag1, s1 = branch env s1 in
+    let env, flag2, s2 = branch env s2 in
+    ( env,
+      true,
+      se
+      @ (if fe then [ LABEL le ] else [])
+      @ [ CJMP ("z", l2) ]
+      @ s1
+      @ (if flag1 then [] else [ JMP l ])
+      @ [ LABEL l2 ] @ s2
+      @ if flag2 then [] else [ JMP l ] )
+  (* "case e of brs esac", the bodies of the branches compiled by branch *)
+  and compile_case l env e brs loc atr branch =
+    let n = List.length brs - 1 in
+    let lfail, env = env#get_label in
+    let lexp, env = env#get_label in
+    let env, fe, se = compile_expr false lexp env e in
+    let env, _, _, code, fail =
+      List.fold_left
+        (fun ((env, lab, i, code, continue) as acc) (p, s) ->
+          if continue then
+            let (lfalse, env), jmp =
+              if i = n then ((lfail, env), [])
+              else (env#get_label, [ JMP l ])
+            in
+            let env, lfalse', pcode = pattern env lfalse p in
+            let blab, env = env#get_label in
+            let elab, env = env#get_label in
+            let env = env#push_scope blab elab in
+            let env, bindcode = bindings env p in
+            let env, _, scode = branch env s in
+            let env = env#pop_scope in
+            ( env,
+              Some lfalse,
+              i + 1,
+              ((match lab with
+               | None -> [ SLABEL blab ]
+               | Some l -> [ SLABEL blab; LABEL l; DUP ])
+              @ pcode @ bindcode @ scode @ jmp @ [ SLABEL elab ])
+              :: code,
+              lfalse' )
+          else acc)
+        (env, None, 0, [], true) brs
+    in
+    ( env,
+      true,
+      se
+      @ (if fe then [ LABEL lexp ] else [])
+      @ [ DUP ]
+      @ (List.flatten @@ List.rev code)
+      @ [ JMP l ]
+      @
+      if fail then [ LABEL lfail; FAIL (loc, atr != Expr.Void); JMP l ]
+      else [] )
+  (* a scope with the definitions ds and the body e, compiled by body *)
+  and compile_scope env ds e body =
+    let blab, env = env#get_label in
+    let elab, env = env#get_label in
+    let env = env#push_scope blab elab in
+    let env, e, funs =
+      List.fold_left
+        (fun (env, e, funs) -> function
+          | name, (m, `Fun (args, b)) ->
+              (env#add_fun_name name m, e, (name, args, m, b) :: funs)
+          | name, (m, `Variable None) -> (env#add_name name m Mut, e, funs)
+          | name, (m, `Variable (Some v)) ->
+              ( env#add_name name m Mut,
+                Expr.Seq (Expr.Ignore (Expr.Assign (Expr.Ref name, v)), e),
+                funs ))
+        (env, e, []) (List.rev ds)
+    in
+    let env =
+      List.fold_left
+        (fun env (name, args, m, b) -> env#add_fun name args m b)
+        env funs
+    in
+    let env, flag, code = body env e in
+    (env#pop_scope, flag, [ SLABEL blab ] @ code @ [ SLABEL elab ])
+  (* The assignment of e to the reference x, in the scope of the level level. The left side is
+     evaluated first, up to the reference it designates (the condition of "if", the scrutinee and
+     the branch of "case", the expressions before the last one of a sequence, the array and the
+     index of an element), then e, then the value is stored, as in the interpreter: the assignment
+     is pushed into the branches and onto the last expression of a sequence. The names of the
+     scopes the left side enters are not visible in e (they are hidden while e is compiled), but
+     the reference itself is in their scope *)
+  and compile_assign l env level x e =
+    let compile_rhs l env =
+      let env, hidden = env#hide_scopes level in
+      let env, flag, code = compile_expr false l env e in
+      (env#unhide_scopes hidden, flag, code)
+    in
+    match x with
+    | Expr.Ref x ->
+        let lassn, env = env#get_label in
+        let env, line = env#gen_line x in
+        let env, acc = env#lookup x in
+        check_assignable ~loc:(Loc.get x) x acc;
+        add_code (compile_rhs lassn env) lassn false (line @ [ ST acc ])
+    | Expr.ElemRef (a, i) ->
+        let lassn, env = env#get_label in
+        let la, env = env#get_label in
+        let env, fa, sa = compile_expr false la env a in
+        let li, env = env#get_label in
+        let env, fi, si = compile_expr false li env i in
+        let env, fe, se = compile_rhs lassn env in
         ( env,
-          true,
-          se
-          @ (if fe then [ LABEL lexp ] else [])
-          @ [ DUP ]
-          @ (List.flatten @@ List.rev code)
-          @ [ JMP l ]
-          @
-          if fail then [ LABEL lfail; FAIL (loc, atr != Expr.Void); JMP l ]
-          else [] )
+          false,
+          sa
+          @ (if fa then [ LABEL la ] else [])
+          @ si
+          @ (if fi then [ LABEL li ] else [])
+          @ se
+          @ (if fe then [ LABEL lassn ] else [])
+          @ [ STA ] )
+    | Expr.Seq (s1, s2) ->
+        let ls, env = env#get_label in
+        let env, flag1, s1 = compile_expr false ls env s1 in
+        let env, flag2, s2 = compile_assign l env level s2 e in
+        add_code (env, flag1, s1) ls flag2 s2
+    | Expr.If (c, s1, s2) ->
+        compile_if l env c s1 s2 (fun env s -> compile_assign l env level s e)
+    | Expr.Scope (ds, s) ->
+        compile_scope env ds s (fun env s -> compile_assign l env level s e)
+    | Expr.Case (s, brs, loc, atr) ->
+        compile_case l env s brs loc atr (fun env s ->
+            compile_assign l env level s e)
+    | _ ->
+        failwith
+          (Printf.sprintf "Should not happen: not a reference on the left side of an assignment: %s"
+             (show Expr.t x))
   in
   let rec compile_fundef env ((name, args, stmt, _) as fd) =
     (* Printf.eprintf "Compile fundef: %s, state=%s\n" name (show(State.t) (show(Value.designation)) st);                *)

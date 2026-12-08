@@ -340,6 +340,20 @@ module State =
     (* Drop a local scope *)
     let drop = function L (_, _, e) -> e | G _ -> I | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
 
+    (* Splits off the scopes of a state above the level n: returns them, the innermost first, and
+       the state at the level n *)
+    let split n st =
+      let rec inner k st =
+        if k <= 0 then [], st
+        else match st with
+             | L (scope, s, enclosing) -> let top, st' = inner (k - 1) enclosing in (scope, s) :: top, st'
+             | _                       -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+      in
+      inner (level st - n) st
+
+    (* Puts the scopes split off a state back onto a state *)
+    let restore top st = List.fold_right (fun (scope, s) st -> L (scope, s, st)) top st
+
     (* Observe a variable in a state and print it to stderr *)
     let observe st x =
       Printf.eprintf "%s=%s\n%!" x (try show (Value.t) (fun _ -> "<expr>") (fun _ -> "<state>") @@ eval st x with _ -> "undefined")
@@ -603,7 +617,25 @@ module Expr =
 
       | Leave  -> eval (State.drop st, i, o, vs) Skip k
       | Assign (x, e)  ->
-         eval conf k (schedule_list [x; e; Intrinsic (function (st, i, o, v::x::vs) -> (update st x v, i, o, v::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         (* The left side is evaluated first, up to the reference it designates (the condition of
+            "if", the scrutinee and the branch of "case", the expressions before the last one of a
+            sequence, the array and the index of an element), then the right side, then the value
+            is stored. The assignment is pushed into the branches and onto the last expression of a
+            sequence; the right side is evaluated in the scope of the assignment, without the scopes
+            the left side enters, which are put back to store the value *)
+         let level = State.level st in
+         let rec push = function
+         | If (c, a, b)           -> If (c, push a, push b)
+         | Seq (a, b)             -> Seq (a, push b)
+         | Scope (ds, b)          -> Scope (ds, push b)
+         | Case (s, bs, loc, atr) -> Case (s, List.map (fun (p, b) -> p, push b) bs, loc, atr)
+         | r ->
+            schedule_list [r; Control (fun (st, i, o, vs) ->
+              let top, st = State.split level st in
+              schedule_list [e; Intrinsic (function (st, i, o, v::x::vs) -> (update (State.restore top st) x v, i, o, v::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))],
+              (st, i, o, vs))]
+         in
+         eval conf k (push x)
       | Seq (s1, s2) ->
          eval conf (seq s2 k) s1
       | Skip ->

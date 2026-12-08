@@ -1,0 +1,43 @@
+-- Indirect assignments in loops and functions: to globals, locals, arguments and the variables of
+-- closures
+
+var evens = [0, 0, 0], odds = [0, 0, 0], ne = 0, no = 0, f, sum = 0, k = 0;
+
+fun swap (p, q, c) {
+  var r = 0;
+  if c then p else q fi := 1;
+  (r; if c then q else r fi) := 2;
+  [p, q, r]
+}
+
+fun counter () {
+  var n = 0, m = 0;
+  fun (k) { if k then n else m fi := (if k then n else m fi) + 1; n * 10 + m }
+}
+
+for var i; i := 0, i < 6, i := i + 1 do
+  if i % 2 == 0 then evens else odds fi [i / 2] := i * 10;
+  case i % 2 of 0 -> ne | _ -> no esac := i
+od;
+
+write (evens[0]); write (evens[1]); write (evens[2]);
+write (odds[0]); write (odds[1]); write (odds[2]);
+write (ne); write (no);
+
+case swap (0, 0, 1) of [p, q, r] -> write (p); write (q); write (r) esac;
+case swap (0, 0, 0) of [p, q, r] -> write (p); write (q); write (r) esac;
+
+f := counter ();
+write (f (1)); write (f (1)); write (f (0));
+
+while (k; (if k < 3 then k else sum fi)) < 3 do
+  (sum) := sum + k;
+  k := k + 1
+od;
+write (sum);
+
+do
+  (if k % 2 then sum else k fi) := k + 1;
+  k := k + 1
+while k < 10 od;
+write (sum); write (k)

@@ -1,0 +1,29 @@
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../stdlib/x64 -b ../test130.lama
+  $ ../../virtual_machine/lama.exe test130.bc < ../test130.input
+  30
+  40
+  50
+  60
+  70
+  80
+  3
+  90
+  100
+  110
+  120
+  130
+  150
+  1
+  2
+  160
+  170
+  120
+  180
+  121
+  190
+  200
+  211
+  220
+  220
+  220
+  210
