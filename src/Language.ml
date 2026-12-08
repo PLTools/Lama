@@ -60,15 +60,15 @@ let report_error ?(loc=None) str =
 
 (* A closure gets copies of the variables that it captures from the enclosing functions, made when it
    is created, so an assignment to such a variable in the function that captures it would change its
-   copy only: it is an error, reported at the variable, by the compiler (SM.compile) and, before the
-   program runs, by the interpreter (-i, see Expr.check_captured). Shared state goes through a cell *)
+   copy only: it is an error, reported at the variable by the compiler (SM.compile), which checks the
+   program for the interpreter (-i) too. Shared state goes through a cell *)
 let captured_assignment name =
   report_error ~loc:(Loc.get name)
     (Printf.sprintf "the variable \"%s\" is captured by the function and can not be assigned in it" (Subst.subst name));;
 
 (* A call of a function by its name, the function known (defined with its arguments, not held in a
-   variable), with a wrong number of arguments is an error, reported at the name: the compiler
-   reports it, the interpreter (-i) when it evaluates the call *)
+   variable), with a wrong number of arguments is an error, reported at the name by the compiler
+   (SM.compile), which checks the program for the interpreter (-i) too *)
 let check_call_arity name ~expected ~actual =
   if expected <> actual then
     report_error ~loc:(Loc.get name)
@@ -343,14 +343,6 @@ module State =
       | I                       -> report_error "uninitialized state"
       | G (_, s)                -> s x
       | L (scope, s, enclosing) -> if in_scope x scope then s x else eval enclosing x
-
-    (* Whether a name designates a function (a function of the program or a builtin), not a variable
-       which may hold one *)
-    let rec is_function s x =
-      match s with
-      | I                       -> false
-      | G (scope, _)            -> (try FVal = List.assoc x scope with Not_found -> false)
-      | L (scope, _, enclosing) -> if in_scope x scope then FVal = List.assoc x scope else is_function enclosing x
 
     (* Drops a scope *)
     let leave st st' =
@@ -636,16 +628,6 @@ module Expr =
       | ElemRef (b, i) ->
          eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, (Value.Elem (b, Value.to_int j))::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | Call (f, args) ->
-         (* a call of a function by its name: an error, as in the compiler, if the number of arguments
-            is wrong *)
-         (match f with
-          | Var name ->
-             (match State.eval st name with
-              | Value.FunRef (_, fargs, _, _) -> check_call_arity name ~expected:(List.length fargs) ~actual:(List.length args)
-              | Value.Builtin b when State.is_function st name ->
-                 Option.iter (fun expected -> check_call_arity name ~expected ~actual:(List.length args)) (Builtin.arity b)
-              | _ -> ())
-          | _ -> ());
          eval conf k (schedule_list (f :: args @ [Intrinsic (fun (st, vs) ->
             let es, vs' = take (List.length args + 1) vs in
             match List.rev es with
@@ -737,50 +719,6 @@ module Expr =
                 | Some st' -> eval (State.push st st' (List.map (fun x -> x, Unmut) @@ Pattern.vars patt), vs) k (Seq (body, Leave))
          in
          eval conf Skip (schedule_list [e; Intrinsic (fun conf -> branch conf bs)])
-
-    (* The interpreter (-i) does not compile the program: it checks before it runs it, as the compiler
-       does, that no function assigns a variable that it captures (see captured_assignment). A
-       captured variable is a variable, an argument or a name of a pattern of an enclosing function,
-       or a variable or a name of a pattern of a local scope of the top level; the variables of the
-       top-level scope are global, a function is not a variable *)
-    let check_captured expr =
-      (* names: what each name designates where it is used, `Var d for a variable of the function
-         nested d levels deep (0 for the top level); the scope of the whole program is the global one *)
-      let rec check ?(global=false) names depth expr =
-        let check' = check names depth in
-        match expr with
-        | Ref x ->
-           (match OrigList.assoc_opt x names with
-            | Some (`Var d) when d < depth -> captured_assignment x
-            | _ -> ())
-        | Scope (defs, body) ->
-           let names' =
-             OrigList.fold_left
-               (fun names' -> function
-                | (name, (_, `Fun _))      -> (name, `Fun) :: names'
-                | (name, (_, `Variable _)) -> (name, if global then `Global else `Var depth) :: names')
-               names defs
-           in
-           OrigList.iter
-             (function
-              | (_, (_, `Fun (args, body)))     -> check (OrigList.map (fun a -> a, `Var (depth + 1)) args @ names') (depth + 1) body
-              | (_, (_, `Variable (Some v))) -> check names' depth v
-              | (_, (_, `Variable None))     -> ())
-             defs;
-           check names' depth body
-        | Lambda (args, body) -> check (OrigList.map (fun a -> a, `Var (depth + 1)) args @ names) (depth + 1) body
-        | Case (e, bs, _, _) ->
-           check' e;
-           OrigList.iter (fun (p, s) -> check (OrigList.map (fun x -> x, `Var depth) (Pattern.vars p) @ names) depth s) bs
-        | Array es | Sexp (_, es) -> OrigList.iter check' es
-        | Call (f, es) -> OrigList.iter check' (f :: es)
-        | Binop (_, x, y) | Elem (x, y) | ElemRef (x, y) | Assign (x, y) | Seq (x, y) | While (x, y) | DoWhile (x, y) ->
-           check' x; check' y
-        | If (c, x, y) -> check' c; check' x; check' y
-        | Ignore x -> check' x
-        | Const _ | String _ | Var _ | Skip | Unit | Leave | Intrinsic _ | Control _ -> ()
-      in
-      check ~global:true [] 0 expr
 
   (* Expression parser. You can use the following terminals:
        LIDENT  --- a non-empty identifier a-z[a-zA-Z0-9_']* as a string
@@ -1512,7 +1450,6 @@ let check_public_definitions cmd imports defs =
    program, which reads the standard input and writes the standard output
 *)
 let eval ~file (_, expr) =
-  Expr.check_captured expr;
   ignore (Expr.eval file (State.empty, []) Skip expr)
 
 (* Top-level parser *)

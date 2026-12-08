@@ -24,7 +24,12 @@ let[@ocaml.warning "-32"] main =
             (* the program reads the standard input and writes the standard output as it runs *)
             let file = Filename.basename cmd#get_infile in
             try
-              if cmd#get_mode = `Eval then Language.eval ~file prog
+              if cmd#get_mode = `Eval then (
+                (* the program is checked as the compiler checks it, and its compile-time errors
+                   are reported before it runs, not only when the interpreter evaluates the code at
+                   fault (if ever) *)
+                ignore (SM.compile cmd prog);
+                Language.eval ~file prog)
               else SM.run ~file (SM.compile cmd prog)
             with Language.Lama_failure msg ->
               (* as the runtime reports it, after the output so far *)

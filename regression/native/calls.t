@@ -1,5 +1,5 @@
 A call of a function by its name with a wrong number of arguments is a compile-time error for
-every target, reported at the name; the interpreter (-i) reports it when it evaluates the call. The
+every target, reported at the name; the interpreter (-i) reports it before it runs the program. The
 error comes before linking, so the x86-32 targets need no runtime of their own here.
 
   $ compile () {
