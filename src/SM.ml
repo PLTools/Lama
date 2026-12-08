@@ -1392,6 +1392,27 @@ class env cmd imports =
       | Some _ as n -> n
       | None -> M.find_opt name import_arities
 
+    (* whether the program is compiled for an interpreter: the stack machine (-s), or only checked
+       before the interpreter of the source (-i) runs it *)
+    method interpreted = match cmd#get_mode with `Eval | `SM -> true | _ -> false
+
+    (* The interpreters have their builtins (Language.Builtin), not the other functions and variables
+       of Std and of the other units, which they do not link: a name of these is undefined there, as
+       the interpreter of the source has always reported it *)
+    method private check_interpreted name = function
+      | Value.Fun f when not (M.mem f arities || List.mem f Builtin.list) ->
+          State.undefined name
+      | Value.Global x
+        when List.exists
+               (fun (y, m, f) -> y = x && (not f) && (m = `Extern || m = `PublicExtern))
+               decls
+             && not
+                  (List.exists
+                     (fun (y, m, f) -> y = x && (not f) && (m = `Local || m = `Public))
+                     decls) ->
+          State.undefined name
+      | _ -> ()
+
     method lookup name =
       match State.eval scope.st name with
       | Value.Access n when n = ~-1 ->
@@ -1405,7 +1426,9 @@ class env cmd imports =
                          closure = loc :: scope.closure;
                        }>},
             Value.Access index )
-      | other -> (self, other)
+      | other ->
+          if self#interpreted then self#check_interpreted name other;
+          (self, other)
 
     (* the level of the scope of names *)
     method names_level = State.level scope.st
@@ -1743,6 +1766,17 @@ let compile cmd ((imports, _), p) =
       else [] )
   (* a scope with the definitions ds and the body e, compiled by body *)
   and compile_scope env ds e body =
+    (* the interpreters do not link other units: an external name has no definition there *)
+    if env#interpreted then
+      List.iter
+        (function
+          | name, (`Extern, _) ->
+              report_error
+                (Printf.sprintf
+                   "external names (\"%s\") not supported in evaluation"
+                   (Subst.subst name))
+          | _ -> ())
+        ds;
     let blab, env = env#get_label in
     let elab, env = env#get_label in
     let env = env#push_scope blab elab in
@@ -1915,5 +1949,6 @@ let compile cmd ((imports, _), p) =
    *)
   (*Printf.eprintf "Before fix:\n%s\n" (show_prg prg);  *)
   let prg = fix_closures env prg in
-  cmd#dump_SM prg;
+  (* the interpreter of the source (-i) only checks the program *)
+  if cmd#get_mode <> `Eval then cmd#dump_SM prg;
   prg

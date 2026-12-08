@@ -59,8 +59,8 @@ let report_error ?(loc=None) str =
   raise (Semantic_error (str ^ match loc with None -> "" | Some (l, c) -> Printf.sprintf " at (%d, %d)" l c));;
 
 (* A call of a function by its name, the function known (defined with its arguments, not held in a
-   variable), with a wrong number of arguments is an error, reported at the name: the compiler
-   reports it, the interpreter (-i) when it evaluates the call *)
+   variable), with a wrong number of arguments is an error, reported at the name by the compiler
+   (SM.compile), which checks the program for the interpreter (-i) too *)
 let check_call_arity name ~expected ~actual =
   if expected <> actual then
     report_error ~loc:(Loc.get name)
@@ -335,14 +335,6 @@ module State =
       | I                       -> report_error "uninitialized state"
       | G (_, s)                -> s x
       | L (scope, s, enclosing) -> if in_scope x scope then s x else eval enclosing x
-
-    (* Whether a name designates a function (a function of the program or a builtin), not a variable
-       which may hold one *)
-    let rec is_function s x =
-      match s with
-      | I                       -> false
-      | G (scope, _)            -> (try FVal = List.assoc x scope with Not_found -> false)
-      | L (scope, _, enclosing) -> if in_scope x scope then FVal = List.assoc x scope else is_function enclosing x
 
     (* Drops a scope *)
     let leave st st' =
@@ -628,16 +620,6 @@ module Expr =
       | ElemRef (b, i) ->
          eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, (Value.Elem (b, Value.to_int j))::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | Call (f, args) ->
-         (* a call of a function by its name: an error, as in the compiler, if the number of arguments
-            is wrong *)
-         (match f with
-          | Var name ->
-             (match State.eval st name with
-              | Value.FunRef (_, fargs, _, _) -> check_call_arity name ~expected:(List.length fargs) ~actual:(List.length args)
-              | Value.Builtin b when State.is_function st name ->
-                 Option.iter (fun expected -> check_call_arity name ~expected ~actual:(List.length args)) (Builtin.arity b)
-              | _ -> ())
-          | _ -> ());
          eval conf k (schedule_list (f :: args @ [Intrinsic (fun (st, vs) ->
             let es, vs' = take (List.length args + 1) vs in
             match List.rev es with

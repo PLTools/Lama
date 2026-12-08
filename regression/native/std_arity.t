@@ -1,8 +1,8 @@
 The functions of Std are checked as the functions of Lama (see calls.t): a direct call of one with a
 wrong number of arguments is a compile-time error for every target, reported at the name; the
-interface of the runtime (Std.i) gives the numbers of the arguments. The interpreter (-i) reports it
-when it evaluates the call, and has no substring. The error comes before linking, so the x86-32
-targets need no runtime of their own here.
+interface of the runtime (Std.i) gives the numbers of the arguments. The interpreters check a
+program as the compiler does before they run it (-i too); they have no substring, an undefined name
+there. The error comes before linking, so the x86-32 targets need no runtime of their own here.
 
   $ compile () {
   >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime $1.lama -o $1; echo "x64: $?"
@@ -24,9 +24,8 @@ Fewer arguments and more, a call written as x.f, and a call in a function that i
   x32-legacy: 255
   Error: function "substring" expects 3 arguments, 2 given at (2, 8)
   -b: 255
-  Error: function "substring" expects 3 arguments, 2 given at (2, 8)
+  Error: undefined name "substring" at (2, 8)
   -s: 255
-  1
   Error: undefined name "substring" at (2, 8)
   -i: 255
   $ compile std_call_many
@@ -40,7 +39,6 @@ Fewer arguments and more, a call written as x.f, and a call in a function that i
   -b: 255
   Error: function "length" expects 1 argument, 2 given at (2, 8)
   -s: 255
-  1
   Error: function "length" expects 1 argument, 2 given at (2, 8)
   -i: 255
   $ compile std_call_dot
@@ -67,8 +65,8 @@ Fewer arguments and more, a call written as x.f, and a call in a function that i
   -b: 255
   Error: function "read" expects 0 arguments, 1 given at (1, 13)
   -s: 255
-  1
-  -i: 0
+  Error: function "read" expects 0 arguments, 1 given at (1, 13)
+  -i: 255
 
 A call of a closure of a function of Std is checked when it runs, as that of a closure of a function
 of Lama: the output so far, then the failure, exit code 255. The entry of the closure checks the
