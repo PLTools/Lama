@@ -69,6 +69,7 @@ static const func_metadata func_table[] = {
     {"fprintf", "Bfprintf", false, 2},
     {"sprintf", "Bsprintf", false, 1},
     {"failure", "Bfailure", false, 1},
+    {"assert", "Bassert", false, 2},
 
     // Sentinel
     {NULL, NULL, false, 0}};

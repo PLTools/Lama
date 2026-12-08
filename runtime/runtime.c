@@ -42,15 +42,6 @@ _Noreturn void failure (char *s, ...) {
   vfailure(s, args);
 }
 
-void Lassert (void *f, char *s, ...) {
-  if (!UNBOX(f)) {
-    va_list args;
-
-    va_start(args, s);
-    vfailure(s, args);
-  }
-}
-
 #define ASSERT_BOXED(memo, x)                                                                      \
   do                                                                                               \
     if (UNBOXED(x)) failure("boxed value expected in %s\n", memo);                                 \
@@ -65,6 +56,20 @@ void Lassert (void *f, char *s, ...) {
         || TAG(TO_DATA(x)->data_header) != STRING_TAG)                                             \
       failure("string value expected in %s\n", memo);                                              \
   while (0)
+
+// assert (n, fmt, ...): called through Lassert in printf.S, which unboxes the variadic arguments, as
+// for printf; returns 0
+extern intptr_t Bassert (void *f, char *s, ...) {
+  if (!UNBOX(f)) {
+    va_list args;
+
+    ASSERT_STRING("assert:2", s);
+    va_start(args, s);
+    vfailure(s, args);
+  }
+
+  return BOX(0);
+}
 
 // Boxes x - y for compare-like functions. A difference outside the Lama int range
 // [-(2^62), 2^62 - 1] saturates to the nearest bound, so the sign is always right.
