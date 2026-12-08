@@ -343,10 +343,14 @@ module State =
       | G _         -> L (xs, undefined, st)
       | L (_, _, e) -> enter e xs
 
-    (* Push a new local scope *)
+    (* Push a new local scope; the top-level one has the builtins too, but a definition of the program
+       shadows the builtin of its name, as any definition shadows a name of Std *)
     let push st s xs =
       match st with
-      | I -> G (xs @ Builtin.names, List.fold_left (fun s (name, value) -> bind name value s) s (Builtin.bindings ()))
+      | I ->
+         let builtins = List.filter (fun (name, _) -> not (in_scope name xs)) (Builtin.bindings ()) in
+         G (xs @ List.map (fun (name, _) -> name, FVal) builtins,
+            List.fold_left (fun s (name, value) -> bind name value s) s builtins)
       | _ -> L (xs, s, st)
 
     (* Drop a local scope *)
@@ -1389,6 +1393,30 @@ module Interface =
 
 (* The top-level definitions *)
 
+(* A definition at the top level shadows a public name of an imported unit (Std included), as a
+   definition in a local scope does. But a public definition cannot have such a name: the two units
+   would define the same symbol, and the program could not be linked (nor loaded by the VM). The
+   imports are the units that the program imports, Std first *)
+let check_public_definitions cmd imports defs =
+  let imported =
+    List.concat_map
+      (fun import ->
+        List.filter_map
+          (function `Fun name | `Variable name -> Some (name, import) | _ -> None)
+          (snd (Interface.find import cmd#get_include_paths)))
+      imports
+  in
+  List.iter
+    (function
+     | (name, (`Public, _)) ->
+        (match List.assoc_opt name imported with
+         | Some import ->
+            report_error ~loc:(Loc.get name)
+              (Printf.sprintf "public name \"%s\" is already defined in unit %s" (Subst.subst name) import)
+         | None -> ())
+     | _ -> ())
+    defs
+
 (* Top-level evaluator
 
      eval : file:string -> t -> string list -> int list
@@ -1478,6 +1506,7 @@ let parse cmd =
         <(is, infix)> : imports[cmd]
         <(d, infix')> : definitions[infix]
         expr:expr[infix'][Expr.Weak]? {
+            check_public_definitions cmd is d;
             (env#get_imports @ is, Infix.extract_exports infix'), Expr.Scope (d, match expr with None -> Expr.materialize Expr.Weak Expr.Skip | Some e -> e)
           }
         )

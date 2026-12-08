@@ -517,12 +517,18 @@ let safepoint_functions =
     (* Lsprintf, or Bsprintf is an extra dirty hack that probably works *)
   ]
 
+(* Whether the function asm_name is one of the runtime, to which the special treatment of the lists
+   here applies: a builtin, or an external function. A function of the program may have the name of
+   a function of Std, which it shadows (it is not external then): it is an ordinary Lama function *)
+let is_runtime_function ~is_extern asm_name =
+  asm_name.[0] = builtin_label.[0] || is_extern
+
 (* The entry of a closure of the function asm_name. A runtime function that takes its arguments as an
    array (safepoint_functions) gets them so in a direct call; a closure is called as any Lama
    function, with the arguments one by one, so the closure of such a function has an entry in the
    runtime that takes them so and calls it *)
-let closure_entry asm_name =
-  if List.mem asm_name safepoint_functions && asm_name.[0] <> builtin_label.[0]
+let closure_entry ~is_extern asm_name =
+  if is_extern && List.mem asm_name safepoint_functions && asm_name.[0] <> builtin_label.[0]
   then labeled_builtin ("closure_" ^ asm_name)
   else asm_name
 
@@ -576,9 +582,12 @@ let compile_call env ?fname nargs tail =
         | _ -> fname)
       fname
   in
+  let is_runtime fname =
+    is_runtime_function ~is_extern:(env#is_external fname) fname
+  in
   let safepoint_call =
     match fname with
-    | Some fname -> List.mem fname safepoint_functions
+    | Some fname -> List.mem fname safepoint_functions && is_runtime fname
     | None -> false
   in
   let tail_call_optimization_applicable =
@@ -586,7 +595,8 @@ let compile_call env ?fname nargs tail =
       match fname with
       | Some fname ->
           let is_vararg =
-            Option.is_some @@ List.assoc_opt fname vararg_functions
+            Option.is_some (List.assoc_opt fname vararg_functions)
+            && is_runtime fname
           in
           let is_internal = fname.[0] = 'B' in
           (not is_internal) && not is_vararg
@@ -796,7 +806,9 @@ let compile cmd env imports code =
             | CLOSURE (name, closure) ->
                 let asm_name = env#asm_name name in
                 let ext = if env#is_external asm_name then E else I in
-                let address = M (F, ext, A, closure_entry asm_name) in
+                let address =
+                  M (F, ext, A, closure_entry ~is_extern:(ext = E) asm_name)
+                in
                 let l, env = env#allocate in
                 let env, push_closure_code =
                   List.fold_left
@@ -883,17 +895,6 @@ let compile cmd env imports code =
                   ] )
             | BEGIN (f, nargs, nlocals, closure, _args, scopes) ->
                 let asm_f = env#asm_name f in
-                let _ =
-                  let is_safepoint = List.mem asm_f safepoint_functions in
-                  let is_vararg =
-                    Option.is_some @@ List.assoc_opt asm_f vararg_functions
-                  in
-                  if is_safepoint || is_vararg then
-                    raise
-                      (Failure
-                         (Printf.sprintf
-                            "Function name %s is reserved for built-in" f))
-                in
                 let rec stabs_scope scope =
                   let names =
                     List.map

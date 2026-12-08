@@ -875,11 +875,11 @@ let run ~file p i =
              o )
          [@@ocaml.warning "-8"]
       end)
+      (* the globals are those of the program: a builtin is called by its name (CALL, or CALLC of a
+         closure of it), and a global variable of the program may have the name of one *)
       ( [],
         [],
-        List.fold_left
-          (fun s (name, value) -> State.bind name value s)
-          glob (Builtin.bindings ()),
+        glob,
         { locals = [||]; args = [||]; closure = [||] },
         i,
         [] )
@@ -1298,10 +1298,18 @@ class env cmd imports =
                 scopes"
                (Subst.subst name))
 
+    (* A definition at the top level shadows the name of an imported unit (Std included), as one in a
+       local scope does: that name is no longer external, the backends refer to the definition *)
+    method private shadow_import (name : string) m =
+      match (scope.st, m) with
+      | State.G _, `Local ->
+          List.filter (fun (n, m', _) -> not (n = name && m' = `Extern)) decls
+      | _ -> decls
+
     method add_name (name : string)
         (m : [ `Local | `Extern | `Public | `PublicExtern ]) (mut : Language.k)
         =
-      {<decls = (name, m, false) :: decls
+      {<decls = (name, m, false) :: self#shadow_import name m
        ; scope = {
                    scope with
                    st =
@@ -1367,7 +1375,8 @@ class env cmd imports =
                 State.bind name (Value.Fun name') s,
                 p )
       in
-      {<decls = (name, m, true) :: decls; scope = { scope with st = st' }>}
+      {<decls = (name, m, true) :: self#shadow_import name m
+       ; scope = { scope with st = st' }>}
 
     method add_lambda (args : string list) (body : Expr.t) =
       let name' = lambda_name lam_index in
@@ -1607,11 +1616,11 @@ let compile cmd ((imports, _), p) =
             let env, acc = env#lookup name in
             match acc with
             | Value.Fun fname ->
-                check_vararg_call ~loc:(Loc.get name) fname (List.length args);
-                Option.iter
-                  (fun expected ->
-                    check_call_arity name ~expected ~actual:(List.length args))
-                  (env#arity fname);
+                (* a function of the unit, which may have the name of a variadic one of Std *)
+                (match env#arity fname with
+                | Some expected ->
+                    check_call_arity name ~expected ~actual:(List.length args)
+                | None -> check_vararg_call ~loc:(Loc.get name) fname (List.length args));
                 let env = env#register_call fname in
                 let env, f, code =
                   add_code
