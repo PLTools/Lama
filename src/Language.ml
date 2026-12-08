@@ -106,7 +106,6 @@ module Value =
     with show, html, foldl
 
     @type ('a, 'b) t =
-    | Empty
     | Var     of designation
     | Elem    of ('a, 'b) t * int
     | Int     of int
@@ -155,8 +154,6 @@ module Value =
       let buf      = Buffer.create 128 in
       let append s = Buffer.add_string buf s in
       let rec inner = function
-      (* the value of write and of a local variable not yet assigned: 0 in the compiled program *)
-      | Empty       -> append "0"
       | Int    n    -> append (string_of_int n)
       | String s    -> append "\""; append @@ Bytes.to_string s; append "\""
       | Closure _ | FunRef _ | Builtin _ -> append "<closure>"
@@ -243,7 +240,7 @@ module Builtin =
                     (match In_channel.input_line stdin with
                      | Some line -> Value.of_int (read_int line)
                      | None      -> Fail.fail "read: integer expected")
-    | "write"    -> Printf.printf "%d\n%!" (Value.to_int @@ List.hd args); Value.Empty
+    | "write"    -> Printf.printf "%d\n%!" (Value.to_int @@ List.hd args); Value.of_int 0
     | ".elem"    -> (match args with
                      | [b; j] -> let i = Value.to_int j in
                                  (match b with
@@ -571,10 +568,11 @@ module Expr =
       | Lambda (args, body) ->
          eval (st, Value.Closure (None, args, body, [|st|]) :: vs) Skip k
       | Scope (defs, body) ->
+         (* a variable holds 0 until it is assigned, as in the compiled program *)
          let vars, body, bnds =
            List.fold_left
              (fun (vs, bd, bnd) -> function
-              | (name, (_, `Variable value)) -> (name, Mut) :: vs, (match value with None -> bd | Some v -> Seq (Ignore (Assign (Ref name, v)), bd)), bnd
+              | (name, (_, `Variable value)) -> (name, Mut) :: vs, (match value with None -> bd | Some v -> Seq (Ignore (Assign (Ref name, v)), bd)), (name, Value.of_int 0) :: bnd
               | (name, (_, `Fun (args, b)))  -> (name, FVal) :: vs, bd, (name, Value.FunRef (name, args, b, 1 + State.level st)) :: bnd
              )
              ([], body, [])
@@ -587,7 +585,7 @@ module Expr =
          in
          eval (State.push st (State.from_list bnds) vars, vs) k (Seq (body, Leave))
       | Unit ->
-         eval (st, Value.Empty :: vs) Skip k
+         eval (st, Value.of_int 0 :: vs) Skip k
       | Ignore s ->
          eval conf k (schedule_list [s; Intrinsic (fun (st, vs) -> (st, List.tl vs))])
       | Control f ->
@@ -636,7 +634,7 @@ module Expr =
                   let st' = State.push (State.leave st closure.(0)) (State.from_list @@ List.combine args es) (List.map (fun x -> x, Mut) args) in
                   let st'', vs'' = eval (st', []) Skip body in
                   closure.(0) <- st'';
-                  (State.leave st'' st, match vs'' with [v] -> v::vs' | _ -> Value.Empty :: vs')
+                  (State.leave st'' st, match vs'' with [v] -> v::vs' | _ -> Value.of_int 0 :: vs')
               | _ -> Fail.not_a_function f
               )
             | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)

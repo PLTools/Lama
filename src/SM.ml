@@ -710,17 +710,19 @@ let[@ocaml.warning "-8-20"] rec eval env
                 prg'
           | _ -> Fail.not_a_function f)
       | BEGIN (_, _, locals, _, _, _) ->
+          (* a variable holds 0 until it is assigned, as in the compiled program *)
           eval env
             ( cstack,
               stack,
               glob,
-              { loc with locals = Array.init locals (fun _ -> Value.Empty) } )
+              { loc with locals = Array.init locals (fun _ -> Value.of_int 0) }
+            )
             prg'
       | END -> (
           match cstack with
           | (prg', loc') :: cstack' ->
               eval env
-                (cstack', (*Value.Empty ::*) stack, glob, loc')
+                (cstack', stack, glob, loc')
                 prg'
           | [] -> conf)
       | RET -> (
@@ -852,7 +854,9 @@ class indexer prg =
 
 let run ~file p =
   let module M = Map.Make (String) in
-  let glob = State.undefined in
+  (* a global variable holds 0 until it is assigned, as in the compiled program (a name that the
+     program does not define is a compile-time error) *)
+  let glob _ = Value.of_int 0 in
   ignore
   @@ eval
        (object
