@@ -1,0 +1,15 @@
+-- A function seq and a variable alt of the program, which "syntax" calls instead of the combinators
+-- of Ostap: this seq is a sequence of two parsers, as that of Ostap, which counts its calls, and alt
+-- holds a function which is not an alternative
+var calls = 0;
+fun seq (a, b) {
+  calls := calls + 1;
+  fun (k) {fun (s) {a (fun (r) {case r of Succ (x, s) -> b (x) (k) (s) | _ -> k (r) esac}) (s)}}
+}
+var alt = fun (a, b) {a};
+var ab   = syntax (x=token ["a"] y=token ["b"] {x ++ y}),
+    aorb = syntax (token ["a"] | token ["b"]);
+fun outcome (r) {case r of Succ (x) -> x | _ -> "no parse" esac}
+printf ("%s, seq called %d time(s)\n", outcome (parseString (ab, "ab")), calls);
+printf ("%s\n", outcome (parseString (aorb, "a")));
+printf ("%s\n", outcome (parseString (aorb, "b")))

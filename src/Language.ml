@@ -70,6 +70,32 @@ module Loc =
 
   end
 
+(* The functions that "lazy" and "syntax" are expanded into calls of: makeLazy of unit Lazy and the
+   combinators of unit Ostap. They are called by their names, so a definition of the program with
+   such a name, where the construct is, is called instead, and the compiler warns about it
+   (SM.compile). The name in such a call is a string of its own, by which the compiler recognises
+   it (physically, as Loc does), with the keyword, the unit and the position of the keyword *)
+module Implicit =
+  struct
+    type t = { keyword : string; unit : string; loc : int * int }
+
+    module H = Hashtbl.Make (struct type t = string let hash = Hashtbl.hash let equal = (==) end)
+
+    let tab = (H.create 64 : t H.t)
+
+    let name ~keyword ~unit loc name =
+      let name = Bytes.to_string (Bytes.of_string name) in
+      H.add tab name { keyword; unit; loc };
+      name
+
+    (* makeLazy, called by "lazy" at loc; a combinator of Ostap, called by "syntax" at loc *)
+    let make_lazy loc  = name ~keyword:"lazy" ~unit:"Lazy" loc "makeLazy"
+    let combinator loc = name ~keyword:"syntax" ~unit:"Ostap" loc
+
+    let find = H.find_opt tab
+
+  end
+
 (* Raises a compile-time error with the message str at the position loc, in the source file being
    compiled unless another file is given *)
 let report_error ?(loc=None) ?file str =
@@ -543,6 +569,14 @@ module State =
       | I                       -> report_error "uninitialized state"
       | G (_, s)                -> s x
       | L (scope, s, enclosing) -> if in_scope x scope then s x else eval enclosing x
+
+    (* Whether x is a name that the program defines in the state s: a name of a local scope, or of
+       the top level if global (not a name of an imported unit, which only the state binds) *)
+    let rec defined ?(global=true) s x =
+      match s with
+      | I                       -> false
+      | G (scope, _)            -> global && in_scope x scope
+      | L (scope, _, enclosing) -> in_scope x scope || defined ~global enclosing x
 
     (* The value of x in the state s if x is a name of a local scope (not of the top level) *)
     let rec local s x =
@@ -1269,17 +1303,18 @@ module Expr =
       (* | %"let" l:$ pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:scope[infix][atr] {Case (e, [(pat, body)], l#coord, Val )} *)
       (* | %"let" l:$ pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:parse[infix][atr] {Case (e, [(pat, body)], l#coord, Val )} *)
       | l:POS %"case" e:parse[infix][Val] %"of" bs:!(Util.listBy)[ostap ("|")][ostap (!(Pattern.parse) -"->" scope[infix][atr])] %"esac"{Case (e, bs, l, atr)}
-      | l:POS %"lazy" e:basic[infix][Val] => {notRef atr} :: (not_a_reference l) => {env#add_import "Lazy"; ignore atr (Call (Var "makeLazy", [Lambda ([], e)]))}
+      | l:POS %"lazy" e:basic[infix][Val] => {notRef atr} :: (not_a_reference l) => {env#add_import "Lazy"; ignore atr (Call (Var (Implicit.make_lazy l), [Lambda ([], e)]))}
       | l:POS %"eta"  e:basic[infix][Val] => {notRef atr} :: (not_a_reference l) => {let name = env#get_tmp in ignore atr (Lambda ([name], Call (e, [Var name])))}
-      | l:POS %"syntax" "(" e:syntax[infix] ")" => {notRef atr} :: (not_a_reference l) => {env#add_import "Ostap"; ignore atr e}
+      | l:POS %"syntax" "(" e:syntax[infix][l] ")" => {notRef atr} :: (not_a_reference l) => {env#add_import "Ostap"; ignore atr e}
       | -"(" scope[infix][atr] (*parse[infix][atr]*) -")";
-      syntax[infix]: ss:!(Util.listBy)[ostap ("|")][syntaxSeq infix] {
+      (* kw is the position of the keyword "syntax", that of the calls of the combinators (Implicit) *)
+      syntax[infix][kw]: ss:!(Util.listBy)[ostap ("|")][syntaxSeq infix kw] {
         List.fold_right (fun s -> function
                                   | Var "" -> s
-                                  | acc    -> Call (Var "alt", [s; acc])
+                                  | acc    -> Call (Var (Implicit.combinator kw "alt"), [s; acc])
                         ) ss (Var "")
       };
-      syntaxSeq[infix]: ss:syntaxBinding[infix]+ sema:(-"{" scope[infix][Val] -"}")? {
+      syntaxSeq[infix][kw]: ss:syntaxBinding[infix][kw]+ sema:(-"{" scope[infix][Val] -"}")? {
         let sema, ss =
           match sema with
           | Some s -> s, ss
@@ -1311,22 +1346,22 @@ module Expr =
                                                                                 )
                            in
                            function
-                           | Var "" -> Call (Var (infix_name "@@"), [Array [String (escape (show(t) s)); s]; make_right sema])
-                           | acc    -> Call (Var "seq", [s; make_right acc])
+                           | Var "" -> Call (Var (Implicit.combinator kw (infix_name "@@")), [Array [String (escape (show(t) s)); s]; make_right sema])
+                           | acc    -> Call (Var (Implicit.combinator kw "seq"), [s; make_right acc])
                         ) ss (Var "")
       };
-      syntaxBinding[infix]: l:POS omit:"-"? p:(!(Pattern.parse) -"=")? s:syntaxPostfix[infix];
-      syntaxPostfix[infix]: s:syntaxPrimary[infix] p:("*" {`Rep0} | "+" {`Rep} | "?" {`Opt})? {
+      syntaxBinding[infix][kw]: l:POS omit:"-"? p:(!(Pattern.parse) -"=")? s:syntaxPostfix[infix][kw];
+      syntaxPostfix[infix][kw]: s:syntaxPrimary[infix][kw] p:("*" {`Rep0} | "+" {`Rep} | "?" {`Opt})? {
         match p with
         | None       -> s
-        | Some `Opt  -> Call (Var "opt" , [s])
-        | Some `Rep  -> Call (Var "rep" , [s])
-        | Some `Rep0 -> Call (Var "rep0", [s])
+        | Some `Opt  -> Call (Var (Implicit.combinator kw "opt") , [s])
+        | Some `Rep  -> Call (Var (Implicit.combinator kw "rep") , [s])
+        | Some `Rep0 -> Call (Var (Implicit.combinator kw "rep0"), [s])
       };
-      syntaxPrimary[infix]: p:LIDENT args:(-"[" !(Util.list0)[parse infix Val] -"]")* {
+      syntaxPrimary[infix][kw]: p:LIDENT args:(-"[" !(Util.list0)[parse infix Val] -"]")* {
         List.fold_left (fun acc args -> Call (acc, args)) (Var p) args
       }
-      | -"(" syntax[infix] -")"
+      | -"(" syntax[infix][kw] -")"
       | -"$(" parse[infix][Val] -")"
     ) in (fun def -> defCell := Obj.magic !def; parse),
          (fun def -> defCell := Obj.magic !def; basic),

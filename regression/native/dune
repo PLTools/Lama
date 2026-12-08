@@ -121,3 +121,89 @@
   ../../runtime/x32/Std.i
   ../../runtime32/runtime.a
   ../../runtime32/Std.i))
+
+(cram
+ (applies_to implicit_calls)
+ (deps
+  ../../stdlib/x64/Array.i
+  ../../stdlib/x64/Array.o
+  ../../stdlib/x64/Collection.i
+  ../../stdlib/x64/Collection.o
+  ../../stdlib/x64/Data.i
+  ../../stdlib/x64/Data.o
+  ../../stdlib/x64/Fun.i
+  ../../stdlib/x64/Fun.o
+  ../../stdlib/x64/Lazy.i
+  ../../stdlib/x64/Lazy.o
+  ../../stdlib/x64/List.i
+  ../../stdlib/x64/List.o
+  ../../stdlib/x64/Matcher.i
+  ../../stdlib/x64/Matcher.o
+  ../../stdlib/x64/Ostap.i
+  ../../stdlib/x64/Ostap.o
+  ../../stdlib/x64/Ref.i
+  ../../stdlib/x64/Ref.o))
+
+(cram
+ (applies_to implicit_calls_linux)
+ (enabled_if (= %{system} "linux"))
+ (deps
+  ../../virtual_machine/lama.exe
+  ../../runtime/x32/runtime.a
+  ../../runtime/x32/Std.i
+  ../../runtime32/runtime.a
+  ../../runtime32/Std.i
+  ../../stdlib/x64/Array.i
+  ../../stdlib/x64/Array.bc
+  ../../stdlib/x64/Collection.i
+  ../../stdlib/x64/Collection.bc
+  ../../stdlib/x64/Data.i
+  ../../stdlib/x64/Data.bc
+  ../../stdlib/x64/Fun.i
+  ../../stdlib/x64/Fun.bc
+  ../../stdlib/x64/Lazy.i
+  ../../stdlib/x64/Lazy.bc
+  ../../stdlib/x64/List.i
+  ../../stdlib/x64/List.bc
+  ../../stdlib/x64/Matcher.i
+  ../../stdlib/x64/Matcher.bc
+  ../../stdlib/x64/Ostap.i
+  ../../stdlib/x64/Ostap.bc
+  ../../stdlib/x64/Ref.i
+  ../../stdlib/x64/Ref.bc
+  ../../stdlib/x32/Array.i
+  ../../stdlib/x32/Array.o
+  ../../stdlib/x32/Collection.i
+  ../../stdlib/x32/Collection.o
+  ../../stdlib/x32/Data.i
+  ../../stdlib/x32/Data.o
+  ../../stdlib/x32/Fun.i
+  ../../stdlib/x32/Fun.o
+  ../../stdlib/x32/Lazy.i
+  ../../stdlib/x32/Lazy.o
+  ../../stdlib/x32/List.i
+  ../../stdlib/x32/List.o
+  ../../stdlib/x32/Matcher.i
+  ../../stdlib/x32/Matcher.o
+  ../../stdlib/x32/Ostap.i
+  ../../stdlib/x32/Ostap.o
+  ../../stdlib/x32/Ref.i
+  ../../stdlib/x32/Ref.o
+  ../../stdlib/x32-legacy/Array.i
+  ../../stdlib/x32-legacy/Array.o
+  ../../stdlib/x32-legacy/Collection.i
+  ../../stdlib/x32-legacy/Collection.o
+  ../../stdlib/x32-legacy/Data.i
+  ../../stdlib/x32-legacy/Data.o
+  ../../stdlib/x32-legacy/Fun.i
+  ../../stdlib/x32-legacy/Fun.o
+  ../../stdlib/x32-legacy/Lazy.i
+  ../../stdlib/x32-legacy/Lazy.o
+  ../../stdlib/x32-legacy/List.i
+  ../../stdlib/x32-legacy/List.o
+  ../../stdlib/x32-legacy/Matcher.i
+  ../../stdlib/x32-legacy/Matcher.o
+  ../../stdlib/x32-legacy/Ostap.i
+  ../../stdlib/x32-legacy/Ostap.o
+  ../../stdlib/x32-legacy/Ref.i
+  ../../stdlib/x32-legacy/Ref.o))

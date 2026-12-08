@@ -1,0 +1,9 @@
+-- No definition has the name of a function that "lazy" or "syntax" calls
+fun sequence (a, b) {syntax (a b)}
+var ab = sequence (token ("a"), token ("b")),
+    as = syntax (token ["a"]+ -eof),
+    v  = lazy (printf ("computing\n"); 3);
+printf ("%s\n", parseString (ab, "ab").string);
+printf ("%s\n", parseString (as, "aaa").string);
+printf ("%d\n", force (v));
+printf ("%d\n", force (v))

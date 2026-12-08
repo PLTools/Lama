@@ -179,6 +179,20 @@ second source file or mode option, a missing argument of an option, "\texttt{-m3
 is not of the form "$name$\texttt{.lama}"), a file that can not be read or written (for example, "\texttt{Error:\ p.lama:\ No such file or
 directory}"), and a failure of the assembler or the linker, which report the problem themselves before.
 
+A warning is about a program which the driver compiles all the same, as it is: it does not stop the driver, and it does not change the
+exit code. It is reported on the standard error stream as soon as it is found, before the program runs in the interpreter modes, in the
+form of an error with a position:
+\begin{lstlisting}[language={},basicstyle=\small\ttfamily]
+    Warning: $message$ at $file$:$line$:$column$
+\end{lstlisting}
+Each warning is reported once, in every mode. The compiler warns about an expression "\lstinline|lazy|" or "\lstinline|syntax|" which
+calls a definition of the program instead of a function of "\lstinline|Lazy|" or "\lstinline|Ostap|" (see Chapter~\ref{sec:extensions}),
+at its keyword, for example
+\begin{lstlisting}[language={},basicstyle=\scriptsize\ttfamily]
+    Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at p.lama:7:3
+\end{lstlisting}
+(The message about an ignored "\texttt{-o}", see Section~\ref{sec:driver:options}, has a form of its own.)
+
 A run-time failure of a program (see Chapter~\ref{sec:stdlib} for "\lstinline|failure|" and "\lstinline|assert|"; a match failure, a call
 with a wrong number of arguments and so on) is reported in the same way in every mode, in the native code, in the virtual machine and in the
 interpreter modes: the output of the program so far, then the line "\texttt{***\ FAILURE:\ $message$}" on the standard error stream, and the
