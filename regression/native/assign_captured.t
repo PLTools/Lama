@@ -13,22 +13,22 @@ An argument of the enclosing function, assigned in a nested function:
   > write (counter (0) ())
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime argument.lama < /dev/null
-  Error: the variable "n" is captured by the function and can not be assigned in it at (2, 17)
+  Error: the variable "n" is captured by the function and can not be assigned in it at argument.lama:2:17
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime argument.lama < /dev/null
-  Error: the variable "n" is captured by the function and can not be assigned in it at (2, 17)
+  Error: the variable "n" is captured by the function and can not be assigned in it at argument.lama:2:17
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b argument.lama
-  Error: the variable "n" is captured by the function and can not be assigned in it at (2, 17)
+  Error: the variable "n" is captured by the function and can not be assigned in it at argument.lama:2:17
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime argument.lama -o argument
-  Error: the variable "n" is captured by the function and can not be assigned in it at (2, 17)
+  Error: the variable "n" is captured by the function and can not be assigned in it at argument.lama:2:17
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime argument.lama -o argument
-  Error: the variable "n" is captured by the function and can not be assigned in it at (2, 17)
+  Error: the variable "n" is captured by the function and can not be assigned in it at argument.lama:2:17
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime argument.lama -o argument
-  Error: the variable "n" is captured by the function and can not be assigned in it at (2, 17)
+  Error: the variable "n" is captured by the function and can not be assigned in it at argument.lama:2:17
   [255]
 
 A local variable of the enclosing function, assigned in a lambda:
@@ -42,22 +42,22 @@ A local variable of the enclosing function, assigned in a lambda:
   > write (f ())
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime local.lama < /dev/null
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 13)
+  Error: the variable "x" is captured by the function and can not be assigned in it at local.lama:3:13
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime local.lama < /dev/null
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 13)
+  Error: the variable "x" is captured by the function and can not be assigned in it at local.lama:3:13
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b local.lama
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 13)
+  Error: the variable "x" is captured by the function and can not be assigned in it at local.lama:3:13
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime local.lama -o local
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 13)
+  Error: the variable "x" is captured by the function and can not be assigned in it at local.lama:3:13
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime local.lama -o local
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 13)
+  Error: the variable "x" is captured by the function and can not be assigned in it at local.lama:3:13
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime local.lama -o local
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 13)
+  Error: the variable "x" is captured by the function and can not be assigned in it at local.lama:3:13
   [255]
 
 A variable captured through an enclosing function, assigned two levels below the function that
@@ -76,22 +76,22 @@ defines it:
   > write (f (1))
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime nested.lama < /dev/null
-  Error: the variable "x" is captured by the function and can not be assigned in it at (4, 7)
+  Error: the variable "x" is captured by the function and can not be assigned in it at nested.lama:4:7
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime nested.lama < /dev/null
-  Error: the variable "x" is captured by the function and can not be assigned in it at (4, 7)
+  Error: the variable "x" is captured by the function and can not be assigned in it at nested.lama:4:7
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b nested.lama
-  Error: the variable "x" is captured by the function and can not be assigned in it at (4, 7)
+  Error: the variable "x" is captured by the function and can not be assigned in it at nested.lama:4:7
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime nested.lama -o nested
-  Error: the variable "x" is captured by the function and can not be assigned in it at (4, 7)
+  Error: the variable "x" is captured by the function and can not be assigned in it at nested.lama:4:7
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime nested.lama -o nested
-  Error: the variable "x" is captured by the function and can not be assigned in it at (4, 7)
+  Error: the variable "x" is captured by the function and can not be assigned in it at nested.lama:4:7
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime nested.lama -o nested
-  Error: the variable "x" is captured by the function and can not be assigned in it at (4, 7)
+  Error: the variable "x" is captured by the function and can not be assigned in it at nested.lama:4:7
   [255]
 
 A captured variable in a reference which is an "if", assigned in a lambda:
@@ -104,22 +104,22 @@ A captured variable in a reference which is an "if", assigned in a lambda:
   > f () (1)
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime indirect.lama < /dev/null
-  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  Error: the variable "n" is captured by the function and can not be assigned in it at indirect.lama:3:23
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime indirect.lama < /dev/null
-  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  Error: the variable "n" is captured by the function and can not be assigned in it at indirect.lama:3:23
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b indirect.lama
-  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  Error: the variable "n" is captured by the function and can not be assigned in it at indirect.lama:3:23
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime indirect.lama -o indirect
-  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  Error: the variable "n" is captured by the function and can not be assigned in it at indirect.lama:3:23
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime indirect.lama -o indirect
-  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  Error: the variable "n" is captured by the function and can not be assigned in it at indirect.lama:3:23
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime indirect.lama -o indirect
-  Error: the variable "n" is captured by the function and can not be assigned in it at (3, 23)
+  Error: the variable "n" is captured by the function and can not be assigned in it at indirect.lama:3:23
   [255]
 
 A name of a pattern, assigned in a lambda:
@@ -130,22 +130,22 @@ A name of a pattern, assigned in a lambda:
   > esac
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime pattern.lama < /dev/null
-  Error: the variable "b" is captured by the function and can not be assigned in it at (2, 30)
+  Error: the variable "b" is captured by the function and can not be assigned in it at pattern.lama:2:30
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime pattern.lama < /dev/null
-  Error: the variable "b" is captured by the function and can not be assigned in it at (2, 30)
+  Error: the variable "b" is captured by the function and can not be assigned in it at pattern.lama:2:30
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b pattern.lama
-  Error: the variable "b" is captured by the function and can not be assigned in it at (2, 30)
+  Error: the variable "b" is captured by the function and can not be assigned in it at pattern.lama:2:30
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime pattern.lama -o pattern
-  Error: the variable "b" is captured by the function and can not be assigned in it at (2, 30)
+  Error: the variable "b" is captured by the function and can not be assigned in it at pattern.lama:2:30
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime pattern.lama -o pattern
-  Error: the variable "b" is captured by the function and can not be assigned in it at (2, 30)
+  Error: the variable "b" is captured by the function and can not be assigned in it at pattern.lama:2:30
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime pattern.lama -o pattern
-  Error: the variable "b" is captured by the function and can not be assigned in it at (2, 30)
+  Error: the variable "b" is captured by the function and can not be assigned in it at pattern.lama:2:30
   [255]
 
 A variable of a local scope of the top level (not a global one), assigned in a function:
@@ -159,20 +159,20 @@ A variable of a local scope of the top level (not a global one), assigned in a f
   > fi
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime toplocal.lama < /dev/null
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 14)
+  Error: the variable "x" is captured by the function and can not be assigned in it at toplocal.lama:3:14
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime toplocal.lama < /dev/null
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 14)
+  Error: the variable "x" is captured by the function and can not be assigned in it at toplocal.lama:3:14
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b toplocal.lama
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 14)
+  Error: the variable "x" is captured by the function and can not be assigned in it at toplocal.lama:3:14
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime toplocal.lama -o toplocal
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 14)
+  Error: the variable "x" is captured by the function and can not be assigned in it at toplocal.lama:3:14
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime toplocal.lama -o toplocal
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 14)
+  Error: the variable "x" is captured by the function and can not be assigned in it at toplocal.lama:3:14
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime toplocal.lama -o toplocal
-  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 14)
+  Error: the variable "x" is captured by the function and can not be assigned in it at toplocal.lama:3:14
   [255]

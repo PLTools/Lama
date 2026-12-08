@@ -172,5 +172,5 @@ Only Foo of d2 has bar:
   $ lamac -I d2 -I d1 bar.lama && ./bar
   3
   $ lamac -I d1 -I d2 bar.lama
-  Error: undefined name "bar" at (2, 8)
+  Error: undefined name "bar" at bar.lama:2:8
   [255]

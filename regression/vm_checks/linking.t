@@ -46,7 +46,7 @@ linker reports the clash ("multiple definition of `Llength'").
   > public fun length (x) { 0 }
   > EOF
   $ lamac -b U.lama
-  Error: public name "length" is already defined in unit Std at (1, 12)
+  Error: public name "length" is already defined in unit Std at U.lama:1:12
   [255]
 
 Nor the name of a public symbol of another unit.

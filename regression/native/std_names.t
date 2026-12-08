@@ -21,17 +21,17 @@ A function, the variable and an infix operator of Std:
   > write (length (1))
   > EOF
   $ compile pub_fun
-  Error: public name "length" is already defined in unit Std at (1, 12)
+  Error: public name "length" is already defined in unit Std at pub_fun.lama:1:12
   x64: 255
-  Error: public name "length" is already defined in unit Std at (1, 12)
+  Error: public name "length" is already defined in unit Std at pub_fun.lama:1:12
   x32: 255
-  Error: public name "length" is already defined in unit Std at (1, 12)
+  Error: public name "length" is already defined in unit Std at pub_fun.lama:1:12
   x32-legacy: 255
-  Error: public name "length" is already defined in unit Std at (1, 12)
+  Error: public name "length" is already defined in unit Std at pub_fun.lama:1:12
   -b: 255
-  Error: public name "length" is already defined in unit Std at (1, 12)
+  Error: public name "length" is already defined in unit Std at pub_fun.lama:1:12
   -s: 255
-  Error: public name "length" is already defined in unit Std at (1, 12)
+  Error: public name "length" is already defined in unit Std at pub_fun.lama:1:12
   -i: 255
   $ cat > pub_var.lama <<'EOF'
   > var x = 1;
@@ -39,34 +39,34 @@ A function, the variable and an infix operator of Std:
   > write (sysargs)
   > EOF
   $ compile pub_var
-  Error: public name "sysargs" is already defined in unit Std at (2, 15)
+  Error: public name "sysargs" is already defined in unit Std at pub_var.lama:2:15
   x64: 255
-  Error: public name "sysargs" is already defined in unit Std at (2, 15)
+  Error: public name "sysargs" is already defined in unit Std at pub_var.lama:2:15
   x32: 255
-  Error: public name "sysargs" is already defined in unit Std at (2, 15)
+  Error: public name "sysargs" is already defined in unit Std at pub_var.lama:2:15
   x32-legacy: 255
-  Error: public name "sysargs" is already defined in unit Std at (2, 15)
+  Error: public name "sysargs" is already defined in unit Std at pub_var.lama:2:15
   -b: 255
-  Error: public name "sysargs" is already defined in unit Std at (2, 15)
+  Error: public name "sysargs" is already defined in unit Std at pub_var.lama:2:15
   -s: 255
-  Error: public name "sysargs" is already defined in unit Std at (2, 15)
+  Error: public name "sysargs" is already defined in unit Std at pub_var.lama:2:15
   -i: 255
   $ cat > pub_infix.lama <<'EOF'
   > public infixl ++ before + (x, y) { x * 10 + y }
   > write (1 ++ 2 + 3)
   > EOF
   $ compile pub_infix
-  Error: public name "infix ++" is already defined in unit Std at (1, 15)
+  Error: public name "infix ++" is already defined in unit Std at pub_infix.lama:1:15
   x64: 255
-  Error: public name "infix ++" is already defined in unit Std at (1, 15)
+  Error: public name "infix ++" is already defined in unit Std at pub_infix.lama:1:15
   x32: 255
-  Error: public name "infix ++" is already defined in unit Std at (1, 15)
+  Error: public name "infix ++" is already defined in unit Std at pub_infix.lama:1:15
   x32-legacy: 255
-  Error: public name "infix ++" is already defined in unit Std at (1, 15)
+  Error: public name "infix ++" is already defined in unit Std at pub_infix.lama:1:15
   -b: 255
-  Error: public name "infix ++" is already defined in unit Std at (1, 15)
+  Error: public name "infix ++" is already defined in unit Std at pub_infix.lama:1:15
   -s: 255
-  Error: public name "infix ++" is already defined in unit Std at (1, 15)
+  Error: public name "infix ++" is already defined in unit Std at pub_infix.lama:1:15
   -i: 255
 
 The same for a public name of another unit that the program imports:
@@ -82,17 +82,17 @@ The same for a public name of another unit that the program imports:
   > write (len (1))
   > EOF
   $ compile pub_import
-  Error: public name "len" is already defined in unit ArgsLib at (2, 12)
+  Error: public name "len" is already defined in unit ArgsLib at pub_import.lama:2:12
   x64: 255
-  Error: public name "len" is already defined in unit ArgsLib at (2, 12)
+  Error: public name "len" is already defined in unit ArgsLib at pub_import.lama:2:12
   x32: 255
-  Error: public name "len" is already defined in unit ArgsLib at (2, 12)
+  Error: public name "len" is already defined in unit ArgsLib at pub_import.lama:2:12
   x32-legacy: 255
-  Error: public name "len" is already defined in unit ArgsLib at (2, 12)
+  Error: public name "len" is already defined in unit ArgsLib at pub_import.lama:2:12
   -b: 255
-  Error: public name "len" is already defined in unit ArgsLib at (2, 12)
+  Error: public name "len" is already defined in unit ArgsLib at pub_import.lama:2:12
   -s: 255
-  Error: public name "len" is already defined in unit ArgsLib at (2, 12)
+  Error: public name "len" is already defined in unit ArgsLib at pub_import.lama:2:12
   -i: 255
 
 A public external variable is not a definition: it exports the variable of Std again.

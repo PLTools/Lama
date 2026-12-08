@@ -14,59 +14,59 @@ error comes before linking, so the x86-32 targets need no runtime of their own h
 Fewer arguments and more:
 
   $ compile call_few
-  Error: function "f" expects 2 arguments, 1 given at (2, 8)
+  Error: function "f" expects 2 arguments, 1 given at call_few.lama:2:8
   x64: 255
-  Error: function "f" expects 2 arguments, 1 given at (2, 8)
+  Error: function "f" expects 2 arguments, 1 given at call_few.lama:2:8
   x32: 255
-  Error: function "f" expects 2 arguments, 1 given at (2, 8)
+  Error: function "f" expects 2 arguments, 1 given at call_few.lama:2:8
   x32-legacy: 255
-  Error: function "f" expects 2 arguments, 1 given at (2, 8)
+  Error: function "f" expects 2 arguments, 1 given at call_few.lama:2:8
   -b: 255
-  Error: function "f" expects 2 arguments, 1 given at (2, 8)
+  Error: function "f" expects 2 arguments, 1 given at call_few.lama:2:8
   -s: 255
-  Error: function "f" expects 2 arguments, 1 given at (2, 8)
+  Error: function "f" expects 2 arguments, 1 given at call_few.lama:2:8
   -i: 255
   $ compile call_many
-  Error: function "g" expects 1 argument, 2 given at (2, 8)
+  Error: function "g" expects 1 argument, 2 given at call_many.lama:2:8
   x64: 255
-  Error: function "g" expects 1 argument, 2 given at (2, 8)
+  Error: function "g" expects 1 argument, 2 given at call_many.lama:2:8
   x32: 255
-  Error: function "g" expects 1 argument, 2 given at (2, 8)
+  Error: function "g" expects 1 argument, 2 given at call_many.lama:2:8
   x32-legacy: 255
-  Error: function "g" expects 1 argument, 2 given at (2, 8)
+  Error: function "g" expects 1 argument, 2 given at call_many.lama:2:8
   -b: 255
-  Error: function "g" expects 1 argument, 2 given at (2, 8)
+  Error: function "g" expects 1 argument, 2 given at call_many.lama:2:8
   -s: 255
-  Error: function "g" expects 1 argument, 2 given at (2, 8)
+  Error: function "g" expects 1 argument, 2 given at call_many.lama:2:8
   -i: 255
 
 A nested function, which the compiler calls through a closure, and a call written as x.f:
 
   $ compile call_nested
-  Error: function "inner" expects 2 arguments, 1 given at (4, 3)
+  Error: function "inner" expects 2 arguments, 1 given at call_nested.lama:4:3
   x64: 255
-  Error: function "inner" expects 2 arguments, 1 given at (4, 3)
+  Error: function "inner" expects 2 arguments, 1 given at call_nested.lama:4:3
   x32: 255
-  Error: function "inner" expects 2 arguments, 1 given at (4, 3)
+  Error: function "inner" expects 2 arguments, 1 given at call_nested.lama:4:3
   x32-legacy: 255
-  Error: function "inner" expects 2 arguments, 1 given at (4, 3)
+  Error: function "inner" expects 2 arguments, 1 given at call_nested.lama:4:3
   -b: 255
-  Error: function "inner" expects 2 arguments, 1 given at (4, 3)
+  Error: function "inner" expects 2 arguments, 1 given at call_nested.lama:4:3
   -s: 255
-  Error: function "inner" expects 2 arguments, 1 given at (4, 3)
+  Error: function "inner" expects 2 arguments, 1 given at call_nested.lama:4:3
   -i: 255
   $ compile call_method
-  Error: function "add" expects 2 arguments, 1 given at (3, 10)
+  Error: function "add" expects 2 arguments, 1 given at call_method.lama:3:10
   x64: 255
-  Error: function "add" expects 2 arguments, 1 given at (3, 10)
+  Error: function "add" expects 2 arguments, 1 given at call_method.lama:3:10
   x32: 255
-  Error: function "add" expects 2 arguments, 1 given at (3, 10)
+  Error: function "add" expects 2 arguments, 1 given at call_method.lama:3:10
   x32-legacy: 255
-  Error: function "add" expects 2 arguments, 1 given at (3, 10)
+  Error: function "add" expects 2 arguments, 1 given at call_method.lama:3:10
   -b: 255
-  Error: function "add" expects 2 arguments, 1 given at (3, 10)
+  Error: function "add" expects 2 arguments, 1 given at call_method.lama:3:10
   -s: 255
-  Error: function "add" expects 2 arguments, 1 given at (3, 10)
+  Error: function "add" expects 2 arguments, 1 given at call_method.lama:3:10
   -i: 255
 
 A call of a closure is checked when it runs: the output so far, then the failure, exit code 255. The
