@@ -1467,12 +1467,17 @@ let genasm cmd prog =
         (fun (s, v) ->
           Meta (Printf.sprintf "%s:\t.string\t%s" (env#prefixed v) (asm_string s)))
         env#strings
+    (* The words are aligned: they follow the string constants here, and the section of the global
+       area follows other data in the executable. The prologue of every function copies the filler
+       with rep movs, which is much slower from an unaligned address *)
     @ [
+        Meta (Printf.sprintf "\t.balign\t%d" word_size);
         Meta (env#prefixed "init" ^ ":\t.quad 0");
         Meta
           (match env#mode.target_os with
           | Darwin -> "\t.section __DATA, custom_data, regular, no_dead_strip"
           | Linux -> "\t.section custom_data,\"aw\",@progbits");
+        Meta (Printf.sprintf "\t.balign\t%d" word_size);
         Meta
           (Printf.sprintf "%s:\t.fill\t%d, 8, 1" (env#prefixed "filler")
              env#max_locals_size);

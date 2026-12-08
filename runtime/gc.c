@@ -32,8 +32,8 @@ static bool gc_disabled;
 uintptr_t __gc_stack_top = 0, __gc_stack_bottom = 0;
 #ifdef LAMA_ENV
 #ifdef __linux__
-// declared as bytes: the section is not necessarily word-aligned (the compiler emits it without
-// alignment, so it may follow the program's string constants)
+// declared as bytes: the section is not necessarily word-aligned (the compiler aligns it, but older
+// compilers emitted it without alignment, so it may follow the program's string constants)
 extern char __start_custom_data[], __stop_custom_data[];
 #elif defined(__APPLE__)
 extern char __start_custom_data[] __asm("section$start$__DATA$custom_data");
