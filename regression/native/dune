@@ -69,7 +69,7 @@
   ../../stdlib/x32-legacy/Ref.o))
 
 (cram
- (applies_to names_linux)
+ (applies_to names_linux modules_linux)
  (enabled_if (= %{system} "linux"))
  (deps
   ../../virtual_machine/lama.exe

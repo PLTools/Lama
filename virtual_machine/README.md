@@ -36,6 +36,7 @@ or a unit name:
 
 When a `.bc` path is used, its directory is added as the first unit search path.
 When a unit name is used, the VM searches only the paths passed with `-I`.
+The `-I` paths are searched in the order of the options; the first path that has a unit is taken.
 
 You can also add directories to the list of searched paths for imported modules:
 
