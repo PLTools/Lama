@@ -23,16 +23,18 @@ operators from \textsc{Algol-68}~\cite{A68}; \textsc{Haskell}~\cite{haskell} and
 mentioned as other languages of inspiration.
 
 The main purpose of \lama is to present a repertoire of constructs with certain runtime behavior and
-relevant implementation techniques. The lack of a type system (a vital feature for a real-word language
-for software engineering) is an intensional decision which allows to show the unchained diversity
+relevant implementation techniques. The lack of a type system (a vital feature for a real-world language
+for software engineering) is an intentional decision which allows to show the unchained diversity
 of runtime behaviors, including those which a typical type system is called to prevent. On the other hand
 the language can be used in future as a raw substrate to apply various ways of software verification (including
 type systems) on.
 
-The current implementation contains a native code compiler for \textsc{x86-64}, written
-in \textsc{OCaml}, a runtime library with garbage-collection support, written in \textsc{C}, and a small
+The current implementation contains native code compilers, written in \textsc{OCaml}, for \textsc{x86-64}
+(\textsc{GNU/Linux} and \textsc{macOS}) and for \textsc{x86-32} (\textsc{GNU/Linux} only, with either the current runtime library
+or a legacy one), a runtime library with garbage-collection support, written in \textsc{C}, and a small
 standard library, written in \lama itself.
 
 In addition, a source-level reference interpreter is implemented as well as a compiler to a small
 stack machine. The stack machine code can in turn be either interpreted on a stack machine interpreter, or
-used as an intermediate representation by the native code compiler.
+used as an intermediate representation by the native code compilers and by a compiler into a bytecode, which
+is executed by a virtual machine written in \textsc{C}. Chapter~\ref{sec:driver} describes how these modes are selected.

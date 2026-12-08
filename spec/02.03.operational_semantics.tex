@@ -13,8 +13,8 @@ used to handle the semantics of other syntactic categories.
 
 \subsection{States, Worlds and Configurations}
 
-A configuration is a triple of a \emph{state}, a \emph{memory}, and a \emph{world}. A world is an abstract entity to accomodate side-effects
-potentially performed as the execution of a program proceeds, and a memory is a patrial function which maps \emph{locations} to
+A configuration is a triple of a \emph{state}, a \emph{memory}, and a \emph{world}. A world is an abstract entity to accommodate side-effects
+potentially performed as the execution of a program proceeds, and a memory is a partial function which maps \emph{locations} to
 \emph{composite values} (arrays, S-expressions, and closures).
 
 A state is a pair
@@ -51,7 +51,7 @@ and to reassign a variable to another value:
   \inbr{\sigma_g,\,\epsilon}\,[x\gets v] & = &\inbr{\sigma_g\,[x\gets v],\,\epsilon}\\[2mm]
   \inbr{\sigma_g,\,\inbr{S,\,\sigma}\circ ss}\,[x\gets v]  & = & \left\{\begin{array}{rcl}
                                                                           \inbr{\sigma_g,\,\inbr{S,\,\sigma\,[x\gets v]}\circ ss} &,& x\in S\\[1mm]
-                                                                          \inbr{\sigma^\prime_g,\,\inbr{S,\,\sigma}\circ ss^\prime}\,x &,&x\not\in S\\
+                                                                          \inbr{\sigma^\prime_g,\,\inbr{S,\,\sigma}\circ ss^\prime} &,&x\not\in S\\
                                                                                                                                     & &\inbr{\sigma^\prime_g,\,ss^\prime}=\inbr{\sigma_g,\,ss}\,[x\gets v]
                                                                         \end{array}
                                                                  \right.
@@ -60,7 +60,7 @@ and to reassign a variable to another value:
 
 \subsection{Expressions}
 
-To give the semantics for the expressions we introduce a supplementary transition ``$\xRightarrow{}^*$'', which described a left-to-right computation
+To give the semantics for the expressions we introduce a supplementary transition ``$\xRightarrow{}^*$'', which describes a left-to-right computation
 of the \emph{list} of expressions and results, correspondingly, in a final configuration and a \emph{list} of values:
 
 \setarrow{\xRightarrow}
@@ -73,7 +73,7 @@ of the \emph{list} of expressions and results, correspondingly, in a final confi
       {\trans{c}{e\circ\omega}{\inbr{c^{\prime\prime},\,v\circ\psi}}}\ruleno{Expr$^*$} 
 \]
 
-Operational semantics for core expressions is given in Fig.~\ref{semantics:core}. Note, the semantics of binary expressions is
+Operational semantics for core expressions is given in Fig.~\ref{semantics:core}. Note, the semantics of binary expressions ``$l\otimes r$'' is
 given in terms of a primitive ``$\oplus$'', which is left undefined. The concrete semantics of binary operators is
 given in Section~\ref{sec:expressions}.
 
@@ -90,7 +90,7 @@ given in Section~\ref{sec:expressions}.
 \]
 \[
 \trule{\setsubarrow{\hskip-0,3em^*\hskip0.3em}\trans{c}{l\circ r}{\inbr{c^\prime,\,w\circ v}}}
-      {\trans{c}{l\oplus r}{\inbr{c^\prime,\,w\otimes v}}}\ruleno{Binop}
+      {\trans{c}{l\otimes r}{\inbr{c^\prime,\,w\oplus v}}}\ruleno{Binop}
 \]\vskip1mm
 \[
 \trans{c}{\llang{skip}}{\inbr{c,\,\bot}}\ruleno{Skip}
@@ -129,7 +129,7 @@ given in Section~\ref{sec:expressions}.
 
 \subsubsection{Arrays and S-expressions}
 
-Arrays and S-expressions allow to manipulate \emph{composite valuues} which are kept in \emph{memory}. A memory is a partial function $m$
+Arrays and S-expressions allow to manipulate \emph{composite values} which are kept in \emph{memory}. A memory is a partial function $m$
 which maps \emph{locations} into composite values. Locations are abstractions of real-world memory addresses; the set of locations
 is considered to be linearly ordered. We define the following primitive
 
@@ -146,7 +146,7 @@ Arrays are represented as pairs
 \inbr{n,\,f}
 \]
 
-where $n\in\mathbb N$ is a lengths and $f : \mathbb{N}\to\mathcal{V}$~--- element function which maps indices into values. It is assumed, that
+where $n\in\mathbb N$ is a length and $f : \mathbb{N}\to\mathcal{V}$~--- element function which maps indices into values. It is assumed, that
 $\primi{dom}{f}=[0\dots n-1]$.
 
 S-expressions are represented as pairs
@@ -155,7 +155,7 @@ S-expressions are represented as pairs
 \inbr{t,\,s}
 \]
 
-where $t$ is a \emph{tag} and $s$ is an array of subexpressions. The semantics of arrays and subexpressions is given in Fig.~\ref{semantics:arrays}.
+where $t$ is a \emph{tag} and $s$ is an array of subvalues. The semantics of arrays and S-expressions is given in Fig.~\ref{semantics:arrays}.
 
 \begin{figure}
   \setsubarrow{}
@@ -163,7 +163,7 @@ where $t$ is a \emph{tag} and $s$ is an array of subexpressions. The semantics o
   \trule{\setsubarrow{\hskip-0,3em^*\hskip0.3em}
          \begin{array}{c}
            \trans{c}{e_1\circ\dots\circ e_k}{\inbr{\inbr{s,\,m,\,w}, v_1\circ\dots\circ v_k}}\\[2mm]
-           \inbr{l,\,m^\prime}=\primi{new}{m\,\inbr{k-1,\,i\mapsto v_{i+1}}}
+           \inbr{l,\,m^\prime}=\primi{new}{m\,\inbr{k,\,i\mapsto v_{i+1}}}
          \end{array}
         }
         {\trans{c}{\llang{[$e_1,\dots,e_k$]}}{\inbr{\inbr{s,\,m^\prime,\,w},\,l}}}\ruleno{Array}
@@ -172,7 +172,7 @@ where $t$ is a \emph{tag} and $s$ is an array of subexpressions. The semantics o
   \trule{\setsubarrow{\hskip-0,3em^*\hskip0.3em}
          \begin{array}{c}
            \trans{c}{e_1\circ\dots\circ e_k}{\inbr{\inbr{s,\,m,\,w}, v_1\circ\dots\circ v_k}}\\[2mm]
-           \inbr{l,\,m^\prime}=\primi{new}{m\,\inbr{t,\,\inbr{k-1,\,i\mapsto v_{i+1}}}}
+           \inbr{l,\,m^\prime}=\primi{new}{m\,\inbr{t,\,\inbr{k,\,i\mapsto v_{i+1}}}}
          \end{array}
         }
         {\trans{c}{\llang{$t\,$($e_1,\dots,e_k$)}}{\inbr{\inbr{s,\,m^\prime,\,w},\,l}}}\ruleno{Sexp}  
@@ -221,4 +221,7 @@ where $t$ is a \emph{tag} and $s$ is an array of subexpressions. The semantics o
 \subsubsection{Declarations}
 
 \subsubsection{Functions and Closures}
+
+A closure keeps a copy of the local scopes of the enclosing functions, made when the closure is created: it does not share the local
+variables with the enclosing functions, only the global ones (see Section~\ref{sec:scope_expressions}).
 
