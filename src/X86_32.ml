@@ -140,15 +140,19 @@ let compile cmd env imports code =
   let gc_stack_top = M "__gc_stack_top" in
   let set_gc_stack_top = [Lea (I (- word_size, esp), eax); Mov (eax, gc_stack_top)] in
   let reset_gc_stack_top = [Mov (L 0, gc_stack_top)] in
-  (* Before a call of a closure: the closure may be one of a variadic function of the runtime, whose
-     wrapper in printf.S takes the number of the arguments from %ecx. A tail call of a closure also
-     points __gc_stack_top above the arguments, which are the parameters of the C function if the
-     closure is one of the runtime (a non-tail call sets it before pushing them) *)
+  (* Every call that call and callc make, of a function by its name (of the program or of the
+     runtime) or of a closure, tail or not, passes the number of its arguments in %ecx, as the x86-64
+     code does in %r11: the prologue of a Lama function checks it (see BEGIN), the wrappers of the
+     variadic functions of the shared runtime in printf.S take it, a function written in C ignores
+     it. %ecx is a register of the symbolic stack: it is set after the arguments are pushed, right
+     before the call or the jump *)
+  let argc n = [Mov (L n, ecx)] in
+  (* Before a call of a closure. In the shared runtime, a tail call of a closure also points
+     __gc_stack_top above the arguments, which are the parameters of the C function if the closure is
+     one of the runtime (a non-tail call sets it before pushing them) *)
   let closure_call_setup n ~tail =
-    if legacy then []
-    else
-      (if tail then [Lea (I (word_size * n, esp), ecx); Mov (ecx, gc_stack_top)] else []) @
-      [Mov (L n, ecx)]
+    (if tail && not legacy then [Lea (I (word_size * n, esp), ecx); Mov (ecx, gc_stack_top)] else []) @
+    argc n
   in
   let runtime_functions =
     if legacy then []
@@ -206,22 +210,16 @@ let compile cmd env imports code =
           let env, pushs   = push_args env [] n in
           let pushs        = List.rev pushs     in
           let closure, env = env#pop            in
-          if legacy
-          then
-            let call_closure =
-              if on_stack closure
-              then [Mov (closure, edx); Mov (edx, eax); CallI eax]
-              else [Mov (closure, edx); CallI closure]
-            in
-            env, pushr @ pushs @ call_closure @ [Binop ("+", L (word_size * List.length pushs), esp)] @ (List.rev popr)
-          else
-            (* the closure may be one of a function of the runtime: as for a direct call of one,
-               __gc_stack_top is set before the arguments are pushed *)
-            env,
-            pushr @ set_gc_stack_top @ pushs @
-            [Mov (closure, edx)] @ closure_call_setup n ~tail:false @
-            [CallI edx; Binop ("+", L (word_size * List.length pushs), esp)] @
-            reset_gc_stack_top @ (List.rev popr)
+          (* in the shared runtime, the closure may be one of a function of the runtime: as for a
+             direct call of one, __gc_stack_top is set before the arguments are pushed *)
+          let set_top, reset_top =
+            if legacy then [], [] else set_gc_stack_top, reset_gc_stack_top
+          in
+          env,
+          pushr @ set_top @ pushs @
+          [Mov (closure, edx)] @ closure_call_setup n ~tail:false @
+          [CallI edx; Binop ("+", L (word_size * List.length pushs), esp)] @
+          reset_top @ (List.rev popr)
         in
         let y, env = env#allocate in env, code @ [Mov (eax, y)]
       )
@@ -243,7 +241,7 @@ let compile cmd env imports code =
         in
         let env, pushs = push_args env [] n in
         let _, env = env#allocate in
-        env, pushs @ [Mov (ebp, esp); Pop (ebp)] @ (if env#has_closure then [Pop ebx] else []) @ [Jmp f]
+        env, pushs @ [Mov (ebp, esp); Pop (ebp)] @ (if env#has_closure then [Pop ebx] else []) @ argc n @ [Jmp f]
       )
       else (
         let pushr, popr =
@@ -267,9 +265,9 @@ let compile cmd env imports code =
                 | "Bsta"   -> pushs
                 | _        -> List.rev pushs
               in
-              pushs @ [Call f; Binop ("+", L (word_size * List.length pushs), esp)]
+              pushs @ argc n @ [Call f; Binop ("+", L (word_size * List.length pushs), esp)]
             else if not runtime_call
-            then List.rev pushs @ [Call f; Binop ("+", L (word_size * n), esp)]
+            then List.rev pushs @ argc n @ [Call f; Binop ("+", L (word_size * n), esp)]
             else if List.mem f X86_64.safepoint_functions
             then
               (* the arguments stay above __gc_stack_top, where the GC sees them; the function gets
@@ -280,18 +278,11 @@ let compile cmd env imports code =
                 else if f = labeled_builtin "array" || f = labeled_builtin "sexp" then [Push (L (box n))]
                 else []
               in
-              List.rev pushs @ set_gc_stack_top @ [Mov (esp, eax)] @ count @
-              [Push eax; Call f; Binop ("+", L (word_size * (n + List.length count + 1)), esp)] @
+              List.rev pushs @ set_gc_stack_top @ [Mov (esp, eax)] @ count @ [Push eax] @ argc n @
+              [Call f; Binop ("+", L (word_size * (n + List.length count + 1)), esp)] @
               reset_gc_stack_top
             else
-              (* the wrappers of the variadic functions in printf.S get the number of all the
-                 arguments in %ecx, as in a call of a closure *)
-              let argc =
-                match List.assoc_opt f X86_64.vararg_functions with
-                | Some _ -> [Mov (L n, ecx)]
-                | None   -> []
-              in
-              set_gc_stack_top @ List.rev pushs @ argc @
+              set_gc_stack_top @ List.rev pushs @ argc n @
               [Call f; Binop ("+", L (word_size * n), esp)] @ reset_gc_stack_top
           in
           env, pushr @ call @ (List.rev popr)
@@ -537,6 +528,28 @@ let compile cmd env imports code =
                (if names = [] then [] else [Meta (Printf.sprintf "\t.stabn 224,0,0,%s-%s" (labeled scope.elab) asm_f)])
              in
              env#assert_empty_stack;
+             (* a function checks the number of the arguments it is called with, in %ecx (see argc),
+                as on x86-64, except the top-level code of the unit, called from C or by another unit
+                with none. The check is made before the frame is filled, which takes %ecx: failure
+                does not allocate, so the collector, which would scan the frame, does not run *)
+             let env, check_argc =
+               if f = cmd#topname then env, []
+               else
+                 let pattern, env =
+                   env#string "Function %s called with incorrect arguments count. Expected: %d. Actual: %d\n"
+                 in
+                 let name, env = env#string f in
+                 let correct = asm_f ^ "_argc_correct" in
+                 env,
+                 [Binop ("cmp", L nargs, ecx);
+                  CJmp  ("e", correct);
+                  Push   ecx;
+                  Push  (L nargs);
+                  Push   name;
+                  Push   pattern;
+                  Call   "failure";
+                  Label  correct]
+             in
              let has_closure = closure <> [] in
              let env         = env#enter asm_f nargs nlocals has_closure in
              env, [Meta (Printf.sprintf "\t.type %s, @function" asm_f)] @
@@ -565,8 +578,9 @@ let compile cmd env imports code =
                    Meta ("\t.cfi_def_cfa_offset\t" ^ if has_closure then "12" else "8");
                    Meta ("\t.cfi_offset 5, -" ^ if has_closure then "12" else "8");
                    Mov (esp, ebp);
-                   Meta "\t.cfi_def_cfa_register\t5";
-                   Binop ("-", M ("$" ^ env#lsize), esp);
+                   Meta "\t.cfi_def_cfa_register\t5"] @
+                  check_argc @
+                  [Binop ("-", M ("$" ^ env#lsize), esp);
                    Mov (esp, edi);
 	           Mov (M "$filler", esi);
 	           Mov (M ("$" ^ (env#allocated_size)), ecx);

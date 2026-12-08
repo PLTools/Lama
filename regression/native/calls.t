@@ -72,7 +72,7 @@ A nested function, which the compiler calls through a closure, and a call writte
 A call of a closure is checked when it runs: the output so far, then the failure, exit code 255. The
 x86-64 code and the stack machine (-s) name the function as the compiler does, the interpreter (-i)
 by its name in the program, none for a lambda. Here: the x86-64 code and the interpreters; see
-calls_linux.t for the VM.
+calls_linux.t for the VM and the x86-32 code.
 
   $ run () {
   >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime $1.lama -o $1 && ./$1; echo "x64: $?"
@@ -112,6 +112,19 @@ A function held in a variable, a lambda, and a closure held in a parameter named
   -s: 255
   3
   *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  -i: 255
+
+A call of a closure in tail position, which reuses the frame of the caller:
+
+  $ run call_tail
+  2
+  *** FAILURE: Function inc called with incorrect arguments count. Expected: 1. Actual: 2
+  x64: 255
+  2
+  *** FAILURE: Function inc called with incorrect arguments count. Expected: 1. Actual: 2
+  -s: 255
+  2
+  *** FAILURE: Function inc called with incorrect arguments count. Expected: 1. Actual: 2
   -i: 255
 
 An imported function: its number of arguments is not known at compile time, the function checks it

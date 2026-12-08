@@ -1,28 +1,66 @@
-The same as calls.t, for the VM, built on Linux only. A function checks the number of the arguments
-it is called with (BEGIN), a call of a value checks that it is a closure (CALLC): the output so far,
-then the failure, exit code 255. The bytecode has no names of functions.
+The same as calls.t, for the VM and the x86-32 code (-32 with the shared runtime, -m32-legacy with
+the legacy one), built on Linux only. A function checks the number of the arguments it is called
+with: the output so far, then the failure, exit code 255. The bytecode has no names of functions;
+the x86-32 code names them as the x86-64 code does.
 
   $ run () {
   >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b $1.lama && ../../virtual_machine/lama.exe $1.bc; echo "vm: $?"
+  >   ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 $1.lama -o $1 && ./$1; echo "x32: $?"
+  >   ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 $1.lama -o $1 && ./$1; echo "x32-legacy: $?"
   > }
+
+A function held in a variable called with too few arguments, a lambda with too many, a lambda
+held in a parameter, and a closure called in tail position:
 
   $ run call_value
   6
   *** FAILURE: Function called with incorrect arguments count. Expected: 3. Actual: 0
   vm: 255
+  6
+  *** FAILURE: Function g called with incorrect arguments count. Expected: 3. Actual: 0
+  x32: 255
+  6
+  *** FAILURE: Function g called with incorrect arguments count. Expected: 3. Actual: 0
+  x32-legacy: 255
   $ run call_lambda
   31
   *** FAILURE: Function called with incorrect arguments count. Expected: 2. Actual: 3
   vm: 255
+  31
+  *** FAILURE: Function lambda_0_3 called with incorrect arguments count. Expected: 2. Actual: 3
+  x32: 255
+  31
+  *** FAILURE: Function lambda_0_3 called with incorrect arguments count. Expected: 2. Actual: 3
+  x32-legacy: 255
   $ run call_shadow
   3
   *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
   vm: 255
-  $ run call_int
+  3
+  *** FAILURE: Function lambda_1 called with incorrect arguments count. Expected: 1. Actual: 2
+  x32: 255
+  3
+  *** FAILURE: Function lambda_1 called with incorrect arguments count. Expected: 1. Actual: 2
+  x32-legacy: 255
+  $ run call_tail
+  2
+  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  vm: 255
+  2
+  *** FAILURE: Function inc called with incorrect arguments count. Expected: 1. Actual: 2
+  x32: 255
+  2
+  *** FAILURE: Function inc called with incorrect arguments count. Expected: 1. Actual: 2
+  x32-legacy: 255
+
+A call of a value checks that it is a closure (CALLC) in the VM:
+
+  $ for f in call_int call_sexp; do
+  >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b $f.lama && ../../virtual_machine/lama.exe $f.bc; echo "vm: $?"
+  > done
   1
   *** FAILURE: called value is not a function: 5
   vm: 255
-  $ run call_sexp
   2
   *** FAILURE: called value is not a function: A ("b", {1, 2})
   vm: 255
@@ -36,6 +74,21 @@ makes the interface of the module, CallLib.i):
   $ ../../virtual_machine/lama.exe call_import.bc
   3
   *** FAILURE: Function called with incorrect arguments count. Expected: 2. Actual: 1
+  [255]
+
+The x86-32 code: the imported function checks the number of the arguments as on x86-64:
+
+  $ ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 -c CallLib.lama
+  $ ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 -I . call_import.lama -o call_import
+  $ ./call_import
+  3
+  *** FAILURE: Function add called with incorrect arguments count. Expected: 2. Actual: 1
+  [255]
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 -c CallLib.lama
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 -I . call_import.lama -o call_import
+  $ ./call_import
+  3
+  *** FAILURE: Function add called with incorrect arguments count. Expected: 2. Actual: 1
   [255]
 
 A call within a unit with a number of arguments other than that of the function is invalid
