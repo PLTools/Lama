@@ -14,9 +14,9 @@ The assignment operator ":=" can not be redefined, and no infix operator can be 
   > 1 := 2
   > EOF
   $ run constant
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at constant.lama:2:1
   x64: 255
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at constant.lama:2:1
   -i: 255
 
 The minus applies to the element, which is not a reference then:
@@ -26,9 +26,9 @@ The minus applies to the element, which is not a reference then:
   > -a[0] := 5
   > EOF
   $ run negated
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at negated.lama:2:1
   x64: 255
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at negated.lama:2:1
   -i: 255
 
   $ cat > call.lama <<'EOF'
@@ -37,9 +37,9 @@ The minus applies to the element, which is not a reference then:
   >   f () := 3
   > EOF
   $ run call
-  Error: the left side of ":=" is not a reference at (3, 3)
+  Error: the left side of ":=" is not a reference at call.lama:3:3
   x64: 255
-  Error: the left side of ":=" is not a reference at (3, 3)
+  Error: the left side of ":=" is not a reference at call.lama:3:3
   -i: 255
 
   $ cat > binary.lama <<'EOF'
@@ -47,9 +47,9 @@ The minus applies to the element, which is not a reference then:
   > x := a[0] + 1 := 2
   > EOF
   $ run binary
-  Error: the left side of ":=" is not a reference at (2, 6)
+  Error: the left side of ":=" is not a reference at binary.lama:2:6
   x64: 255
-  Error: the left side of ":=" is not a reference at (2, 6)
+  Error: the left side of ":=" is not a reference at binary.lama:2:6
   -i: 255
 
 An assignment is not a reference either:
@@ -59,9 +59,9 @@ An assignment is not a reference either:
   > (x := 1) := 2
   > EOF
   $ run assignment
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at assignment.lama:2:1
   x64: 255
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at assignment.lama:2:1
   -i: 255
 
 Every branch of an "if" or a "case" must be a reference, and an "if" without "else" is not one:
@@ -71,9 +71,9 @@ Every branch of an "if" or a "case" must be a reference, and an "if" without "el
   > write (if c then x else 1 fi := 2)
   > EOF
   $ run branch
-  Error: the left side of ":=" is not a reference at (2, 8)
+  Error: the left side of ":=" is not a reference at branch.lama:2:8
   x64: 255
-  Error: the left side of ":=" is not a reference at (2, 8)
+  Error: the left side of ":=" is not a reference at branch.lama:2:8
   -i: 255
 
   $ cat > case_branch.lama <<'EOF'
@@ -81,9 +81,9 @@ Every branch of an "if" or a "case" must be a reference, and an "if" without "el
   > case c of 1 -> x | _ -> x.length esac := 2
   > EOF
   $ run case_branch
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at case_branch.lama:2:1
   x64: 255
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at case_branch.lama:2:1
   -i: 255
 
   $ cat > no_else.lama <<'EOF'
@@ -91,9 +91,9 @@ Every branch of an "if" or a "case" must be a reference, and an "if" without "el
   > if c then x fi := 2
   > EOF
   $ run no_else
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at no_else.lama:2:1
   x64: 255
-  Error: the left side of ":=" is not a reference at (2, 1)
+  Error: the left side of ":=" is not a reference at no_else.lama:2:1
   -i: 255
 
 The operand of "lazy" and "eta" extends as far as possible, so the ":=" here belongs to it:
@@ -136,9 +136,9 @@ left side which is not a reference alike:
   > write (1 +)
   > EOF
   $ run lazy_syntax
-  Error: "-" expected at (2:11)
+  Error: "-" expected at lazy_syntax.lama:2:11
   x64: 255
-  Error: "-" expected at (2:11)
+  Error: "-" expected at lazy_syntax.lama:2:11
   -i: 255
 
   $ cat > syntax_after.lama <<'EOF'
@@ -147,9 +147,9 @@ left side which is not a reference alike:
   > write (1 +)
   > EOF
   $ run syntax_after
-  Error: "-" expected at (3:11)
+  Error: "-" expected at syntax_after.lama:3:11
   x64: 255
-  Error: "-" expected at (3:11)
+  Error: "-" expected at syntax_after.lama:3:11
   -i: 255
 
 A "case" on the left side without a matching branch fails as any other:
@@ -174,9 +174,9 @@ A "case" on the left side without a matching branch fails as any other:
   > write (x := 5)
   > EOF
   $ run redefine
-  Error: the assignment operator ":=" can not be redefined at (1, 7)
+  Error: the assignment operator ":=" can not be redefined at redefine.lama:1:7
   x64: 255
-  Error: the assignment operator ":=" can not be redefined at (1, 7)
+  Error: the assignment operator ":=" can not be redefined at redefine.lama:1:7
   -i: 255
 
   $ cat > redefine_level.lama <<'EOF'
@@ -184,9 +184,9 @@ A "case" on the left side without a matching branch fails as any other:
   > write (1)
   > EOF
   $ run redefine_level
-  Error: the assignment operator ":=" can not be redefined at (1, 15)
+  Error: the assignment operator ":=" can not be redefined at redefine_level.lama:1:15
   x64: 255
-  Error: the assignment operator ":=" can not be redefined at (1, 15)
+  Error: the assignment operator ":=" can not be redefined at redefine_level.lama:1:15
   -i: 255
 
   $ cat > at_assign.lama <<'EOF'
@@ -196,9 +196,9 @@ A "case" on the left side without a matching branch fails as any other:
   > write (x)
   > EOF
   $ run at_assign
-  Error: an infix operator can not be defined at the level of ":=" at (1, 7)
+  Error: an infix operator can not be defined at the level of ":=" at at_assign.lama:1:7
   x64: 255
-  Error: an infix operator can not be defined at the level of ":=" at (1, 7)
+  Error: an infix operator can not be defined at the level of ":=" at at_assign.lama:1:7
   -i: 255
 
 New levels before and after that of ":=" (as "::=" of the unit Ref):

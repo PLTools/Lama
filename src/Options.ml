@@ -1,4 +1,8 @@
+(* An error in the command line *)
 exception Commandline_error of string
+
+(* A failure of an external program that the driver runs: the assembler or the linker *)
+exception Toolchain_error of string
 
 type os_t = Linux | Darwin
 
@@ -24,27 +28,28 @@ class options args =
     | _ -> failwith "Unsupported OS"
   in
   let help_string =
-    "Lama compiler. (C) JetBrains Reserach, 2017-2024.\n"
+    "Lama compiler. (C) JetBrains Research, 2017-2024.\n"
     ^ "Usage: lamac <options> <input file>\n\n"
     ^ "When no options specified, builds the source file into executable.\n"
-    ^ "Options:\n" 
+    ^ "Options:\n"
     ^ "  -c              --- compile into object file\n"
     ^ "  -o <file>       --- write executable into file <file>\n"
     ^ "  -I <path>       --- add <path> into unit search path list\n"
     ^ "  -i              --- interpret on a source-level interpreter\n"
     ^ "  -s              --- compile into stack machine code and interpret on the \
-             stack machine initerpreter\n"
-    ^ "  -g              --- add more debug info and runtime checks\n"
-    ^ "  -dp             --- dump AST (the output will be written into .ast file)\n"
+             stack machine interpreter\n"
+    ^ "  -g              --- add debug information on the assembly code (x86-64)\n"
+    ^ "  -dp             --- dump AST (the output will be written into .html file)\n"
     ^ "  -ds             --- dump stack machine code (the output will be written \
              into .sm file; has no\n"
-    ^ "                      effect if -i option is specfied)\n"
+    ^ "                      effect if -i option is specified)\n"
     ^ "  -b              --- compile to a stack machine bytecode\n"
     ^ "  -64             --- set native compiler target to X86_64 (default)\n"
     ^ "  -32             --- set native compiler target to X86_32\n"
     ^ "  -m32-legacy     --- set native compiler target to X86_32 with the legacy runtime\n"
     ^ "  -runtime <path> --- set a path to runtime explicitly\n"
-    ^ "  -v              --- show version\n" ^ "  -h        --- show this help\n"
+    ^ "  -v              --- show version\n"
+    ^ "  -h              --- show this help\n"
   in
   object (self)
     val version = ref false
@@ -122,7 +127,18 @@ class options args =
       in
       loop ();
       if !legacy_x32_runtime && !explicit_64 then
-        raise (Commandline_error "Options '-m32-legacy' and '-64' are incompatible")
+        raise (Commandline_error "Options '-m32-legacy' and '-64' are incompatible");
+      (* the files the compiler writes are named after the source file without ".lama" (see
+         basename), which is also the name of the unit *)
+      match !infile with
+      | Some name
+        when not (Filename.check_suffix name ".lama")
+             || Filename.basename name = ".lama" ->
+          raise
+            (Commandline_error
+               (Printf.sprintf
+                  "the name of the source file \"%s\" is not of the form <name>.lama" name))
+      | _ -> ()
 
     (* Workaround until Ostap starts to memoize properly *)
     method is_workaround = !const
@@ -213,10 +229,15 @@ class options args =
     method dump_file ext contents =
       let name = Printf.sprintf "%s.%s" self#basename ext in
       let tmp = Printf.sprintf "%s.%d.tmp" name (Unix.getpid ()) in
-      let outf = open_out tmp in
-      Printf.fprintf outf "%s" contents;
-      close_out outf;
-      Sys.rename tmp name
+      try
+        let outf = open_out tmp in
+        Printf.fprintf outf "%s" contents;
+        close_out outf;
+        Sys.rename tmp name
+      with Sys_error msg ->
+        (* an error about the file, not about the temporary one *)
+        (try Sys.remove tmp with Sys_error _ -> ());
+        raise (Sys_error (Language.file_error_message ~file:tmp ~name msg))
 
     method dump_AST ast =
       if !dump land dump_ast > 0 then (
@@ -234,15 +255,19 @@ class options args =
       if !dump land dump_sm > 0 then self#dump_file "sm" (SM.show_prg sm)
       else ()
 
+    (* prints the version (-v) and the help (-h) on stdout, and the warnings on stderr *)
     method greet =
       (match !outfile with
       | None -> ()
       | Some _ -> (
           match !mode with
           | `Default -> ()
-          | _ -> Printf.printf "Output file option ignored in this mode.\n"));
+          | _ -> Printf.eprintf "Output file option ignored in this mode.\n%!"));
       if !version then Printf.printf "%s\n" Version.version;
       if !help then Printf.printf "%s" help_string
+
+    (* -h or -v without an input file: there is nothing to do after greet *)
+    method only_greet = (!help || !version) && !infile = None
 
     method is_debug = !debug
     method target_os = target_os

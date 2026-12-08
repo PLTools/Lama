@@ -125,18 +125,16 @@ let () =
     method is_workaround = false
   end
   in
-  match Language.run_parser cfg with
-  | `Fail s -> failwith s
-  | `Ok ((_,_), e) ->
-      (* Format.printf "%s\n%!" (GT.show Expr.t e); *)
-      match do_find e with
-      | None -> Format.printf "Definition not found\n%!"
-      | Some (name,(l,c)) ->
-          match config.mode with
-          | GoToDef -> Format.printf "found definition for `%s` at (%d,%d)\n%!" name l c;
-          | Usages ->
-              Format.printf "found definition for `%s` at (%d,%d)\n%!" name l c;
-              let (locs,_) = find_usages e (name,(l,c)) in
-              Format.printf "Total %d usages found\n%!" (List.length locs);
-              List.iter (fun (l,c) -> Format.printf "(%d,%d) %!" l c) locs;
-              Format.printf "\n%!"
+  let (_,_), e = Language.run_parser cfg in
+  (* Format.printf "%s\n%!" (GT.show Expr.t e); *)
+  match do_find e with
+  | None -> Format.printf "Definition not found\n%!"
+  | Some (name,(l,c)) ->
+      match config.mode with
+      | GoToDef -> Format.printf "found definition for `%s` at (%d,%d)\n%!" name l c;
+      | Usages ->
+          Format.printf "found definition for `%s` at (%d,%d)\n%!" name l c;
+          let (locs,_) = find_usages e (name,(l,c)) in
+          Format.printf "Total %d usages found\n%!" (List.length locs);
+          List.iter (fun (l,c) -> Format.printf "(%d,%d) %!" l c) locs;
+          Format.printf "\n%!"

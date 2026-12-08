@@ -39,7 +39,22 @@ let sys_infix_name infix =
   Subst.attach s ("infix " ^ infix);
   s
 
-exception Semantic_error of string
+(* A compile-time error: its message, the position (line, column) of the start of the token it is
+   about if it is known, and the file it is in if that is not the source file being compiled (an
+   interface file). The driver reports it in the form error_message gives it *)
+type error = { message : string; position : (int * int) option; file : string option }
+
+exception Semantic_error of error
+
+(* The text of a compile-time error: "<message> at FILE:LINE:COLUMN", as the run-time failures give
+   positions ("match failure at FILE:LINE:COLUMN"), or "<message>" if the position is not known.
+   FILE is ~source, the base name of the source file being compiled (as in the run-time failures),
+   or the other file the error is in, named as the compiler found it *)
+let error_message ~source { message; position; file } =
+  match position with
+  | None -> message
+  | Some (line, col) ->
+      Printf.sprintf "%s at %s:%d:%d" message (Option.value file ~default:source) line col
 
 module Loc =
   struct
@@ -55,8 +70,47 @@ module Loc =
 
   end
 
-let report_error ?(loc=None) str =
-  raise (Semantic_error (str ^ match loc with None -> "" | Some (l, c) -> Printf.sprintf " at (%d, %d)" l c));;
+(* Raises a compile-time error with the message str at the position loc, in the source file being
+   compiled unless another file is given *)
+let report_error ?(loc=None) ?file str =
+  raise (Semantic_error { message = str; position = loc; file });;
+
+(* The message of the error msg of an operation on the file "file" (Sys_error, whose message is
+   "<file>: <reason>" or only "<reason>") as an error about the file "name": "<name>: <reason>" *)
+let file_error_message ~file ~name msg =
+  let prefix = file ^ ": " in
+  let n = String.length prefix in
+  let reason =
+    if String.length msg >= n && String.sub msg 0 n = prefix
+    then String.sub msg n (String.length msg - n)
+    else msg
+  in
+  name ^ ": " ^ reason
+
+(* The contents of the file "name"; Sys_error "<name>: <reason>" if it can not be read *)
+let read_file name =
+  try
+    if Sys.is_directory name then raise (Sys_error "Is a directory");
+    Util.read name
+  with Sys_error msg -> raise (Sys_error (file_error_message ~file:name ~name msg))
+
+(* Runs the parser p on the stream s, the contents of the file "file" (by default, the source file
+   being compiled), as Util.parse does; but a syntax error is a compile-time error at the position
+   where the parser found it, not a string with the position in it *)
+let parse_file ?file s p =
+  Combinators.unwrap (p s (fun res s -> Types.Parsed ((res, s), None)))
+    (fun x -> x)
+    (function
+     | Some err ->
+        let [loc, m :: _] = err#retrieve (`First 1) (`Desc) in
+        let m = match m with `Msg m -> m | `Comment (s, _) -> Msg.make s [||] loc in
+        let position =
+          match Msg.loc m with
+          | Msg.Locator.No -> None
+          | l              -> Some (Msg.Locator.least l)
+        in
+        report_error ~loc:position ?file (Msg.string m)
+     | None -> report_error ?file "syntax error")
 
 (* A call of a function by its name, the function known (defined with its arguments, not held in a
    variable), with a wrong number of arguments is an error, reported at the name by the compiler
@@ -1477,24 +1531,25 @@ module Interface =
       in
       try
         let s = Util.read fname in
-        (match Util.parse (object (self)
-                             inherit Matcher.t s
-                             (* the names as gen writes them: a quote in an identifier is a dollar
-                                sign in the name of its definition, as in the assembly code and in
-                                the bytecode (see run_parser); the name of a unit is kept as it is *)
-                             inherit Util.Lexers.genericIdent "[a-zA-Z][a-zA-Z_0-9$']*" "identifier" [] s as ident
-                             method getIDENT : 'b. (String.t -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result = ident#getIdent
-                             method getARITY : 'b. (int -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
-                               fun k -> self#regexp "number of arguments" "[0-9][0-9]?[0-9]?"
-                                          (fun (m, _) s -> k (int_of_string m) s)
-                             inherit Util.Lexers.string s
-                             inherit Util.Lexers.skip  [Matcher.Skip.whitespaces " \t\n"] s
-                           end)
-                          (ostap (interface -EOF))
-         with
-         | `Ok intfs -> Some intfs
-         | `Fail er  -> report_error (Printf.sprintf "malformed interface file \"%s\": %s" fname er)
-        )
+        (* a syntax error is an error in the interface file, named as it was found *)
+        try
+          Some (parse_file ~file:fname
+                  (object (self)
+                     inherit Matcher.t s
+                     (* the names as gen writes them: a quote in an identifier is a dollar
+                        sign in the name of its definition, as in the assembly code and in
+                        the bytecode (see run_parser); the name of a unit is kept as it is *)
+                     inherit Util.Lexers.genericIdent "[a-zA-Z][a-zA-Z_0-9$']*" "identifier" [] s as ident
+                     method getIDENT : 'b. (String.t -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result = ident#getIdent
+                     method getARITY : 'b. (int -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
+                       fun k -> self#regexp "number of arguments" "[0-9][0-9]?[0-9]?"
+                                  (fun (m, _) s -> k (int_of_string m) s)
+                     inherit Util.Lexers.string s
+                     inherit Util.Lexers.skip  [Matcher.Skip.whitespaces " \t\n"] s
+                   end)
+                  (ostap (interface -EOF)))
+        with Semantic_error e ->
+          raise (Semantic_error { e with message = "malformed interface file: " ^ e.message })
       with Sys_error _ -> None
 
     let find import paths =
@@ -1637,8 +1692,10 @@ let parse cmd =
   parse cmd
 
 
+(* Parses the source file cmd#get_infile and returns the program; an error, a syntax error included,
+   is raised as Semantic_error *)
 let run_parser cmd =
-  let s   = Util.read cmd#get_infile in
+  let s   = read_file cmd#get_infile in
   let kws = [
     "skip";
     "if"; "then"; "else"; "elif"; "fi";
@@ -1651,7 +1708,7 @@ let run_parser cmd =
     "infix"; "infixl"; "infixr"; "at"; "before"; "after";
     "true"; "false"; "lazy"; "eta"; "syntax"]
   in
-  let result = Util.parse
+  let (_, e) as prog = parse_file
     (object (self)
        inherit Matcher.t s
        inherit Util.Lexers.string s
@@ -1692,5 +1749,5 @@ let run_parser cmd =
     (if cmd#is_workaround then ostap (p:!(constparse cmd) -EOF)  else ostap (p:!(parse cmd) -EOF))
   in
   (* the semantic checks of the parsed program *)
-  (match result with `Ok (_, e) -> Expr.check_references e | `Fail _ -> ());
-  result
+  Expr.check_references e;
+  prog
