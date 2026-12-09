@@ -1816,24 +1816,16 @@ let build cmd prog =
   in
   cmd#dump_file "s" (genasm cmd prog);
   cmd#dump_file "i" (Interface.gen prog);
+  (* the code for x86-32 is built by X86_32.build *)
   let compiler, compiler_flags =
-    match (cmd#target_os, cmd#march) with
-    | Darwin, `AMD64 -> ("clang", [ "-arch"; "x86_64"; "-Wa,--noexecstack" ])
-    | Darwin, `X86_32 ->
-        Printf.eprintf "X86_32 on darwin is not supported\n";
-        exit 1
-    | Linux, `AMD64 -> ("gcc", [ "-Wa,--noexecstack" ])
-    | Linux, `X86_32 -> ("gcc", [ "-m32"; "-Wa,--noexecstack" ])
+    match cmd#target_os with
+    | Darwin -> ("clang", [ "-arch"; "x86_64"; "-Wa,--noexecstack" ])
+    | Linux -> ("gcc", [ "-Wa,--noexecstack" ])
   in
   match cmd#get_mode with
   | `Default ->
       let objs = find_objects (fst @@ fst prog) cmd#get_search_path in
-      let runtime =
-        Filename.concat cmd#get_runtime_path
-          (match cmd#march with
-          | `X86_32 -> "runtime32.a"
-          | `AMD64 -> "runtime.a")
-      in
+      let runtime = Filename.concat cmd#get_runtime_path "runtime.a" in
       run_assembler compiler
         (compiler_flags
         @ [ "-o"; cmd#get_output_file; cmd#basename ^ ".s" ]

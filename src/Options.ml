@@ -152,6 +152,8 @@ class options args =
       loop ();
       if !legacy_x32_runtime && !explicit_64 then
         raise (Commandline_error "Options '-m32-legacy' and '-64' are incompatible");
+      if !march = `X86_32 && host_os = Darwin then
+        raise (Commandline_error "the x86-32 targets ('-32', '-m32-legacy') are supported on GNU/Linux only");
       (* the files the compiler writes are named after the source file without ".lama" (see
          basename), which is also the name of the unit *)
       match !infile with
