@@ -3,6 +3,40 @@
 
 #include "insn.h"
 
+/*
+ * Dispatch. A handler ends by calling the handler of the next instruction
+ * (threaded code); the call has to be a tail call, compiled into a jump, or the
+ * C stack grows with every instruction that runs. musttail (GCC >= 15,
+ * clang >= 13) guarantees it, at every optimisation level. Without musttail,
+ * an optimising compiler turns these calls into jumps too (GCC at -O2 and
+ * above), and a build without optimisation, or with VM_LOOP_DISPATCH defined
+ * (GCC before 15 at -O1 or -Og needs it), dispatches from a loop instead: a
+ * handler leaves the registers in vm_loop_state and returns to the loop in
+ * vm_run, which calls the handler of the next instruction.
+ */
+#if defined(__has_attribute)
+#  if __has_attribute(musttail)
+#    define MUSTTAIL __attribute__((musttail))
+#  endif
+#endif
+#ifndef MUSTTAIL
+#  define MUSTTAIL
+#  if !defined(__OPTIMIZE__) && !defined(VM_LOOP_DISPATCH)
+#    define VM_LOOP_DISPATCH
+#  endif
+#endif
+
+#ifdef VM_LOOP_DISPATCH
+// The registers that a handler leaves for the dispatch loop; ip is NULL when
+// the program ends
+typedef struct {
+  union insn *ip;
+  intptr_t *sp;
+  intptr_t *bp;
+} vm_registers;
+extern vm_registers vm_loop_state;
+#endif
+
 // The words of a call frame that CALL and CALLC push below the arguments:
 // the number of arguments, the saved bp, ip and sp
 #define FRAME_WORDS 4
