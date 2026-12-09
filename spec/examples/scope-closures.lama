@@ -1,0 +1,20 @@
+    var g = 1;
+
+    fun f () {
+      var x   = 1,
+          n   = [0],
+          get = fun () {x + g},            -- copies x, which is 1
+          inc = fun () {n[0] := n[0] + 1}; -- copies n, the cell
+      fun h () {x}
+      -- "fun () {x := x + 1}" would be an error: x is captured
+
+      inc ();         -- assigns the element of the cell
+      x := 10;
+      g := 100;
+      write (get ()); -- 101: the copy of x is 1, g is shared
+      write (x);      -- 10
+      write (h ());   -- 10: the closure for h is created at this call
+      write (n[0])    -- 1: f and the closure share the cell
+    }
+
+f ()

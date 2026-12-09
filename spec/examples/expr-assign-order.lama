@@ -1,0 +1,11 @@
+var x, a = [0, 0], i = 1, z = 7;
+
+fun assign (c) {
+    (write (3); if c then x else a[write (4); i] fi) := (write (5); z)
+}
+
+assign (1); -- writes 3 and 5, x := 7
+z := 8;
+assign (0); -- writes 3, 4 and 5, a[i] := 8
+write (x);
+write (a[i])

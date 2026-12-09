@@ -1,0 +1,18 @@
+import Random;
+
+-- the number of the leaves of an expression
+fun leaves (e) {
+  case e of
+    Add (l, r) -> leaves (l) + leaves (r)
+  | Sub (l, r) -> leaves (l) + leaves (r)
+  | Const (_)  -> 1
+  esac
+}
+
+write (leaves (
+    structure (100,
+               [[2, fun ([x, y]) {Add (x, y)}],
+                [2, fun ([x, y]) {Sub (x, y)}]],
+               fun () {Const (randomInt ())}
+              )
+))

@@ -1,0 +1,6 @@
+    var x = y + 2; -- y is not initialised yet, so x is 2
+    var y = x + 2; -- y is 4
+    skip
+;
+write (x);
+write (y)

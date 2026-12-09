@@ -1,0 +1,5 @@
+var x = token ("a"), y = token ("b");
+
+printf ("%s\n", string (parseString (syntax (
+   x (y)
+), "ab")))

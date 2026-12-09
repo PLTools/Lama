@@ -1,0 +1,3 @@
+    (* Block comment starts here ...
+       -- and ends here: *)
+write (1)

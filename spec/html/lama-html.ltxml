@@ -7,6 +7,7 @@
 #     styles, escapechar in \lstinline, \lstinline in math, spaces at the ends of formulas);
 #   - keeps the items of the grammars (\term, \nonterm, ...) apart, each with its style;
 #   - makes the listings saved in an lrbox blocks;
+#   - shows the example programs of \lamaexample as listings like the others;
 #   - renders \lama as text instead of a math-mode construction;
 #   - renders every \descr entry of the standard library as a definition list item with a stable
 #     anchor ("#fun-printf", "#infix-plus-plus", "#var-sysargs", ...) and a self-link;
@@ -60,6 +61,25 @@ DefPrimitive('\lama@html@setup', sub {
           @{ LookupValue('LISTINGS_POSTAMBLE') },
           ($math ? T_END : ()),
           T_END); }, scope => 'global');
+
+    # \lamaexample[options]{name} of lama-spec.tex: the listing of the example program
+    # examples/<name>.lama, or of the lines of it which the options select, as \lstinputlisting
+    # makes it in the PDF.  The emulation of \lstinputlisting gives the listing the name of the
+    # file, which makes it a float, and keeps "$" and "!" as escapes with "mathescape=false" and
+    # "escapechar={}"; this is the listing of the environment lstlisting, without the escapes.
+    DefMacro('\lamaexample OptionalKeyVals:LST {}', sub {
+        my ($gullet, $keyvals, $name) = @_;
+        my $file = Tokens(Explode('examples/' . ToString($name) . '.lama'));
+        my $text = listingsReadRawFile($gullet, $file);
+        $STATE->getStomach->bgroup;
+        lstActivate($keyvals);
+        my $delimiters = LookupValue('LST_DELIMITERS') || {};
+        AssignValue(LST_DELIMITERS => {
+            map { ($_ => $$delimiters{$_}) }
+              grep { ($$delimiters{$_}{class} || '') !~ /^(?:evaluate|mathescape)$/ }
+              keys %$delimiters });
+        my ($body, $trailer) = lstProcessBlock(Tokens(), $text);
+        return (T_BEGIN, @$body, @$trailer, T_END); }, scope => 'global');
 
     # The logo: lambda, a raised "a", a lowered script "M", a raised "a" (see lama-html.css).
     DefConstructor('\lama@html@logo',

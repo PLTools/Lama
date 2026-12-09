@@ -1,0 +1,12 @@
+    var x;
+
+    (var y;
+      (var z;
+        skip -- x, y, and z are visible here
+      );
+      (var t;
+        skip -- x, y, and t are visible here
+      );
+      skip -- x and y are visible here
+    );
+    skip -- only x is visible here

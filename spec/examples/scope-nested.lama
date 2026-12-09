@@ -1,0 +1,6 @@
+    var x;
+
+    ( -- nested scope begins here
+      var y;
+      skip
+    ) -- nested scope ends here

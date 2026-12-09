@@ -1,0 +1,3 @@
+    do var x = read (); while x od
+;
+write (0)
