@@ -1,0 +1,192 @@
+/* The style of the sandbox, after that of the HTML specification (spec/html/lama-html.css): its
+   colours, its fonts, its buttons. */
+
+:root {
+  --lama-accent: #6d3fa0;
+  --lama-accent-dark: #4f2b78;
+  --lama-light: #f6f3fa;
+  --lama-border: #d9d2e3;
+  --lama-error: #b00020;
+  --lama-ok: #1b6e2a;
+  --lama-code: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "DejaVu Sans", sans-serif;
+  color: #1f1f1f;
+  background: #fff;
+}
+
+code, kbd, pre, textarea, output { font-family: var(--lama-code); }
+code { font-size: 95%; }
+kbd {
+  font-size: 80%;
+  padding: 0 0.3em;
+  border: 1px solid var(--lama-border);
+  border-radius: 3px;
+  background: #fff;
+}
+
+a { color: var(--lama-accent); }
+a:hover { color: var(--lama-accent-dark); }
+
+:focus-visible {
+  outline: 3px solid var(--lama-accent);
+  outline-offset: 2px;
+}
+
+/* The header, as the navigation bar of the specification */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  padding: 0.5rem 1rem;
+  background: var(--lama-light);
+  border-bottom: 1px solid var(--lama-border);
+}
+.top h1 { margin: 0; font-size: 1.3rem; font-weight: 600; }
+.top nav { display: flex; gap: 1rem; font-size: 0.95rem; }
+.top nav a { text-decoration: none; }
+.top nav a:hover { text-decoration: underline; }
+
+/* The logo, as \lama in the specification */
+.lama-logo { font-style: italic; white-space: nowrap; font-family: Georgia, "Times New Roman", serif; }
+.lama-logo-a { position: relative; bottom: 0.5ex; font-size: 85%; margin: 0 0.02em; }
+
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0.6rem 1rem 0.8rem;
+  gap: 0.6rem;
+}
+
+/* The controls */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+button {
+  font: inherit;
+  padding: 0.3em 0.9em;
+  border: 1px solid var(--lama-accent);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--lama-accent);
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--lama-light); }
+button:disabled { border-color: #bbb; color: #888; cursor: default; }
+button.primary { background: var(--lama-accent); color: #fff; font-weight: 600; }
+button.primary:hover:not(:disabled) { background: var(--lama-accent-dark); }
+button.primary:disabled { background: #bbb; border-color: #bbb; color: #fff; }
+button.primary kbd { color: var(--lama-accent); border-color: transparent; margin-left: 0.3em; }
+
+.mode {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem 0.8rem;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mode legend { float: left; margin-right: 0.4rem; padding: 0; color: #444; }
+.mode label { white-space: nowrap; cursor: pointer; }
+
+.example { color: #444; }
+select, input[type="text"] {
+  font: inherit;
+  padding: 0.2em 0.3em;
+  border: 1px solid var(--lama-border);
+  border-radius: 4px;
+  background: #fff;
+}
+#share-link { flex: 1 1 16rem; min-width: 0; font-family: var(--lama-code); font-size: 85%; }
+
+/* The program on the left, the input and the output on the right; one above the other on a
+   narrow screen */
+.panes {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 0.8rem;
+  min-height: 24rem;
+}
+.editor-pane {
+  border: 1px solid var(--lama-border);
+  border-radius: 4px;
+  overflow: hidden;
+  min-height: 16rem;
+}
+#editor { width: 100%; height: 100%; }
+
+.io-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0.3rem;
+}
+.pane-title { display: block; margin: 0; font-size: 1rem; font-weight: 600; }
+.pane-title .hint { font-weight: normal; color: #555; font-size: 90%; }
+.stderr-sample { color: var(--lama-error); }
+.output-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; }
+.exit { color: #444; font-size: 90%; }
+#exit-code { font-weight: 600; }
+#exit-code.ok { color: var(--lama-ok); }
+#exit-code.failed { color: var(--lama-error); }
+
+textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 0.4em 0.5em;
+  font-size: 14px;
+  border: 1px solid var(--lama-border);
+  border-radius: 4px;
+}
+#output {
+  flex: 1;
+  min-height: 8rem;
+  margin: 0;
+  padding: 0.4em 0.6em;
+  overflow: auto;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f7f7f9;
+  border: 1px solid #ddd;
+  border-left: 3px solid #ddd;
+  border-radius: 4px;
+}
+#output .stderr { color: var(--lama-error); }
+#output .note { display: block; margin-top: 0.3em; color: #555; font-style: italic; font-family: system-ui, sans-serif; }
+#status { margin: 0; min-height: 1.45em; color: #444; font-size: 0.92rem; }
+
+.about { font-size: 0.95rem; color: #333; max-width: 60rem; }
+.about summary { cursor: pointer; color: var(--lama-accent); }
+.about ul { margin: 0.3em 0; padding-left: 1.4em; }
+.about p { margin: 0.4em 0; }
+
+/* A narrow screen: the page scrolls, with the program above the input and the output */
+@media (max-width: 47.99rem) {
+  html, body { height: auto; }
+  body, main { display: block; }
+  main { padding: 0.5rem; }
+  .toolbar { margin-bottom: 0.6rem; }
+  .panes { display: block; min-height: 0; }
+  .editor-pane { height: 50vh; margin-bottom: 0.6rem; }
+  #output { min-height: 10rem; max-height: 60vh; }
+  .about { margin-top: 0.8rem; }
+  button.primary kbd { display: none; }
+}

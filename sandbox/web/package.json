@@ -1,0 +1,13 @@
+{
+  "name": "lama-sandbox",
+  "private": true,
+  "description": "The web page of the Lama sandbox: the editor and the controls (see ../README.md)",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "monaco-editor": "0.58.0"
+  }
+}

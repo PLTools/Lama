@@ -1,0 +1,10 @@
+-- A program can define its own infix operators, with their precedence
+infixl ** after * (x, n) {
+  if n == 0 then 1 else x * (x ** (n - 1)) fi
+}
+
+infix =~= at == (a, b) { a - b < 2 && b - a < 2 }
+
+write (2 ** 10);
+write (1 + 2 ** 3 * 2);
+write (10 =~= 11)
