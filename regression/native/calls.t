@@ -70,9 +70,8 @@ A nested function, which the compiler calls through a closure, and a call writte
   -i: 255
 
 A call of a closure is checked when it runs: the output so far, then the failure, exit code 255. The
-x86-64 code and the stack machine (-s) name the function as the compiler does, the interpreter (-i)
-by its name in the program, none for a lambda. Here: the x86-64 code and the interpreters; see
-calls_linux.t for the VM and the x86-32 code.
+function is named as in the source, a lambda "lambda", in every mode but the VM. Here: the x86-64
+code and the interpreters; see calls_linux.t for the VM and the x86-32 code.
 
   $ run () {
   >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime $1.lama -o $1 && ./$1; echo "x64: $?"
@@ -95,23 +94,23 @@ A function held in a variable, a lambda, and a closure held in a parameter named
   -i: 255
   $ run call_lambda
   31
-  *** FAILURE: Function _lambda0 called with incorrect arguments count. Expected: 2. Actual: 3
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 2. Actual: 3
   x64: 255
   31
-  *** FAILURE: Function _lambda0 called with incorrect arguments count. Expected: 2. Actual: 3
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 2. Actual: 3
   -s: 255
   31
-  *** FAILURE: Function called with incorrect arguments count. Expected: 2. Actual: 3
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 2. Actual: 3
   -i: 255
   $ run call_shadow
   3
-  *** FAILURE: Function _lambda1 called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 1. Actual: 2
   x64: 255
   3
-  *** FAILURE: Function _lambda1 called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 1. Actual: 2
   -s: 255
   3
-  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 1. Actual: 2
   -i: 255
 
 A call of a closure in tail position, which reuses the frame of the caller:

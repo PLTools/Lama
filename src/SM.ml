@@ -26,7 +26,8 @@ type scope = {
      the unit: functions of different scopes may have the same name; the messages name it f, as in
      the source (Subst);
    - "_lambda<n>", the lambda number n in the unit; with no "_" before the number, so that it is
-     not the name of a function "lambda" of the local scope number n.
+     not the name of a function "lambda" of the local scope number n; the messages name it lambda,
+     as the debug information does.
    The top-level code of a unit is "Init<unit>" (see Options.topname), exported to the other units:
    a name in a program, which starts with a lowercase letter, can not be that either *)
 let main_name = "_main"
@@ -34,7 +35,10 @@ let scoped i s =
   let name = "_" ^ s ^ "_" ^ string_of_int i in
   Subst.attach name (Subst.subst s);
   name
-let lambda_name n = "_lambda" ^ string_of_int n
+let lambda_name n =
+  let name = "_lambda" ^ string_of_int n in
+  Subst.attach name "lambda";
+  name
 let show_scope = show scope
 
 (* The type for the stack machine instructions *)

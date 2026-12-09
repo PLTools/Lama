@@ -210,7 +210,9 @@ at its keyword, for example
 A run-time failure of a program (see Chapter~\ref{sec:stdlib} for "\lstinline|failure|" and "\lstinline|assert|"; a match failure, a call
 with a wrong number of arguments and so on) is reported in the same way in every mode, in the native code, in the virtual machine and in the
 interpreter modes: the output of the program so far, then the line "\texttt{***\ FAILURE:\ $message$}" on the standard error stream, and the
-exit code 255.
+exit code 255. The messages are the same too, except that the virtual machine does not name a function of the bytecode called with a wrong
+number of arguments ("\texttt{Function called with incorrect arguments count.\ $\dots$}"; the other modes name it as the source does, and
+a lambda "\texttt{lambda}"), as the bytecode has no names of functions.
 
 So the exit codes of the driver, and of a program, are
 \begin{itemize}

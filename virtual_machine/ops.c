@@ -537,26 +537,38 @@ void op_ffi_call(DECL_STATE) {
   DISPATCH_JUMP();
 }
 
+// the failure of a call of a closure of a function of the runtime with passed
+// arguments, a wrong number; in a function of its own, so that the buffer of
+// the name is not in the frame of the entry, which ends with a tail call
+__attribute__((noreturn)) static void
+ffi_closure_arity_failure(const ffi_resolved *res, intptr_t passed) {
+  char name[64];
+  if (res->kind == FFI_VARIADIC) {
+    failure("Function %s called with incorrect arguments count. Expected: at "
+            "least %d. Actual: %" PRIdPTR "\n",
+            ffi_source_name(res->name, name, sizeof(name)), res->fixed_args,
+            passed);
+  }
+  failure("Function %s called with incorrect arguments count. Expected: %d. "
+          "Actual: %" PRIdPTR "\n",
+          ffi_source_name(res->name, name, sizeof(name)), res->arity, passed);
+}
+
 /*
  * The entry of the closures of a function of the runtime: unlike a function of
  * the bytecode, it has no BEGIN that checks the number of the arguments of a
  * call, so the entry checks it as BEGIN does, then calls the function. A
- * variadic function needs at least the arguments before the variadic ones, and
- * its failure names it, as in the native code. A direct call (op_ffi_call) is
- * checked at compile time. All the closures of the function, in every unit,
- * have this entry: they are equal
+ * variadic function needs at least the arguments before the variadic ones. The
+ * failure names the function, as in the native code (the name of a function of
+ * the runtime is known, unlike that of a function of the bytecode). A direct
+ * call (op_ffi_call) is checked at compile time. All the closures
+ * of the function, in every unit, have this entry: they are equal
  */
 void op_ffi_closure_call(DECL_STATE) {
   const ffi_resolved *res = (const ffi_resolved *)ip[1].ptr;
-  if (res->arity >= 0 && bp[0] != res->arity) {
-    failure("Function called with incorrect arguments count. Expected: %d. "
-            "Actual: %" PRIdPTR "\n",
-            res->arity, bp[0]);
-  }
-  if (res->kind == FFI_VARIADIC && bp[0] < res->fixed_args) {
-    failure("Function %s called with incorrect arguments count. Expected: at "
-            "least %d. Actual: %" PRIdPTR "\n",
-            res->variadic_name, res->fixed_args, bp[0]);
+  if ((res->arity >= 0 && bp[0] != res->arity) ||
+      (res->kind == FFI_VARIADIC && bp[0] < res->fixed_args)) {
+    ffi_closure_arity_failure(res, bp[0]);
   }
   MUSTTAIL return op_ffi_call(STATE);
 }
