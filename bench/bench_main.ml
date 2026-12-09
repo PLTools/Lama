@@ -31,13 +31,10 @@ let bench_file file =
     method get_include_paths = [dirname; Printf.sprintf "%s/../runtime" dirname]
   end in
   let ast =
-    try match Language.run_parser options with
-      | `Ok  r -> r
-      | `Fail s ->
-          Printf.eprintf "Error: %s\n" s;
-          exit 1
-    with Language.Semantic_error s ->
-      Printf.eprintf "Error: %s\n" s;
+    try Language.run_parser options
+    with Language.Semantic_error e ->
+      Printf.eprintf "Error: %s\n"
+        (Language.error_message ~source:(Filename.basename file) e);
       exit 1
   in
 

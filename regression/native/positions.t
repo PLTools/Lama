@@ -8,18 +8,18 @@ x86-64 code and the interpreters; see positions_linux.t for the other targets.
   >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime $f.lama -o $f
   >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -i $f.lama < /dev/null
   > done
-  Error: missing body for the function/infix "h" at (2, 1)
-  Error: missing body for the function/infix "h" at (2, 1)
-  Error: a body for external function "e" can not be specified at (2, 3)
-  Error: a body for external function "e" can not be specified at (2, 3)
-  Error: infix operator should accept two arguments at (2, 7)
-  Error: infix operator should accept two arguments at (2, 7)
-  Error: initial value for an external variable "zz" can not be specified at (2, 4)
-  Error: initial value for an external variable "zz" can not be specified at (2, 4)
-  Error: redefinition of standard infix operator "+" can not be exported at (1, 15)
-  Error: redefinition of standard infix operator "+" can not be exported at (1, 15)
-  Error: can not capture predefined operator ":=" at (2, 3)
-  Error: can not capture predefined operator ":=" at (2, 3)
+  Error: missing body for the function/infix "h" at err_body.lama:2:1
+  Error: missing body for the function/infix "h" at err_body.lama:2:1
+  Error: a body for external function "e" can not be specified at err_extfun.lama:2:3
+  Error: a body for external function "e" can not be specified at err_extfun.lama:2:3
+  Error: infix operator should accept two arguments at err_arity.lama:2:7
+  Error: infix operator should accept two arguments at err_arity.lama:2:7
+  Error: initial value for an external variable "zz" can not be specified at err_extvar.lama:2:4
+  Error: initial value for an external variable "zz" can not be specified at err_extvar.lama:2:4
+  Error: redefinition of standard infix operator "+" can not be exported at err_export.lama:1:15
+  Error: redefinition of standard infix operator "+" can not be exported at err_export.lama:1:15
+  Error: can not capture predefined operator ":=" at err_capture.lama:2:3
+  Error: can not capture predefined operator ":=" at err_capture.lama:2:3
   [255]
 
   $ run () {

@@ -74,13 +74,10 @@ end
 let () =
   let ast =
     Format.printf "Parsing input file `%s'\n%!" options#get_infile;
-    try match Language.run_parser options with
-      | `Ok  r -> r
-      | `Fail s ->
-          Printf.eprintf "Error: %s\n" s;
-          exit 1
-    with Language.Semantic_error s ->
-      Printf.eprintf "Error: %s\n" s;
+    try Language.run_parser options
+    with Language.Semantic_error e ->
+      Printf.eprintf "Error: %s\n"
+        (Language.error_message ~source:(Filename.basename options#get_infile) e);
       exit 1
   in
 

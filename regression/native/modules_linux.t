@@ -225,18 +225,18 @@ units Foo, in d1 and in d2; only the one of d2 has bar:
   1
   2
   3
-  Error: undefined name "bar" at (2, 8)
+  Error: undefined name "bar" at bar.lama:2:8
   x32: 255
   1
   2
   3
-  Error: undefined name "bar" at (2, 8)
+  Error: undefined name "bar" at bar.lama:2:8
   legacy: 255
   $ (cd d1 && bc Foo.lama) && (cd d2 && bc Foo.lama)
   $ bc -I d2 -I d1 bar.lama && lamavm -I d2 -I d1 bar.bc
   3
   $ bc -I d1 -I d2 bar.lama
-  Error: undefined name "bar" at (2, 8)
+  Error: undefined name "bar" at bar.lama:2:8
   [255]
   $ bc -I d1 -I d2 main.lama
   $ lamavm -I d1 -I d2 main.bc

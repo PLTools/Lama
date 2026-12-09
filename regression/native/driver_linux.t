@@ -1,0 +1,108 @@
+The same as driver.t, for the targets built on Linux only: x86-32 with the shared runtime and with
+the legacy one. Every error that stops the driver is printed on stderr as "Error: <message>",
+followed by " at FILE:LINE:COLUMN" if it has a position, and the exit code is 255.
+
+  $ R=$(cd ../.. && pwd)
+  $ x32 () { "$R/src/Driver.exe" -32 -runtime "$R/runtime/x32" -I "$R/runtime/x32" "$@"; }
+  $ legacy () { "$R/src/Driver.exe" -m32-legacy -runtime "$R/runtime32" -I "$R/runtime32" "$@"; }
+
+The output of the driver, each line marked with its stream, and the exit code:
+
+  $ streams () {
+  >   "$@" < /dev/null > out 2> err; echo "exit $?"
+  >   sed 's/^/stdout: /' out; sed 's/^/stderr: /' err
+  > }
+  $ targets () { for t in x32 legacy; do echo "[$t]"; streams $t "$@"; done; }
+
+A syntax error, and an error found after the program is parsed:
+
+  $ mkdir src
+  $ cat > src/parse.lama <<'EOF'
+  > var x = 1;
+  > write (x - - )
+  > EOF
+  $ targets src/parse.lama
+  [x32]
+  exit 255
+  stderr: Error: "(" expected at parse.lama:2:14
+  [legacy]
+  exit 255
+  stderr: Error: "(" expected at parse.lama:2:14
+  $ cat > src/name.lama <<'EOF'
+  > var x = 1;
+  > write (y)
+  > EOF
+  $ targets src/name.lama
+  [x32]
+  exit 255
+  stderr: Error: undefined name "y" at name.lama:2:8
+  [legacy]
+  exit 255
+  stderr: Error: undefined name "y" at name.lama:2:8
+  $ targets -c src/name.lama
+  [x32]
+  exit 255
+  stderr: Error: undefined name "y" at name.lama:2:8
+  [legacy]
+  exit 255
+  stderr: Error: undefined name "y" at name.lama:2:8
+
+An error without a position, found by the x86-32 code generator:
+
+  $ cat > big.lama <<'EOF'
+  > write (1073741824)
+  > EOF
+  $ targets big.lama
+  [x32]
+  exit 255
+  stderr: Error: integer constant 1073741824 does not fit into 31 bits (x86-32)
+  [legacy]
+  exit 255
+  stderr: Error: integer constant 1073741824 does not fit into 31 bits (x86-32)
+
+A missing source file, and a source file whose name does not end in ".lama":
+
+  $ targets nonexist.lama
+  [x32]
+  exit 255
+  stderr: Error: nonexist.lama: No such file or directory
+  [legacy]
+  exit 255
+  stderr: Error: nonexist.lama: No such file or directory
+  $ cat > ok.txt <<'EOF'
+  > write (1)
+  > EOF
+  $ targets ok.txt
+  [x32]
+  exit 255
+  stderr: Error: the name of the source file "ok.txt" is not of the form <name>.lama
+  [legacy]
+  exit 255
+  stderr: Error: the name of the source file "ok.txt" is not of the form <name>.lama
+  $ targets -c ok.txt
+  [x32]
+  exit 255
+  stderr: Error: the name of the source file "ok.txt" is not of the form <name>.lama
+  [legacy]
+  exit 255
+  stderr: Error: the name of the source file "ok.txt" is not of the form <name>.lama
+
+A failure of the assembler or the linker, which reports the problem itself first (here, the runtime
+library is not found):
+
+  $ cp ok.txt ok.lama
+  $ for t in "" -32 -m32-legacy; do
+  >   "$R/src/Driver.exe" $t -runtime nowhere -I "$R/runtime" ok.lama 2> err; echo "exit $?"; grep '^Error' err
+  > done
+  exit 255
+  Error: the assembler or the linker (gcc) failed with exit code 1
+  exit 255
+  Error: the assembler or the linker (gcc) failed with exit code 1
+  exit 255
+  Error: the assembler or the linker (gcc) failed with exit code 1
+
+-m32-legacy and -64 contradict each other:
+
+  $ streams "$R/src/Driver.exe" -m32-legacy -64 ok.lama
+  exit 255
+  stderr: Error: Options '-m32-legacy' and '-64' are incompatible

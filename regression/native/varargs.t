@@ -4,48 +4,48 @@ comes before linking, so the x86-32 targets need no runtime of their own here.
 
   $ echo 'printf ()' > printf.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime printf.lama -o printf
-  Error: function "printf" expects at least 1 argument, 0 given at (1, 1)
+  Error: function "printf" expects at least 1 argument, 0 given at printf.lama:1:1
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime printf.lama -o printf
-  Error: function "printf" expects at least 1 argument, 0 given at (1, 1)
+  Error: function "printf" expects at least 1 argument, 0 given at printf.lama:1:1
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime printf.lama -o printf
-  Error: function "printf" expects at least 1 argument, 0 given at (1, 1)
+  Error: function "printf" expects at least 1 argument, 0 given at printf.lama:1:1
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b printf.lama
-  Error: function "printf" expects at least 1 argument, 0 given at (1, 1)
+  Error: function "printf" expects at least 1 argument, 0 given at printf.lama:1:1
   [255]
 
   $ echo 'sprintf ()' > sprintf.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime sprintf.lama -o sprintf
-  Error: function "sprintf" expects at least 1 argument, 0 given at (1, 1)
+  Error: function "sprintf" expects at least 1 argument, 0 given at sprintf.lama:1:1
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b sprintf.lama
-  Error: function "sprintf" expects at least 1 argument, 0 given at (1, 1)
+  Error: function "sprintf" expects at least 1 argument, 0 given at sprintf.lama:1:1
   [255]
 
   $ echo 'fun f (file) { fprintf (file) }' > fprintf.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime fprintf.lama -o fprintf
-  Error: function "fprintf" expects at least 2 arguments, 1 given at (1, 16)
+  Error: function "fprintf" expects at least 2 arguments, 1 given at fprintf.lama:1:16
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b fprintf.lama
-  Error: function "fprintf" expects at least 2 arguments, 1 given at (1, 16)
+  Error: function "fprintf" expects at least 2 arguments, 1 given at fprintf.lama:1:16
   [255]
 
   $ echo 'failure ()' > failure.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime failure.lama -o failure
-  Error: function "failure" expects at least 1 argument, 0 given at (1, 1)
+  Error: function "failure" expects at least 1 argument, 0 given at failure.lama:1:1
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b failure.lama
-  Error: function "failure" expects at least 1 argument, 0 given at (1, 1)
+  Error: function "failure" expects at least 1 argument, 0 given at failure.lama:1:1
   [255]
 
   $ echo 'assert (true)' > assert.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime assert.lama -o assert
-  Error: function "assert" expects at least 2 arguments, 1 given at (1, 1)
+  Error: function "assert" expects at least 2 arguments, 1 given at assert.lama:1:1
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b assert.lama
-  Error: function "assert" expects at least 2 arguments, 1 given at (1, 1)
+  Error: function "assert" expects at least 2 arguments, 1 given at assert.lama:1:1
   [255]
 
 The arguments before the variadic ones are enough:

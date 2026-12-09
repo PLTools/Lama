@@ -16,56 +16,56 @@ there. The error comes before linking, so the x86-32 targets need no runtime of 
 Fewer arguments and more, a call written as x.f, and a call in a function that is never called:
 
   $ compile std_call_few
-  Error: function "substring" expects 3 arguments, 2 given at (2, 8)
+  Error: function "substring" expects 3 arguments, 2 given at std_call_few.lama:2:8
   x64: 255
-  Error: function "substring" expects 3 arguments, 2 given at (2, 8)
+  Error: function "substring" expects 3 arguments, 2 given at std_call_few.lama:2:8
   x32: 255
-  Error: function "substring" expects 3 arguments, 2 given at (2, 8)
+  Error: function "substring" expects 3 arguments, 2 given at std_call_few.lama:2:8
   x32-legacy: 255
-  Error: function "substring" expects 3 arguments, 2 given at (2, 8)
+  Error: function "substring" expects 3 arguments, 2 given at std_call_few.lama:2:8
   -b: 255
-  Error: undefined name "substring" at (2, 8)
+  Error: undefined name "substring" at std_call_few.lama:2:8
   -s: 255
-  Error: undefined name "substring" at (2, 8)
+  Error: undefined name "substring" at std_call_few.lama:2:8
   -i: 255
   $ compile std_call_many
-  Error: function "length" expects 1 argument, 2 given at (2, 8)
+  Error: function "length" expects 1 argument, 2 given at std_call_many.lama:2:8
   x64: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 8)
+  Error: function "length" expects 1 argument, 2 given at std_call_many.lama:2:8
   x32: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 8)
+  Error: function "length" expects 1 argument, 2 given at std_call_many.lama:2:8
   x32-legacy: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 8)
+  Error: function "length" expects 1 argument, 2 given at std_call_many.lama:2:8
   -b: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 8)
+  Error: function "length" expects 1 argument, 2 given at std_call_many.lama:2:8
   -s: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 8)
+  Error: function "length" expects 1 argument, 2 given at std_call_many.lama:2:8
   -i: 255
   $ compile std_call_dot
-  Error: function "length" expects 1 argument, 2 given at (2, 10)
+  Error: function "length" expects 1 argument, 2 given at std_call_dot.lama:2:10
   x64: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 10)
+  Error: function "length" expects 1 argument, 2 given at std_call_dot.lama:2:10
   x32: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 10)
+  Error: function "length" expects 1 argument, 2 given at std_call_dot.lama:2:10
   x32-legacy: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 10)
+  Error: function "length" expects 1 argument, 2 given at std_call_dot.lama:2:10
   -b: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 10)
+  Error: function "length" expects 1 argument, 2 given at std_call_dot.lama:2:10
   -s: 255
-  Error: function "length" expects 1 argument, 2 given at (2, 10)
+  Error: function "length" expects 1 argument, 2 given at std_call_dot.lama:2:10
   -i: 255
   $ compile std_call_none
-  Error: function "read" expects 0 arguments, 1 given at (1, 13)
+  Error: function "read" expects 0 arguments, 1 given at std_call_none.lama:1:13
   x64: 255
-  Error: function "read" expects 0 arguments, 1 given at (1, 13)
+  Error: function "read" expects 0 arguments, 1 given at std_call_none.lama:1:13
   x32: 255
-  Error: function "read" expects 0 arguments, 1 given at (1, 13)
+  Error: function "read" expects 0 arguments, 1 given at std_call_none.lama:1:13
   x32-legacy: 255
-  Error: function "read" expects 0 arguments, 1 given at (1, 13)
+  Error: function "read" expects 0 arguments, 1 given at std_call_none.lama:1:13
   -b: 255
-  Error: function "read" expects 0 arguments, 1 given at (1, 13)
+  Error: function "read" expects 0 arguments, 1 given at std_call_none.lama:1:13
   -s: 255
-  Error: function "read" expects 0 arguments, 1 given at (1, 13)
+  Error: function "read" expects 0 arguments, 1 given at std_call_none.lama:1:13
   -i: 255
 
 A call of a closure of a function of Std is checked when it runs, as that of a closure of a function

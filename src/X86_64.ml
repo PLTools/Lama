@@ -24,11 +24,13 @@ let asm_string s =
   Buffer.contents buf
 
 (* Runs a program with arguments, each quoted for the shell, so that file names may contain any
-   characters *)
+   characters; its failure (it has reported the problem itself) is an error of the driver *)
 let run_assembler prog args =
   let result = Sys.command (Filename.quote_command prog args) in
   if result <> 0 then
-    failwith (Printf.sprintf "Assembly compiler failed with exit code %d" result)
+    raise
+      (Toolchain_error
+         (Printf.sprintf "the assembler or the linker (%s) failed with exit code %d" prog result))
 
 module Register : sig
   type t
