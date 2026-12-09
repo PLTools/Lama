@@ -17,9 +17,9 @@ The following limitations are in effect for \textsc{x86-64} platform implementat
 \item only the first 10 characters of an S-expression constructor name are taken into account: constructors whose names share
   them are indistinguishable, and the function \lstinline|string| shows only these characters of a constructor name (the interpreters,
   options \lstinline|-i| and \lstinline|-s|, compare and show full names);
-\item the depth of recursion is limited by the size of the stack of the process (see \texttt{ulimit -s}): on a stack overflow a native
-  program is terminated by the signal \texttt{SIGSEGV} without a message, and the virtual machine reports a run-time failure
-  ``\texttt{stack overflow}'';
+\item the depth of recursion is limited by the size of the stack of the process (see \texttt{ulimit -s}): a stack overflow is a run-time
+  failure ``\texttt{stack overflow}'' (with the legacy runtime library, option "\texttt{-m32-legacy}", the program is terminated by the
+  signal \texttt{SIGSEGV} without a message, see Chapter~\ref{sec:debugging});
 \item the heap can grow up to 64 GiB, or up to half of the limit of the address space of the process (see \texttt{ulimit -v}) if
   that is less; a program which needs more memory is terminated with the message
   ``\texttt{ERROR: out of memory: the heap cannot grow beyond $n$ bytes}'' and the exit code 1.
