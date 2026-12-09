@@ -60,9 +60,14 @@
     <ul>
       <li>The interpreters have the functions <code>read</code>, <code>write</code>,
         <code>length</code>, <code>string</code> and <code>compare</code> of the standard
-        library, and no other; a program can import no unit.</li>
-      <li>Integers have 32 bits here (JavaScript), not 63 as in the interpreters of the native
-        compiler: arithmetic wraps around at 2<sup>31</sup>.</li>
+        library, and no other.</li>
+      <li>A program can import the units of the standard library (<code>import List;</code>), and
+        their infix operators are then operators of the program; but, as natively, the
+        interpreters run a single unit, and a call of a function of another unit is an undefined
+        name.</li>
+      <li>Integers have 32 bits here (JavaScript), not 63 as natively on x86-64: arithmetic wraps
+        around at 2<sup>31</sup>, and a larger integer constant, or a larger number in the input,
+        is an error.</li>
       <li>The depth of recursion is limited by memory only: a program that recurses for ever
         runs until it is stopped.</li>
       <li>A program is stopped after 20 seconds, or when its output is longer than 200,000
