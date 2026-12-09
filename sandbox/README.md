@@ -74,9 +74,13 @@ browser) or the first example. In Perl, which builds the HTML specification, a p
   comparison, which Ostap uses.
 - `host/`: the implementation of `src/host` (what the compiler asks of the system: the name of the
   operating system, the current directory, the identifier of the process, the file of the
-  executable) for JavaScript. The
-  native compiler asks the system through `posix-uname` and `Unix`, whose C code JavaScript does not
-  have.
+  executable) for JavaScript. The native compiler asks the system through `posix-uname` and `Unix`,
+  whose C code JavaScript does not have.
+- Strings: an OCaml string is an object of its own in `lamac.js` (`--disable=use-js-string`), not a
+  JavaScript string. The compiler attaches the position of a name to the string of each of its
+  occurrences, in tables with physical equality (`Language.Loc`), and JavaScript strings with the
+  same contents are physically equal: an error about a name would be reported at another of its
+  occurrences.
 - `Sandbox_process.ml`: the command line, the files, the standard input and outputs of a run, which
   `lama.js` gives to `lamac.js`; `lamac.js` is a function of the global object (`--wrap-with-fun`),
   and every run calls it with a global object of its own, so that every run starts afresh, as a
