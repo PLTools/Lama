@@ -166,6 +166,15 @@ declares: P.bc defines f with 1 captured variable, Q.bc creates a closure of f w
   Error: Q.bc: at 0x00000009: CLOSURE captures 0 variables, its target (BEGIN_CLOSURE at 0x0000000f in P.bc) 1
   [1]
 
+The whole program has at most 2^24 global variables, as each unit: the error names the main unit,
+which imports the others.
+
+  $ mk G1.bc "$STR" 9000000 '' '' "$(BEGIN 0 0)$(CONST 0)$END$EOF"
+  $ mk G2.bc 'G1\0' 9000000 "$(i32 0)" '' "$(BEGIN 0 0)$(CONST 0)$END$EOF"
+  $ $VM G2.bc
+  Error: G2.bc: too many global variables in the program (18000000, at most 16777216)
+  [1]
+
 A public function or global variable must not have the name of one of the runtime (the compiler does
 not let a unit define one, see linking.t).
 

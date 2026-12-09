@@ -125,8 +125,7 @@ static bool load_unit_recursive(bytecode_array *units, name_array *loading,
     }
 
     if (is_loading(loading, import_name)) {
-      fprintf(stderr, "Circular dependency: '%s' -> '%s'\n", unit_name,
-              import_name);
+      bytecode_error(bc->path, "circular import of unit '%s'", import_name);
       goto fail;
     }
 
@@ -158,15 +157,20 @@ fail:
   return false;
 }
 
-load_result load(const char *main_unit_name, const search_paths *paths) {
+load_result load(const char *main_unit_name, const char *main_path,
+                 const search_paths *paths) {
   bytecode_array m;
   da_init(m);
 
   name_array loading;
   da_init(loading);
 
-  bool found;
-  bytecode *bc = load_unit_from_paths(main_unit_name, paths, &found);
+  // a bytecode file given is that file, and no other unit of its name: if it
+  // can not be loaded, the problem is reported with its name
+  bool found = true;
+  bytecode *bc = main_path != NULL
+                     ? bytecode_load(main_path)
+                     : load_unit_from_paths(main_unit_name, paths, &found);
   if (!bc) {
     if (!found) {
       report_not_found(main_unit_name, NULL, paths);
