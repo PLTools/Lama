@@ -253,3 +253,28 @@
 (cram
  (applies_to warnings_order)
  (deps ../../stdlib/x64/Lazy.i ../../stdlib/x64/Lazy.o))
+
+; An installation as dune install makes it, for install.t and install_linux.t: an archive of the
+; files that Lama.install lists, with their paths under the prefix. The rule is not sandboxed: the
+; files of the package are under _build/install/default, and a sandbox would have their directories,
+; but not the files
+
+(rule
+ (targets installation.tar)
+ (deps
+  (sandbox none)
+  (package Lama)
+  installation.sh
+  ../../Lama.install)
+ (action
+  (with-stdout-to
+   %{targets}
+   (run sh installation.sh ../../Lama.install %{workspace_root}/../install/default))))
+
+(cram
+ (applies_to install install_linux)
+ (deps installation.tar))
+
+(cram
+ (applies_to install_linux)
+ (enabled_if (= %{system} "linux")))

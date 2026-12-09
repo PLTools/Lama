@@ -119,10 +119,12 @@ The x86-32 targets (`-32`, `-m32-legacy`) and the virtual machine are built on L
     /home/<USER>/.opam/lama/bin/lamac
     ```
 
-    and `lamac -v` prints the version. The installation contains the compiler `lamac`, the virtual
-    machine `lamavm` (Linux only), and the runtime and the standard library of each target in
-    `$(opam var share)/Lama` (in `x64`, `x32` and `x32-legacy`), where `lamac` finds them; the
-    environment variable `LAMA` or the option `-runtime` names another place.
+    and `lamac -v` prints the version. The installation contains the compiler `lamac` and the
+    virtual machine `lamavm` (Linux only) in `bin`, and the runtime and the standard library of
+    each target in `share/Lama` (in `x64`, `x32` and `x32-legacy`), here
+    `$(opam var share)/Lama`. `lamac` finds them next to its own `bin` directory, so an
+    installation can be moved, and `lamac` can be run through a symbolic link; the environment
+    variable `LAMA` or the option `-runtime` names another place.
 
 ### The first program
 
@@ -156,6 +158,9 @@ lamac -b hello.lama
 lamavm -I $(opam var share)/Lama/x64 hello.bc
 ```
 
+The virtual machine finds the units of the standard library only through `-I`: for an
+installation elsewhere, give `-I <prefix>/share/Lama/x64`.
+
 `lamac -i` interprets the program and `lamac -s` its stack machine code. The interpreters have only
 a few builtins (`read`, `write`, `length`, `string` and `compare`), and no imports:
 
@@ -184,8 +189,9 @@ dune build
 
 `opam install . --deps-only` installs what Lama needs, as step 4 does. `dune build` builds the
 compiler (`_build/default/src/Driver.exe`), the runtime and the standard library (in
-`_build/default/`), the virtual machine (`virtual_machine/lama.exe`, on Linux) and the tutorial. A
-program is compiled with the compiler of the build so:
+`_build/default/`), the virtual machine (`virtual_machine/lama.exe`, on Linux) and the tutorial. The
+compiler of the build is not installed, so it is given its runtime directory with `-runtime` (or
+`LAMA`):
 
 ```bash
 B=$PWD/_build/default
