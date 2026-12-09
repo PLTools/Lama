@@ -97,7 +97,9 @@ static void segv_handler (int sig, siginfo_t *info, void *context) {
   void             *frames[32];
   uintptr_t         addr = (uintptr_t)info->si_addr, sp = fault_sp(context);
 
-  if (addr + STACK_OVERFLOW_DISTANCE >= sp && addr < sp + STACK_OVERFLOW_DISTANCE) {
+  // the distance from the stack pointer, computed so that it does not wrap around: the stack of an
+  // x86-32 process may end at the top of the address space
+  if (addr >= sp ? addr - sp < STACK_OVERFLOW_DISTANCE : sp - addr <= STACK_OVERFLOW_DISTANCE) {
     if (write(STDERR_FILENO, overflow, sizeof(overflow) - 1) < 0) { _exit(255); }
     exit(255);
   }
