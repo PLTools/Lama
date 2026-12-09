@@ -1085,7 +1085,11 @@ let build cmd prog =
     in
     iterate [] (S.add "Std" S.empty) imports
   in
-  cmd#dump_file "s" (genasm cmd prog);
+  let asm = genasm cmd prog in
+  (* the x86-32 code is for GNU/Linux only; the errors in the program, which genasm finds, come first *)
+  if cmd#target_os = Options.Darwin then
+    raise (Options.Toolchain_error "the x86-32 targets ('-32', '-m32-legacy') are supported on GNU/Linux only");
+  cmd#dump_file "s" asm;
   cmd#dump_file "i" (Interface.gen prog);
   let inc  = cmd#get_runtime_path in
   match cmd#get_mode with

@@ -187,10 +187,11 @@ such as a malformed interface file of an imported unit, it is that file as the d
     Error: could not find an interface file for import "U"
 \end{lstlisting}
 The first form is used for the errors without a position: some errors in the program, errors in the command line (an unknown option, a
-second source file or mode option, a missing argument of an option, "\texttt{-m32-legacy}" with "\texttt{-64}", "\texttt{-32}" or
-"\texttt{-m32-legacy}" on \textsc{macOS}, a source file name which is not of the form "$name$\texttt{.lama}"), a runtime directory that is not found (see Section~\ref{sec:driver:units}), a file that
-can not be read or written (for example, "\texttt{Error:\ p.lama:\ No such file or directory}"), and a failure of the assembler or the
-linker, which report the problem themselves before.
+second source file or mode option, a missing argument of an option, "\texttt{-m32-legacy}" with "\texttt{-64}", a source file name which
+is not of the form "$name$\texttt{.lama}"), a runtime directory that is not found (see Section~\ref{sec:driver:units}), a file that
+can not be read or written (for example, "\texttt{Error:\ p.lama:\ No such file or directory}"), \textsc{x86-32} code to be built on
+\textsc{macOS} with "\texttt{-32}" or "\texttt{-m32-legacy}" (reported after the errors in the program), and a failure of the assembler
+or the linker, which report the problem themselves before.
 
 A warning is about a program which the driver compiles all the same, as it is: it does not stop the driver, and it does not change the
 exit code. The warnings are reported on the standard error stream when the program has been compiled (before an error that stops the
