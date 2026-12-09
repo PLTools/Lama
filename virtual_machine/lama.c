@@ -263,7 +263,7 @@ int main(int argc, char *argv[]) {
     include_paths[include_path_count++] = stdlib_dir;
   }
 
-  vm = vm_create(main_unit_name,
+  vm = vm_create(main_unit_name, is_path ? entry_arg : NULL,
                  (const char **)(is_path ? include_paths : include_paths + 1),
                  is_path ? include_path_count : include_path_count - 1);
   if (!vm) {

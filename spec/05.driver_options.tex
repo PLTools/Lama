@@ -144,8 +144,8 @@ A bytecode file is run by the virtual machine "\texttt{lamavm}" (built as "\text
     lamavm $\;options\;$ (file.bc | U) $\;arguments$
 \end{lstlisting}
 
-The virtual machine loads the main unit (the given bytecode file, or the unit "\texttt{U}") and, recursively, the units it imports, checks
-and links them, and runs the program; "\lstinline|Std|" is the runtime, which is a part of the virtual machine. A unit "\texttt{U}" is
+The virtual machine loads the main unit (the given bytecode file, which is not looked up in the search path, or the unit "\texttt{U}") and,
+recursively, the units it imports, checks and links them, and runs the program; "\lstinline|Std|" is the runtime, which is a part of the virtual machine. A unit "\texttt{U}" is
 looked up as the file "\texttt{U.bc}" in the search path of the virtual machine: the directory of the bytecode file, if a file is given,
 then the directories given with "\texttt{-I}", in the order of the options, then the directory of the standard library. The first
 directory that has the file is taken; if none has it, the virtual machine stops with an error which names the directories it has
@@ -222,11 +222,12 @@ So the exit codes of the driver, and of a program, are
   of the compiler, not an error in the program), reported on the standard error stream as "\texttt{Internal compiler error:\ $exception$}",
   followed by where it was raised if the variable "\texttt{OCAMLRUNPARAM}" asks for it.
 \end{itemize}
-The virtual machine exits with code 1 if its command line is wrong or if a unit can not be loaded or linked. Then it prints
-"\texttt{Error:\ $file$:\ $problem$}" on the standard error stream, where $file$ is the bytecode file that has the problem or imports a
-unit which is not found, for example
+The virtual machine exits with code 1 if its command line is wrong (it then prints the problem and its usage) or if a unit can not be
+loaded or linked. In the latter case it prints "\texttt{Error:\ $file$:\ $problem$}" on the standard error stream, where $file$ is the bytecode file that has the problem (a given file
+which does not exist, a malformed file, the main unit for too many global variables in the whole program) or imports a unit which is not
+found or which imports it back (a circular import), for example
 \begin{lstlisting}[language={},basicstyle=\small\ttfamily]
     Error: p.bc: could not find a bytecode file for import 'U' in ".", "lib"
 \end{lstlisting}
-or "\texttt{Error:\ $problem$}" if the main unit is not found. A program which is killed by a signal (for example, a segmentation
+or "\texttt{Error:\ $problem$}" if the main unit, given by its name, is not found. A program which is killed by a signal (for example, a segmentation
 fault in the native code, see Chapter~\ref{sec:debugging}) has no exit code; shells report it as 128 plus the number of the signal.

@@ -5,8 +5,12 @@
 
 typedef struct virtual_machine virtual_machine;
 
-virtual_machine *vm_create(const char *main_unit_name, const char **paths,
-                           size_t total_paths_len);
+/*
+ * Load the main unit main_unit_name (from the file main_path, if it is not
+ * NULL) and the units it imports, from the paths, and make a VM that runs them
+ */
+virtual_machine *vm_create(const char *main_unit_name, const char *main_path,
+                           const char **paths, size_t total_paths_len);
 
 void vm_destroy(virtual_machine *vm);
 
