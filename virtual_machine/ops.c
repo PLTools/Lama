@@ -561,7 +561,7 @@ ffi_closure_arity_failure(const ffi_resolved *res, intptr_t passed) {
  * variadic function needs at least the arguments before the variadic ones. The
  * failure names the function, as in the native code (the name of a function of
  * the runtime is known, unlike that of a function of the bytecode). A direct
- * call (op_ffi_call) is checked at compile time. All the closures
+ * call (op_ffi_call) is checked when the bytecode is loaded. All the closures
  * of the function, in every unit, have this entry: they are equal
  */
 void op_ffi_closure_call(DECL_STATE) {
