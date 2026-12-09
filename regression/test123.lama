@@ -1,0 +1,64 @@
+-- Calls with the right number of arguments, which the checks of the number of arguments (at
+-- compile time for a call of a function by its name, at run time for a call of a closure) and of
+-- the callee (a closure) let through: direct calls, closures, functions passed as values, names of
+-- functions shadowed by variables that hold closures with another number of arguments, recursion
+-- and builtins called through variables
+
+fun add (a, b) { a + b }
+
+fun f (a) { a * 10 }
+
+fun fact (n) { if n <= 1 then 1 else n * fact (n - 1) fi }
+
+fun even (n) { if n == 0 then 1 else odd (n - 1) fi }
+
+fun odd (n) { if n == 0 then 0 else even (n - 1) fi }
+
+fun none () { 7 }
+
+fun mk (y) { fun (a, b) { a + b + y } }
+
+fun apply2 (g, x, y) { g (x, y) }
+
+fun compose (g, h) { fun (x) { g (h (x)) } }
+
+-- a parameter named as a function holds a closure with another number of arguments
+fun shadow (f) { f (1, 2) }
+
+-- and a local variable
+fun local () {
+  var f = fun (a, b, c) { a + b + c };
+  f (1, 2, 3)
+}
+
+-- a nested function, called directly and through a closure, which captures an argument
+fun outer (x) {
+  fun inner (y, z) { x + y + z }
+  var i = inner;
+  inner (1, 2) + i (3, 4)
+}
+
+infix +++ at + (a, b) { a + b }
+
+var g = mk (100), w = write, l = length, v = 5;
+
+write (add (1, 2));
+write (f (3));
+write (none ());
+write (fact (5));
+write (even (10));
+write (odd (7));
+write (g (10, 20));
+write (apply2 (add, 3, 4));
+write (apply2 (fun (a, b) { a * b }, 3, 4));
+write (compose (f, fun (x) { x + 1 }) (4));
+write (shadow (fun (x, y) { x + y }));
+write (shadow (add));
+write (local ());
+write (outer (10));
+write (1 +++ 2);
+write (v.f);
+write ((fun () { 42 }) ());
+case fun (a, b) { a - b } of f -> write (f (5, 3)) esac;
+w (11);
+write (l ("abc"))

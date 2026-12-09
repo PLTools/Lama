@@ -1,0 +1,5 @@
+-- the parameter f is not the function f: a call of the closure it holds
+fun f (a) { a }
+fun apply (f) { f (1, 2) }
+write (apply (fun (x, y) { x + y }));
+write (apply (fun (x) { x }))

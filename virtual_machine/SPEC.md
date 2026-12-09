@@ -722,11 +722,15 @@ BEGIN = 0x52
 
 Each local slot is initialized to `BOX(0)`.
 
+The first instruction of a unit is the `BEGIN` of its top-level code, which the VM calls with no arguments: its `n_args` is `0`. Older compilers wrote `2` for the main unit (the `argc` and `argv` of the native code), which it never used: the VM takes `n_args` of this `BEGIN` as `0`, whatever it is, so such files still load.
+
 ### Implementation notes
 
 ```text
 [op_begin][n_args][n_locals]
 ```
+
+`BEGIN` checks that the call passed `n_args` arguments (the number that `CALL` or `CALLC` stored in the frame) and fails otherwise with `*** FAILURE: Function called with incorrect arguments count. Expected: <n_args>. Actual: <passed>` and exit code `255`.
 
 `<ip, sp, bp>` → `<ip + 3, sp - n_locals, bp>`
 
@@ -764,7 +768,7 @@ Each local slot is initialized to `BOX(0)`. Every `CLOSURE` that targets that en
 [op_begin_closure][n_args][n_locals]
 ```
 
-`n_captured` is validated during decoding and is not carried into the threaded representation.
+`n_captured` is validated during decoding and is not carried into the threaded representation. The number of the arguments is checked as by [BEGIN](#begin).
 
 `<ip, sp, bp>` → `<ip + 3, sp - n_locals, bp>`
 
@@ -856,7 +860,7 @@ CALLC = 0x55
 [op_callc][n_args]
 ```
 
-Reads the entry point from `closure[0]`, pushes a new call frame, and transfers control to it.
+Checks that the value is a closure and fails otherwise with `*** FAILURE: called value is not a function: <value>` (the value as the function `string` shows it) and exit code `255`. A closure of a builtin (an external C function) is a closure whose entry point calls it; its number of arguments is not checked. Reads the entry point from `closure[0]`, pushes a new call frame, and transfers control to it; the number of the arguments is checked by the entry point ([BEGIN](#begin)).
 
 `<ip, sp, bp>` → `<target, sp - 4, new_bp>`
 
@@ -886,7 +890,7 @@ CALL = 0x56
 
 `target` is a bytecode offset naming the call target. `n_args` is the number of call arguments.
 
-The `target` operand uses the same external function reference encoding described in [external references](#external-references). Internal `target` values must be in range. Internal and inter-unit `CALL` must point to a function entry `BEGIN`.
+The `target` operand uses the same external function reference encoding described in [external references](#external-references). Internal `target` values must be in range. Internal and inter-unit `CALL` must point to a function entry `BEGIN`. An internal `CALL` must pass the number of arguments of its target, `n_args` of the `BEGIN`; the decoder rejects other calls. An inter-unit `CALL` is checked when it runs, by the `BEGIN`.
 
 ### Implementation notes
 

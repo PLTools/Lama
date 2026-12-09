@@ -1,0 +1,2 @@
+fun f (a, b) { a }
+write (f (1))
