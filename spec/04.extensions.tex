@@ -18,7 +18,8 @@ redefinition of builtin infix operators:
 
 \begin{itemize}
 \item redefinitions of builtin infix operators can not be exported;
-\item the assignment operator "\lstinline|:=|" can not be redefined;
+\item the assignment operator "\lstinline|:=|" can not be redefined, and no infix operator can be defined at its level ("\lstinline|at :=|"),
+  since its left operand is a reference, not a value; a new level before or after it can be created;
 \item infix definitions can not be mutually recursive (but this can be worked around by
   definining infix synonyms for mutually-recursive functions).
 \end{itemize}

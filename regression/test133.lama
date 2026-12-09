@@ -1,0 +1,42 @@
+-- The names defined in the left side of an indirect assignment (in its scopes and by the patterns of
+-- "case") are in the scope of the reference only: the right side is evaluated in the scope of the
+-- assignment. A variable of the left side is that in the scope of the reference
+
+var x = 1, y = 2, a = [0, 0, 0], k = 1;
+
+fun twice (n) { n * 2 }
+
+-- a local variable and an argument of a function
+fun h (n) {
+  var m = n;
+  (var n = 0; m) := n + 1;
+  m
+}
+
+-- a lambda in the right side captures the variables of the scope of the assignment
+fun lam () {
+  var x = 1, y = 2, f;
+  (var x = 200; y) := (f := fun () { x * 10 }; 3);
+  f () + y
+}
+
+-- the right side sees the outer x, the reference is the outer y
+(var x = 100; y) := x + 10;
+write (y);
+
+-- the reference is the variable of the inner scope, not the outer x
+write ((var x = 100; x) := x + 20);
+write (x);
+
+-- a pattern variable is used in the reference, not in the right side
+case [a, 2] of [b, k] -> b[k] esac := k + 30;
+write (a[1]); write (a[2]);
+if 1 then var k = 0; a[k] else a[2] fi := k + 40;
+write (a[0]);
+
+-- the right side has its own scopes, local variables and functions
+(var t = 5; fun twice (n) { n * 3 } a[t - 5]) := (var t = 7; fun g (n) { twice (n) + t } g (25));
+write (a[0]);
+
+write (h (5));
+write (lam ())

@@ -1,0 +1,26 @@
+-- Indirect assignment in nested functions, in the right sides of assignments and in arguments
+
+var p = 0, q = 0, lst = {1, 2, 3};
+
+fun id (v) { v }
+
+fun outer () {
+  var x = 1, y = 2, a = [0, 0];
+  fun inner (c, v) {
+    if c then x else y fi := v;
+    (c; a) [c] := v * 10;
+    x * 100 + y
+  }
+  [inner (1, 5), inner (0, 6), x, y, a[0], a[1]]
+}
+
+case outer () of [r1, r2, x, y, a0, a1] ->
+  write (r1); write (r2); write (x); write (y); write (a0); write (a1)
+esac;
+
+write (id (if p then p else q fi := 7));
+write (q);
+write ([(p) := 8, case q of 7 -> q esac := 9][1]);
+write (p); write (q);
+case lst of _ : tl -> case tl of h : _ -> p esac esac := 11;
+write (p)
