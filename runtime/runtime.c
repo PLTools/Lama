@@ -1591,10 +1591,11 @@ extern void *Lfread (char *fname) {
 
   // The file is read up to its end, into a buffer: the size that fseek and ftell give is not that
   // of the contents for a file of /proc or /sys, there is none for a pipe, and for a directory,
-  // which fopen opens but which cannot be read (EISDIR), it is anything (LONG_MAX on ext4)
+  // which fopen opens but which cannot be read (EISDIR), it is anything (LONG_MAX on ext4). The
+  // capacity stops doubling before it wraps around, which a 32-bit size_t could: realloc fails then
   do {
     if (n == cap) {
-      char *b = realloc(buf, cap = cap ? 2 * cap : BUFSIZ);
+      char *b = realloc(buf, cap = cap == 0 ? BUFSIZ : cap > SIZE_MAX / 2 ? SIZE_MAX : 2 * cap);
 
       if (!b) {
         free(buf);
