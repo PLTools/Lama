@@ -33,3 +33,13 @@ build: [
 depexts: [
   [ "gcc-multilib" ] {os-distribution = "ubuntu"}
 ]
+# ostap 0.6.1 with the changes of the branch lama-perf of https://github.com/danyaberezun/ostap,
+# which make parsing near-linear. opam pins ostap to it when it installs Lama or only its dependencies, and the conflict
+# makes it replace an ostap that the switch already has (0.6.1+lama1 comes after 0.6.1 and before
+# 0.6.2). dune-project still accepts any ostap >= 0.6.1, for a plain dune build. Once ostap releases
+# a version with these changes, remove both and require that version in dune-project.
+pin-depends: [
+  [ "ostap.0.6.1+lama1"
+    "git+https://github.com/danyaberezun/ostap.git#7a06d940677c70b0eaa2b8a6428f9d0913b4b2d6" ]
+]
+conflicts: [ "ostap" {< "0.6.1+lama1"} ]
