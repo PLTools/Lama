@@ -34,3 +34,16 @@ which fill the first space of the legacy collector):
   0
   3 0 99
   exit 0
+
+regexpMatch accepts a match at the position only, which it finds in a time independent of the rest of
+the subject, and a position outside the subject is a failure:
+
+  $ cat > regexp.lama <<'END'
+  > var r = regexp ("[0-9]+");
+  > printf ("%d %d %d %d\n", regexpMatch (r, "a12b", 0), regexpMatch (r, "a12b", 1), regexpMatch (r, "a12b", 2), regexpMatch (r, "a12b", 4));
+  > regexpMatch (r, "a12b", 5)
+  > END
+  $ run regexp
+  -1 2 1 -1
+  *** FAILURE: regexpMatch: position out of bounds (position=5, subject length=4)
+  exit 255
