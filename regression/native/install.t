@@ -3,11 +3,11 @@ share/Lama/ (x64, x32, x32-legacy). The compiler finds them from its own executa
 or -runtime, wherever the installation is, also through a symbolic link. The x86-32 targets and the
 VM are in install_linux.t.
 
-The installation is made as dune install makes it: installation.tar has the files that Lama.install
-lists, with their paths under the prefix (see the dune file).
+The installation is made as dune install makes it: installation.sh copies the files that
+Lama.install lists from where dune has them, with their paths under the prefix (see the dune file).
 
   $ unset LAMA
-  $ mkdir inst && tar -xf installation.tar -C inst
+  $ sh installation.sh ../../Lama.install ../../../install/default inst
   $ ls inst/bin | grep lamac
   lamac
   $ (cd inst/share/Lama/x64 && LC_ALL=C ls runtime.a Std.i List.i List.o List.lama)

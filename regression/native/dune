@@ -254,26 +254,18 @@
  (applies_to warnings_order)
  (deps ../../stdlib/x64/Lazy.i ../../stdlib/x64/Lazy.o))
 
-; An installation as dune install makes it, for install.t and install_linux.t: an archive of the
-; files that Lama.install lists, with their paths under the prefix. The rule is not sandboxed: the
-; files of the package are under _build/install/default, and a sandbox would have their directories,
-; but not the files
-
-(rule
- (targets installation.tar)
- (deps
-  (sandbox none)
-  (package Lama)
-  installation.sh
-  ../../Lama.install)
- (action
-  (with-stdout-to
-   %{targets}
-   (run sh installation.sh ../../Lama.install %{workspace_root}/../install/default))))
+; install.t and install_linux.t install Lama as dune install does, with installation.sh: from the
+; files of the package, which their sandbox has under ../../../install/default as the build has them
+; under _build/install/default (see expand_aliases_in_sandbox in dune-project), and their list,
+; ../../Lama.install. Only the tests copy the files: an archive of them made by a rule here would be
+; built by dune build too, which builds every target of a rule (the alias all)
 
 (cram
  (applies_to install install_linux)
- (deps installation.tar))
+ (deps
+  (package Lama)
+  ../../Lama.install
+  installation.sh))
 
 (cram
  (applies_to install_linux)
