@@ -78,11 +78,9 @@ Additionally, the following options can be given to the driver:
 \item "\texttt{-m32-legacy}"~--- generate \textsc{x86-32} code for the legacy runtime library of the previous versions, which is
   kept for reference (\textsc{GNU/Linux} only). Together with "\texttt{-32}", in any order, it is the same as "\texttt{-m32-legacy}" alone;
   together with "\texttt{-64}" it is an error. Of "\texttt{-64}" and "\texttt{-32}" the last one given is in effect.
-\item "\texttt{-g}"~--- in the \textsc{x86-64} native modes, passes the option "\texttt{-g}" to the assembler and the linker (\textsc{gcc}, or
-  \textsc{clang} on macOS), which then add debugging information about the lines of the assembly file, and writes the state of the
-  symbolic stack of the code generator into the assembly file as comments (in the \textsc{x86-64} native compilation mode the assembler
-  always gets "\texttt{-g}"). The option has no effect in the other modes, and the debugging information about the source program does
-  not depend on it (see Chapter~\ref{sec:debugging}).
+\item "\texttt{-g}"~--- in the native modes, adds debug information about the source program in the \textsc{DWARF} format: its lines,
+  functions and variables (see Chapter~\ref{sec:debugging}); for \textsc{x86-64} it also writes the state of the symbolic stack of the
+  code generator into the assembly file as comments. The option has no effect in the other modes.
 \item "\texttt{-dp}"~--- forces the driver to dump the AST of the compiled unit in \textsc{html} representation. The dump is written in
   the file "$name$\texttt{.html}", in every mode.
 \item "\texttt{-ds}"~--- forces the driver to dump the stack machine code of the unit. The option is in effect in every mode except the
@@ -228,5 +226,5 @@ unit which is not found, for example
 \begin{lstlisting}[language={},basicstyle=\small\ttfamily]
     Error: p.bc: could not find a bytecode file for import 'U' in ".", "lib"
 \end{lstlisting}
-or "\texttt{Error:\ $problem$}" if the main unit is not found. A program which is killed by a signal (for example, a stack overflow
-in the native code is a segmentation fault) has no exit code; shells report it as 128 plus the number of the signal.
+or "\texttt{Error:\ $problem$}" if the main unit is not found. A program which is killed by a signal (for example, a segmentation
+fault in the native code, see Chapter~\ref{sec:debugging}) has no exit code; shells report it as 128 plus the number of the signal.

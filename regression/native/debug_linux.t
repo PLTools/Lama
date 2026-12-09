@@ -45,8 +45,8 @@ it is installed, verifies it:
   $ if command -v llvm-dwarfdump > /dev/null; then llvm-dwarfdump --verify dbg.o | tail -1; else echo "No errors."; fi
   No errors.
 
-The entries of the description, by depth: the type of the variables (a word: a Lama value is a
-tagged word), the global variable, the functions (the top-level code of a unit is
+The entries of the description, by depth: the type of the variables (a word, which the printers of
+gdb/.gdbinit decode), the global variable, the functions (the top-level code of a unit is
 Init<unit>; a nested function and a lambda have their source names), their parameters and variables
 with their locations. The variables of a scope are in a lexical block. The arguments of a function in
 registers are in a list of locations: the registers, or the words where the code saves them around a

@@ -290,6 +290,7 @@
    (= %{system} "linux")
    %{bin-available:gdb}))
  (deps
+  ../../gdb/.gdbinit
   ../../runtime/x32/runtime.a
   ../../runtime/x32/Std.i
   ../../runtime32/runtime.a
