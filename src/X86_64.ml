@@ -609,6 +609,16 @@ let check_closure env =
       Label ok;
     ] )
 
+(* DWARF call frame information (CFI), from which a debugger and the unwinder of the runtime (the
+   backtrace of the handler of SIGSEGV) find the frame of the caller. After the prologue of a function
+   (push %rbp; mov %rsp, %rbp) the canonical frame address (CFA), the value of %rsp before the call,
+   is %rbp + 16 until the epilogue. It is not emitted for macOS: there the internal labels of a
+   function are symbols, and the assembler cannot compute the CFI advances across them *)
+let opt_cfi env cfi =
+  match env#mode.target_os with
+  | Darwin -> []
+  | Linux -> List.map (fun d -> Meta ("\t" ^ d)) cfi
+
 let compile_call env ?fname nargs tail =
   let fname =
     Option.map
@@ -664,10 +674,16 @@ let compile_call env ?fname nargs tail =
       match fname with Some fname -> [ Jmp fname ] | None -> [ JmpI r15 ]
     in
     let _, env = env#allocate in
+    (* the frame is left before the jump: the CFA is %rsp + 8 there, and %rbp + 16 again in the code
+       after the jump *)
     ( env,
       pushs @ setup_closure
-      @ [ Mov (rbp, rsp); Pop rbp ]
-      @ add_argc_counter @ jump )
+      @ [ Mov (rbp, rsp) ]
+      @ opt_cfi env [ ".cfi_remember_state" ]
+      @ [ Pop rbp ]
+      @ opt_cfi env [ ".cfi_def_cfa %rsp, 8" ]
+      @ add_argc_counter @ jump
+      @ opt_cfi env [ ".cfi_restore_state" ] )
   in
   let compile_common_call env fname nargs =
     let setup_arguments env nargs =
@@ -799,10 +815,6 @@ let compile_call env ?fname nargs tail =
 
 let opt_stabs env stabs =
   match env#mode.target_os with Darwin -> [] | Linux -> stabs
-
-(* DWARF call frame information is not emitted for macOS either: there the internal labels of a
-   function are symbols, and the assembler cannot compute the CFI advances across them *)
-let opt_cfi env cfi = match env#mode.target_os with Darwin -> [] | Linux -> cfi
 
 (* Symbolic stack machine evaluator
 
@@ -1015,7 +1027,7 @@ let compile cmd env imports code =
                 let env = env#enter asm_f nargs nlocals has_closure in
                 ( env,
                   stabs
-                  @ opt_cfi env [ Meta "\t.cfi_startproc" ]
+                  @ opt_cfi env [ ".cfi_startproc" ]
                   @ (if f = cmd#topname then
                        [
                          Mov (M (D, I, V, "init"), rax);
@@ -1033,10 +1045,9 @@ let compile cmd env imports code =
                        ]
                      else [])
                   @ [ Push rbp ]
-                  @ opt_cfi env
-                      [ Meta "\t.cfi_def_cfa_offset\t8"; Meta "\t.cfi_offset 5, -8" ]
+                  @ opt_cfi env [ ".cfi_def_cfa_offset 16"; ".cfi_offset %rbp, -16" ]
                   @ [ Mov (rsp, rbp) ]
-                  @ opt_cfi env [ Meta "\t.cfi_def_cfa_register\t5" ]
+                  @ opt_cfi env [ ".cfi_def_cfa_register %rbp" ]
                   @ [
                       Binop ("-", C env#lsize, rsp);
                       Mov (rdi, r12);
@@ -1089,11 +1100,10 @@ let compile cmd env imports code =
                     Mov (rbp, rsp);
                     Pop rbp;
                   ]
+                  @ opt_cfi env [ ".cfi_def_cfa %rsp, 8" ]
                   @ (if name = main_label then [ Binop ("^", rax, rax) ] else [])
-                  @ opt_cfi env
-                      [ Meta "\t.cfi_restore\trbp"; Meta "\t.cfi_def_cfa\t4, 4" ]
                   @ [ Ret ]
-                  @ opt_cfi env [ Meta "\t.cfi_endproc" ]
+                  @ opt_cfi env [ ".cfi_endproc" ]
                   @ [
                       Meta
                         (* Allocate space for the symbolic stack *)
@@ -1557,10 +1567,12 @@ class env prg mode topname =
    the runtime does not check the number of the arguments of a call, as the prologue of a function of
    Lama does (a direct call is checked at compile time, see SM.runtime_arities): the entry checks it
    in r11 (at least the arguments before the variadic ones of a variadic function) and jumps to the
-   function (to its entry for a closure, closure_entry), or fails as that prologue does. It is called as the function, its return address on the stack: the failure, which
-   does not return, aligns the stack for the call of the C function. The entries of all the units
-   behave the same, and the program uses one of them (closure_stub_label). An entry has no label
-   inside, so that a linker that drops the entries it does not use (ld64) drops each one whole *)
+   function (to its entry for a closure, closure_entry), or fails as that prologue does. It is called
+   as the function, its return address on the stack: the failure, which does not return, makes a
+   frame, so that a debugger finds the caller from it, and aligns the stack for the call of the C
+   function. The entries of all the units behave the same, and the program uses one of them
+   (closure_stub_label). An entry has no label inside, so that a linker that drops the entries it
+   does not use (ld64) drops each one whole *)
 let closure_stubs env =
   List.fold_left
     (fun (env, code) (asm_name, name, arity) ->
@@ -1573,10 +1585,17 @@ let closure_stubs env =
         @ List.map
             (fun d -> Meta d)
             (shared_symbol_directives env#mode.target_os (env#prefixed stub))
+        @ [ Label stub ]
+        @ opt_cfi env [ ".cfi_startproc" ]
         @ [
-            Label stub;
             Binop ("cmp", L n, r11);
             CJmp (cond, closure_entry ~is_extern:true asm_name);
+            Push rbp;
+          ]
+        @ opt_cfi env [ ".cfi_def_cfa_offset 16"; ".cfi_offset %rbp, -16" ]
+        @ [ Mov (rsp, rbp) ]
+        @ opt_cfi env [ ".cfi_def_cfa_register %rbp" ]
+        @ [
             Mov (r11, rcx);
             Mov (L n, rdx);
             Mov (fname, rsi);
@@ -1584,7 +1603,8 @@ let closure_stubs env =
             Binop ("&&", L (-16), rsp);
             Binop ("^", rax, rax);
             Call "failure";
-          ] ))
+          ]
+        @ opt_cfi env [ ".cfi_endproc" ] ))
     (env, []) env#closure_stubs
 
 (* Generates an assembler text for a program:
