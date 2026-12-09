@@ -325,3 +325,21 @@ read takes all the digits of an integer, however many there are:
    > -12
    > *** FAILURE: read: integer 12345678901234567890123456789012345678901234567890123456789012345678901 is out of range
   exit 255
+
+The collector compares the room left in its space with the size of an allocation, not their
+addresses: the first space of 1 GiB ends near the end of the address space of a 32-bit process, and
+the address of the end of a large object there wrapped around, so the object did not seem to go past
+the end of the space. Here a string of 500 MB does not fit after 750 MB of garbage (the program
+runs with the legacy runtime only, as with -32 it fills 1.25 GB; it prints the same there):
+
+  $ cat > wrap.lama <<'END'
+  > fun garbage () { makeString (250000000); makeString (250000000); makeString (250000000); 0 }
+  > var d;
+  > garbage ();
+  > d := makeString (500000000);
+  > d[400000000] := 1;
+  > d[499999999] := 2;
+  > printf ("%d %d %d\n", length (d), d[400000000], d[499999999])
+  > END
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 wrap.lama -o wrap && ./wrap
+  500000000 1 2
