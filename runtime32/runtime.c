@@ -2326,7 +2326,9 @@ static void* gc (size_t size) {
     exit   (1);
   }
 
-  while (current + size >= to_space.end) {
+  // the room left is compared, not the addresses: the end of the object may be past the end of the
+  // address space, where the address wraps around (see alloc)
+  while (size >= (size_t) (to_space.end - current)) {
 #ifdef DEBUG_PRINT
     print_indent ();
     printf ("gc: pre-extend_spaces : %p %zu %p \n", current, size, to_space.end);
@@ -2344,7 +2346,7 @@ static void* gc (size_t size) {
 #endif
   }
   assert (IN_PASSIVE_SPACE(current));
-  assert (current + size < to_space.end);
+  assert (size < (size_t) (to_space.end - current));
 
   gc_swap_spaces ();
   from_space.current = current + size;
@@ -2457,7 +2459,9 @@ extern void * alloc (size_t size) {
   printf ("alloc: current: %p %zu words!", from_space.current, size);
   fflush (stdout);
 #endif
-  if (from_space.current + size < from_space.end) {
+  // the room left is compared, not the addresses: the space may end near the end of the address
+  // space, and then the address of the end of a large object wraps around
+  if (size < (size_t) (from_space.end - from_space.current)) {
     p = (void*) from_space.current;
     from_space.current += size;
 #ifdef DEBUG_PRINT
