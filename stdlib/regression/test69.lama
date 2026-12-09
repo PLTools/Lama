@@ -1,0 +1,7 @@
+-- A '*' width or precision in the format of printf or sprintf takes an argument, before that of the
+-- conversion. The legacy x86-32 runtime took only one argument for each conversion, so it did not
+-- untag the converted one, and printed the tagged integer (2n+1)
+
+printf ("[%*d] [%-*d] [%.*s]\n", 5, 3, 4, 7, 2, "abc");
+printf ("%s\n", sprintf ("<%*d|%*s>", 3, 1, 4, "ab"));
+printf ("%d %d\n", 10, 20)
