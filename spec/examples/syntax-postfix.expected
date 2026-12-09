@@ -1,0 +1,2 @@
+Succ ([{"a", "a"}, Some ("x")])
+Succ ([{"a"}, None])

@@ -1,0 +1,23 @@
+; The tests of the examples are in the directories of the modes; gen.ml writes them.  This one
+; checks that they are up to date, and the uses of \lamaexample in the specification (see gen.ml).
+
+(cram
+ (applies_to check)
+ (deps
+  gen.ml
+  (glob_files *.lama)
+  (glob_files *.input)
+  (glob_files *.expected)
+  (glob_files ../*.tex)
+  (glob_files i/*.t)
+  (glob_files sm/*.t)
+  (glob_files vm/*.t)
+  (glob_files x64/*.t)
+  (glob_files x32/*.t)
+  (glob_files x32-legacy/*.t)
+  i/dune
+  sm/dune
+  vm/dune
+  x64/dune
+  x32/dune
+  x32-legacy/dune))
