@@ -360,10 +360,10 @@ module Builtin =
        line breaks included, are skipped, then an optional sign and the digits after it are taken,
        and the rest of the input, the rest of the line too, is left for the next read. There have to
        be digits, and the number has to be in the range of the integers (that of OCaml, as on
-       x86-64). The input is read through the buffer of Scanf, which can look at the next character
-       without taking it, as the runtime does with ungetc *)
-    let read_int () =
-      let input = Scanf.Scanning.stdin in
+       x86-64). The input is read through a buffer of Scanf, which can look at the next character
+       without taking it, as the runtime does with ungetc: that of the standard input, unless another
+       one is given (a debugger gives a new one for every run of the program, see Language.eval) *)
+    let read_int ?(input = Scanf.Scanning.stdin) () =
       let peek () = try Scanf.bscanf input "%0c" Option.some with End_of_file -> None in
       let take () = Scanf.bscanf input "%c" ignore in
       let number = Buffer.create 16 in
@@ -523,11 +523,11 @@ module Builtin =
        checks them. As in the runtime, read prompts when it is called and reads the standard input
        then, and write writes its line at once, so that the prompts and the output come in the order
        of the program *)
-    let eval closures args name =
+    let eval ?input closures args name =
       match name, args with
       | "read"  , []     -> print_string " > ";
                             flush stdout;
-                            Value.of_int (read_int ())
+                            Value.of_int (read_int ?input ())
       | "write" , [x]    -> Printf.printf "%d\n%!" (unboxed "write" x); Value.of_int 0
       | "length", [x]    -> boxed ".length" x;
                             Value.of_int (match x with
@@ -550,12 +550,12 @@ module Builtin =
        arguments args by a program: a call with a number of arguments other than that arity gives,
        that of the interface of the runtime (Std.i, see SM.builtin_arity), fails, as that of a closure
        of the function in the compiled program (the compiler rejects such a direct call) *)
-    let call ~arity closures args name =
+    let call ?input ~arity closures args name =
       (match arity name with
        | Some expected when expected <> List.length args ->
           Fail.arity (Some name) ~expected ~actual:(List.length args)
        | _ -> ());
-      eval closures args name
+      eval ?input closures args name
   end
 
 (* States *)
@@ -944,9 +944,22 @@ module Expr =
       | Value.Elem (x, i) -> Builtin.update_elem x i v; st
       | _                 -> report_error (Printf.sprintf "invalid value \"%s\" in update" @@ show(Value.t) (fun _ -> "<expr>") (fun _ -> "<state>") x)
 
+    (* The steps of an evaluation, as a debugger watches it (see eval):
+       - Before sp: the expression of the source with the span sp is evaluated next;
+       - After (sp, v): it has been evaluated, to the value v if it gives one (Some, None if it is
+         evaluated for its effect only);
+       - Called (f, vs): a function of the program (its name, None for a lambda) is called with the
+         values vs of its arguments, and its body is evaluated next;
+       - Returned: the call of the function evaluated last has returned *)
+    type step =
+    | Before   of Loc.span
+    | After    of Loc.span * t value option
+    | Called   of string option * t value list
+    | Returned
+
     (* Expression evaluator
 
-          val eval : env -> config -> k -> t -> config
+          val eval : ?step:(step -> t config -> unit) -> ?input:Scanf.Scanning.in_channel -> string -> (string -> int option) -> config -> k -> t -> config
 
 
        Takes an environment, a configuration and an expresion, and returns another configuration. The
@@ -956,6 +969,10 @@ module Expr =
 
        which takes an environment (of the same type), a name of the function, a list of actual parameters and a configuration,
        an returns a pair: the return value for the call and the resulting configuration
+
+       The step hook, if there is one, is called at every step of the evaluation (see step), with the
+       configuration then (that of the function called for Called); it does not change the
+       configuration, and may stop the evaluation by an exception
     *)
     let seq x = function Skip -> x | y -> Seq (x, y)
 
@@ -1033,9 +1050,10 @@ module Expr =
                     | _ -> [])}
 
     (* file: the name of the source file, for the messages of the failures *)
-    (* arity: the numbers of the arguments of the builtins (see Builtin.call) *)
-    let rec eval file arity ((st, vs) as conf) k expr =
-      let eval = eval file arity in
+    (* arity: the numbers of the arguments of the builtins (see Builtin.call); input: the buffer from
+       which read reads, if not that of the standard input (see Builtin.read_int) *)
+    let rec eval ?step ?input file arity ((st, vs) as conf) k expr =
+      let eval = eval ?step ?input file arity in
       (* let print_values vs =
         Printf.eprintf "Values:\n%!";
         List.iter (fun v -> Printf.eprintf "%s\n%!" @@ show(Value.t) (fun _ -> "<expr>") (fun _ -> "<state>") v) vs;
@@ -1060,8 +1078,18 @@ module Expr =
          eval (State.push st (State.from_list bnds) vars, vs) k (Seq (body, Leave))
       | Unit ->
          eval (st, Value.of_int 0 :: vs) Skip k
-      | Located (_, e) ->
-         eval conf k e
+      | Located (sp, e) ->
+         (match step with
+          | None      -> eval conf k e
+          | Some step ->
+             step (Before sp) conf;
+             (* the expression gives a value if it leaves one more on the stack, above the values
+                below it, which it does not change *)
+             let after ((_, vs') as conf') =
+               step (After (sp, match vs' with v :: vs'' when vs'' == vs -> Some v | _ -> None)) conf';
+               conf'
+             in
+             eval conf (seq (Intrinsic after) k) e)
       | Ignore s ->
          eval conf k (schedule_list [s; Intrinsic (fun (st, vs) -> (st, List.tl vs))])
       | Control f ->
@@ -1100,12 +1128,14 @@ module Expr =
             | f :: es ->
               (match f with
               | Value.Builtin name ->
-                  (st, Builtin.call ~arity closures es name :: vs')
+                  (st, Builtin.call ?input ~arity closures es name :: vs')
               | Value.Closure (name, args, body, closure) ->
                   if List.length args <> List.length es then
                     Fail.arity name ~expected:(List.length args) ~actual:(List.length es);
                   let st' = State.push (State.leave st closure.(0)) (State.from_list @@ List.combine args es) (List.map (fun x -> x, Mut) args) in
+                  (match step with Some step -> step (Called (name, es)) (st', []) | None -> ());
                   let st'', vs'' = eval (st', []) Skip body in
+                  (match step with Some step -> step Returned (st'', vs'') | None -> ());
                   closure.(0) <- st'';
                   (State.leave st'' st, match vs'' with [v] -> v::vs' | _ -> Value.of_int 0 :: vs')
               | _ -> Fail.not_a_function f
@@ -1120,14 +1150,16 @@ module Expr =
             sequence, the array and the index of an element), then the right side, then the value
             is stored. The assignment is pushed into the branches and onto the last expression of a
             sequence; the right side is evaluated in the scope of the assignment, without the scopes
-            the left side enters, which are put back to store the value *)
+            the left side enters, which are put back to store the value. The expression of the
+            reference itself (with its span, if it has one) is evaluated before the right side *)
          let level = State.level st in
          let rec push = function
          | If (c, a, b)           -> If (c, push a, push b)
          | Seq (a, b)             -> Seq (a, push b)
          | Scope (ds, b)          -> Scope (ds, push b)
          | Case (s, bs, loc, atr) -> Case (s, List.map (fun (p, b) -> p, push b) bs, loc, atr)
-         | Located (sp, r)        -> Located (sp, push r)
+         | Located (sp, r) when (match strip r with If _ | Seq _ | Scope _ | Case _ -> true | _ -> false) ->
+            Located (sp, push r)
          | r ->
             schedule_list [r; Control (fun (st, vs) ->
               let top, st = State.split level st in
@@ -2003,14 +2035,17 @@ let check_public_definitions cmd imports defs =
 
 (* Top-level evaluator
 
-     eval : file:string -> t -> unit
+     eval : ?step:(Expr.step -> Expr.t Expr.config -> unit) -> ?input:Scanf.Scanning.in_channel -> file:string -> arity:(string -> int option) -> t -> unit
 
    Takes the name of the source file (for the messages of the failures) and a program, and runs the
    program, which reads the standard input and writes the standard output. A recursion too deep for
-   the stack of the interpreter is a failure, as in the virtual machine
+   the stack of the interpreter is a failure, as in the virtual machine. The step hook, if there is
+   one, is called at every step of the evaluation (see Expr.eval). The program reads the standard
+   input through input, if it is given, a buffer of Scanf that a debugger makes for every run of the
+   program, as it runs a program again from the start of its input
 *)
-let eval ~file ~arity (_, expr) =
-  try ignore (Expr.eval file arity (State.empty, []) Skip expr)
+let eval ?step ?input ~file ~arity (_, expr) =
+  try ignore (Expr.eval ?step ?input file arity (State.empty, []) Skip expr)
   with Stack_overflow -> Fail.fail "stack overflow"
 
 (* Top-level parser *)

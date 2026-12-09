@@ -542,8 +542,12 @@ type local = { args : value array; locals : value array; closure : value array }
 (* Global state of the SM *)
 type global = (string, value) arrow [@@deriving gt]
 
-(* Control stack *)
-type control = (prg * local) list [@@deriving gt ~options:{ show }]
+(* The code that the interpreter runs: the instructions of the program, each with its number in the
+   program (from 0), so that a step of the interpreter is known by the number of its instruction *)
+type code = (int * insn) list [@@deriving gt ~options:{ show }]
+
+(* Control stack: the code to return to, and the local state of the caller *)
+type control = (code * local) list [@@deriving gt ~options:{ show }]
 
 (* Data stack *)
 type stack = value list [@@deriving gt ~options:{ show }]
@@ -555,10 +559,12 @@ type config = control * stack * global * local
 
 (* Stack machine interpreter
 
-     val eval : env -> config -> prg -> config
+     val eval : ?step:(int -> config -> unit) -> env -> config -> code -> config
 
-   Takes an environment, a configuration and a program, and returns a configuration as a result. The
-   environment is used to locate a label to jump to (via method env#labeled <label_name>)
+   Takes an environment, a configuration and the code of a program, and returns a configuration as a
+   result. The environment is used to locate a label to jump to (via method env#labeled <label_name>).
+   The step hook, if there is one, is called before every instruction with its number and the
+   configuration, as a debugger watches the program
 *)
 let split n l =
   let rec unzip (taken, rest) = function
@@ -594,7 +600,7 @@ let show_insn = show insn
    which is a failure otherwise, named as the compiled function names it *)
 let check_arity env f n =
   match env#labeled f with
-  | BEGIN (name, nargs, _, _, _, _) :: _ when nargs <> n ->
+  | (_, BEGIN (name, nargs, _, _, _, _)) :: _ when nargs <> n ->
       Fail.arity (Some name) ~expected:nargs ~actual:n
   | _ -> ()
 
@@ -612,10 +618,11 @@ let closures : (string, value array) Builtin.closures =
     captured = (function Value.Closure (_, _, _, c) -> Array.to_list c | _ -> []);
   }
 
-let[@ocaml.warning "-8-20"] rec eval env
+let[@ocaml.warning "-8-20"] rec eval ?step env
     ((cstack, stack, glob, loc) as conf : config) = function
   | [] -> conf
-  | insn :: prg' -> (
+  | (index, insn) :: prg' -> (
+      (match step with Some step -> step index conf | None -> ());
       (*
    Printf.eprintf "eval\n";
    Printf.eprintf "   insn=%s\n" (show_insn insn);
@@ -623,14 +630,14 @@ let[@ocaml.warning "-8-20"] rec eval env
    Printf.eprintf "end\n";
     *)
       match insn with
-      | IMPORT _ | PUBLIC _ | EXTERN _ | LINE _ -> eval env conf prg'
+      | IMPORT _ | PUBLIC _ | EXTERN _ | LINE _ -> eval ?step env conf prg'
       | BINOP op ->
           let (y :: x :: stack') = stack in
-          eval env (cstack, Builtin.binop closures op x y :: stack', glob, loc) prg'
+          eval ?step env (cstack, Builtin.binop closures op x y :: stack', glob, loc) prg'
       | CONST n ->
-          eval env (cstack, Value.of_int n :: stack, glob, loc) prg'
+          eval ?step env (cstack, Value.of_int n :: stack, glob, loc) prg'
       | STRING s ->
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_string @@ Bytes.of_string s) :: stack,
               glob,
@@ -638,16 +645,16 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | SEXP (s, n) ->
           let vs, stack' = split n stack in
-          eval env
+          eval ?step env
             (cstack, (Value.sexp s @@ List.rev vs) :: stack', glob, loc)
             prg'
       | ELEM ->
           let (a :: b :: stack') = stack in
-          eval env
+          eval ?step env
             (cstack, env#builtin ".elem" [ a; b ] :: stack', glob, loc)
             prg'
       | LD x ->
-          eval env
+          eval ?step env
             ( cstack,
               (match x with
               | Value.Global x -> glob x
@@ -658,24 +665,24 @@ let[@ocaml.warning "-8-20"] rec eval env
               glob,
               loc )
             prg'
-      | LDA x -> eval env (cstack, Value.Var x :: stack, glob, loc) prg'
+      | LDA x -> eval ?step env (cstack, Value.Var x :: stack, glob, loc) prg'
       | ST x ->
           let (z :: stack') = stack in
-          eval env (cstack, z :: stack', update glob loc z x, loc) prg'
+          eval ?step env (cstack, z :: stack', update glob loc z x, loc) prg'
       | STI ->
           let (z :: Value.Var r :: stack') = stack in
-          eval env (cstack, z :: stack', update glob loc z r, loc) prg'
+          eval ?step env (cstack, z :: stack', update glob loc z r, loc) prg'
       (* x[j] := z, as the runtime assigns it (Bsta): the compiler stores into a variable itself
          (ST), never through STA *)
       | STA ->
           let (z :: j :: x :: stack') = stack in
           Builtin.update_elem x j z;
-          eval env (cstack, z :: stack', glob, loc) prg'
-      | SLABEL _ | LABEL _ | FLABEL _ -> eval env conf prg'
-      | JMP l -> eval env conf (env#labeled l)
+          eval ?step env (cstack, z :: stack', glob, loc) prg'
+      | SLABEL _ | LABEL _ | FLABEL _ -> eval ?step env conf prg'
+      | JMP l -> eval ?step env conf (env#labeled l)
       | CJMP (c, l) ->
           let (x :: stack') = stack in
-          eval env
+          eval ?step env
             (cstack, stack', glob, loc)
             (if
                (c = "z" && not (Builtin.truth x))
@@ -693,7 +700,7 @@ let[@ocaml.warning "-8-20"] rec eval env
                    | _ -> invalid_arg "wrong value in CLOSURE")
                  dgs
           in
-          eval env
+          eval ?step env
             ( cstack,
               Value.Closure (None, [], name, closure) :: stack,
               glob,
@@ -703,7 +710,7 @@ let[@ocaml.warning "-8-20"] rec eval env
           let args, stack' = split n stack in
           if env#is_label f then (
             check_arity env f n;
-            eval env
+            eval ?step env
               ( (prg', loc) :: cstack,
                 stack',
                 glob,
@@ -713,14 +720,14 @@ let[@ocaml.warning "-8-20"] rec eval env
                   closure = [||];
                 } )
               (env#labeled f))
-          else eval env (cstack, env#builtin f args :: stack', glob, loc) prg'
+          else eval ?step env (cstack, env#builtin f args :: stack', glob, loc) prg'
       | CALLC (n, _) -> (
           let vs, stack' = split (n + 1) stack in
           let (f :: args) = List.rev vs in
           match f with
           | Value.Closure (_, _, f, closure) when env#is_label f ->
               check_arity env f n;
-              eval env
+              eval ?step env
                 ( (prg', loc) :: cstack,
                   stack',
                   glob,
@@ -728,13 +735,13 @@ let[@ocaml.warning "-8-20"] rec eval env
                 (env#labeled f)
           (* a closure of a builtin, which has no code in the program: called as by CALL *)
           | Value.Closure (_, _, f, _) ->
-              eval env
+              eval ?step env
                 (cstack, env#builtin f (List.rev args) :: stack', glob, loc)
                 prg'
           | _ -> Fail.not_a_function f)
       | BEGIN (_, _, locals, _, _, _) ->
           (* a variable holds 0 until it is assigned, as in the compiled program *)
-          eval env
+          eval ?step env
             ( cstack,
               stack,
               glob,
@@ -744,23 +751,23 @@ let[@ocaml.warning "-8-20"] rec eval env
       | END -> (
           match cstack with
           | (prg', loc') :: cstack' ->
-              eval env
+              eval ?step env
                 (cstack', stack, glob, loc')
                 prg'
           | [] -> conf)
       | RET -> (
           match cstack with
           | (prg', loc') :: cstack' ->
-              eval env (cstack', stack, glob, loc') prg'
+              eval ?step env (cstack', stack, glob, loc') prg'
           | [] -> conf)
-      | DROP -> eval env (cstack, List.tl stack, glob, loc) prg'
-      | DUP -> eval env (cstack, List.hd stack :: stack, glob, loc) prg'
+      | DROP -> eval ?step env (cstack, List.tl stack, glob, loc) prg'
+      | DUP -> eval ?step env (cstack, List.hd stack :: stack, glob, loc) prg'
       | SWAP ->
           let (x :: y :: stack') = stack in
-          eval env (cstack, y :: x :: stack', glob, loc) prg'
+          eval ?step env (cstack, y :: x :: stack', glob, loc) prg'
       | TAG (t, n) ->
           let (x :: stack') = stack in
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_int
               @@
@@ -773,7 +780,7 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | ARRAY n ->
           let (x :: stack') = stack in
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_int
               @@
@@ -784,7 +791,7 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | PATT StrCmp ->
           let (x :: y :: stack') = stack in
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_int
               @@
@@ -797,7 +804,7 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | PATT Array ->
           let (x :: stack') = stack in
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_int @@ match x with Value.Array _ -> 1 | _ -> 0)
               :: stack',
@@ -806,7 +813,7 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | PATT String ->
           let (x :: stack') = stack in
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_int @@ match x with Value.String _ -> 1 | _ -> 0)
               :: stack',
@@ -815,7 +822,7 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | PATT Sexp ->
           let (x :: stack') = stack in
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_int @@ match x with Value.Sexp _ -> 1 | _ -> 0)
               :: stack',
@@ -824,7 +831,7 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | PATT Boxed ->
           let (x :: stack') = stack in
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_int @@ match x with Value.Int _ -> 0 | _ -> 1)
               :: stack',
@@ -833,7 +840,7 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | PATT UnBoxed ->
           let (x :: stack') = stack in
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_int @@ match x with Value.Int _ -> 1 | _ -> 0)
               :: stack',
@@ -842,7 +849,7 @@ let[@ocaml.warning "-8-20"] rec eval env
             prg'
       | PATT Closure ->
           let (x :: stack') = stack in
-          eval env
+          eval ?step env
             ( cstack,
               (Value.of_int @@ match x with Value.Closure _ -> 1 | _ -> 0)
               :: stack',
@@ -855,21 +862,29 @@ let[@ocaml.warning "-8-20"] rec eval env
 
 (* Top-level evaluation
 
-     val run : file:string -> prg -> unit
+     val run : ?step:(int -> config -> unit) -> ?input:Scanf.Scanning.in_channel -> file:string -> arity:(string -> int option) -> prg -> unit
 
    Takes the name of the source file (for the messages of the failures) and a program, and runs the
    program, which reads the standard input and writes the standard output. The stack of the program is
    in the heap, but compare and string of a value nested too deep exhaust the stack of the
-   interpreter: that is a failure, as in Language.eval and in the virtual machine
+   interpreter: that is a failure, as in Language.eval and in the virtual machine. If there is a step
+   hook, it is called before every instruction that the program runs, with the number of the
+   instruction in the program (from 0) and the configuration before it; it does not change the
+   configuration, and may stop the run by an exception. The program reads the standard input through
+   input, if it is given (see Language.eval)
 *)
 
 module M = Map.Make (String)
 
-class indexer prg =
+(* The labels of a list of instructions (insn gives the instruction of an element), each with the
+   elements after it, from which the code goes on after a jump to it *)
+class ['a] labels (insn : 'a -> insn) (prg : 'a list) =
   let rec make_env m = function
     | [] -> m
-    | LABEL l :: tl | FLABEL l :: tl -> make_env (M.add l tl m) tl
-    | _ :: tl -> make_env m tl
+    | x :: tl -> (
+        match insn x with
+        | LABEL l | FLABEL l -> make_env (M.add l tl m) tl
+        | _ -> make_env m tl)
   in
   let m = make_env M.empty prg in
   object
@@ -877,20 +892,26 @@ class indexer prg =
     method labeled l = M.find l m
   end
 
-let run ~file ~arity p =
+class indexer prg =
+  object
+    inherit [insn] labels Fun.id prg
+  end
+
+let run ?step ?input ~file ~arity p =
   let module M = Map.Make (String) in
   (* a global variable holds 0 until it is assigned, as in the compiled program (a name that the
      program does not define is a compile-time error) *)
   let glob _ = Value.of_int 0 in
+  let code = List.mapi (fun i insn -> (i, insn)) p in
   try
     ignore
-    @@ eval
+    @@ eval ?step
        (object
-          inherit indexer p
+          inherit [int * insn] labels snd code
           method file = file
 
           (* the builtin f applied to the arguments args, the last one first (as on the stack) *)
-          method builtin f args = Language.Builtin.call ~arity closures (List.rev args) f
+          method builtin f args = Language.Builtin.call ?input ~arity closures (List.rev args) f
        end)
        (* the globals are those of the program: a builtin is called by its name (CALL, or CALLC of
           a closure of it), and a global variable of the program may have the name of one *)
@@ -898,7 +919,7 @@ let run ~file ~arity p =
          [],
          glob,
          { locals = [||]; args = [||]; closure = [||] } )
-       p
+       code
   with Stack_overflow -> Fail.fail "stack overflow"
 
 (* Stack machine compiler
