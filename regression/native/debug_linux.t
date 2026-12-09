@@ -220,3 +220,48 @@ backtrace shows only exported ones, "./segv(+0x1234) [...]" or "./segv[0x8049123
   Segmentation fault in a Lama program, backtrace:
   $ test $(grep -c '^\./segv[[(]' err) -ge 5 && echo "5 frames in the program or more"
   5 frames in the program or more
+
+A stack overflow is a failure, as in the VM (see interpreters_linux.t): the handler runs on a stack
+of its own. The legacy runtime has no handler:
+
+  $ cat > deep.lama <<'EOF'
+  > fun f (n) { 1 + f (n + 1) }
+  > write (1);
+  > f (0)
+  > EOF
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime deep.lama -o deep
+  $ (ulimit -s 4096 && ./deep); echo $?
+  1
+  *** FAILURE: stack overflow
+  255
+  $ ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 deep.lama -o deep
+  $ (ulimit -s 4096 && ./deep); echo $?
+  1
+  *** FAILURE: stack overflow
+  255
+
+A deep recursion in the runtime, the printing of a deeply nested value, is a stack overflow as well:
+
+  $ cat > nested.lama <<'EOF'
+  > fun nest (n, x) { if n == 0 then x else nest (n - 1, [x, 0]) fi }
+  > write (1);
+  > printf ("%s\n", string (nest (1000000, 0)))
+  > EOF
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime nested.lama -o nested
+  $ (ulimit -s 4096 && ./nested); echo $?
+  1
+  *** FAILURE: stack overflow
+  255
+
+Another segmentation fault is not a stack overflow, also when the stack is deep: a fault at an
+address far from the top of the stack.
+
+  $ cat > deepsegv.lama <<'EOF'
+  > fun f (n) { if n == 0 then system ("kill -SEGV $PPID") else 1 + f (n - 1) fi }
+  > f (100000)
+  > EOF
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime deepsegv.lama -o deepsegv
+  $ sh -c './deepsegv 2> err' 2> /dev/null; echo $?
+  139
+  $ head -1 err
+  Segmentation fault in a Lama program, backtrace:
