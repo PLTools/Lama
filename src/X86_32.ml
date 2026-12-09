@@ -189,7 +189,7 @@ let compile cmd env imports code =
     else
       List.filter_map
         (function `Fun (name, _) -> Some (labeled name) | _ -> None)
-        (snd (Interface.find "Std" cmd#get_include_paths))
+        (snd (Interface.find "Std" (cmd#get_search_path "Std")))
   in
   let runtime_arities = SM.runtime_arities cmd in
   let suffix = function
@@ -1023,7 +1023,7 @@ let genasm cmd prog =
 
 (* Builds a program: generates the assembler file and compiles it with the gcc toolchain *)
 let build cmd prog =
-  let find_objects imports paths =
+  let find_objects imports search_path =
     let module S = Set.Make (String) in
     let rec iterate acc s = function
     | []              -> acc
@@ -1031,7 +1031,7 @@ let build cmd prog =
        if S.mem import s
        then iterate acc s imports
        else
-         let path, intfs = Interface.find import paths in
+         let path, intfs = Interface.find import (search_path import) in
          iterate
            ((Filename.concat path (import ^ ".o")) :: acc)
            (S.add import s)
@@ -1046,7 +1046,7 @@ let build cmd prog =
   let inc  = cmd#get_runtime_path in
   match cmd#get_mode with
   | `Default ->
-     let objs = find_objects (fst @@ fst prog) cmd#get_include_paths in
+     let objs = find_objects (fst @@ fst prog) cmd#get_search_path in
      (* the code addresses data absolutely, so it is not position-independent; the stack is not
         executable (as on x86-64), which the object of the assembler file must say *)
      X86_64.run_assembler "gcc"

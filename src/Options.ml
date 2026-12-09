@@ -165,7 +165,7 @@ class options args =
             (Commandline_error
                (Printf.sprintf "Output file ('%s') already specified" name'))
 
-    (* the paths are searched in the order they are given in, see get_include_paths *)
+    (* the paths are searched in the order they are given in, see get_search_path *)
     method private add_include_path path = paths := !paths @ [path]
 
     method private set_mode s =
@@ -201,10 +201,14 @@ class options args =
       | Some name -> name
 
     method get_help = !help
-    (* the paths to search the units in, in this order: the first one that has a unit is taken (for
-       its interface and for its object file alike); the runtime path (by default, also the path of
-       the standard library) comes first, then the paths given with -I in the order of the options *)
-    method get_include_paths = self#get_runtime_path :: !paths
+    (* the paths to search the unit name in, in this order: the first one that has it is taken (for
+       its interface and for its object file alike). They are the paths given with -I, in the order
+       of the options, then the runtime path (by default, also the path of the standard library),
+       so that a unit of the program can have the name of one of the standard library. Std, the
+       interface of the runtime, is taken from the runtime path only: it is the one of the runtime
+       the program is linked with *)
+    method get_search_path name =
+      if name = "Std" then [ self#get_runtime_path ] else !paths @ [ self#get_runtime_path ]
     method get_runtime_path =
       match !explicit_runtime_path with
       | None ->

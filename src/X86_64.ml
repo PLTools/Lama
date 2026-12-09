@@ -1643,14 +1643,14 @@ let genasm cmd prog =
 
 (* Builds a program: generates the assembler file and compiles it with the clang toolchain *)
 let build cmd prog =
-  let find_objects imports paths =
+  let find_objects imports search_path =
     let module S = Set.Make (String) in
     let rec iterate acc s = function
       | [] -> acc
       | import :: imports ->
           if S.mem import s then iterate acc s imports
           else
-            let path, intfs = Interface.find import paths in
+            let path, intfs = Interface.find import (search_path import) in
             iterate
               (Filename.concat path (import ^ ".o") :: acc)
               (S.add import s)
@@ -1676,7 +1676,7 @@ let build cmd prog =
   let debug_flags = if cmd#is_debug then [ "-g" ] else [] in
   match cmd#get_mode with
   | `Default ->
-      let objs = find_objects (fst @@ fst prog) cmd#get_include_paths in
+      let objs = find_objects (fst @@ fst prog) cmd#get_search_path in
       let runtime =
         Filename.concat cmd#get_runtime_path
           (match cmd#march with

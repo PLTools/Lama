@@ -120,7 +120,7 @@ let find_usages root (def_name,(_,_)) =
 
 let () =
   let cfg = object
-    method get_include_paths = ["."; "./runtime"; "../runtime"]
+    method get_search_path _ = ["."; "./runtime"; "../runtime"]
     method get_infile = config.filename
     method is_workaround = false
   end
