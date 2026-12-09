@@ -1287,6 +1287,11 @@ static void fix_unboxed (char *s, va_list va) {
 
   while (*s) {
     if (*s == '%') {
+      /* "%%" prints a '%' and takes no argument: the words after the arguments are the caller's */
+      if (s[1] == '%') {
+        s += 2;
+        continue;
+      }
       size_t n = p [i];
       if (UNBOXED (n)) {
 	p[i] = UNBOX(n);
