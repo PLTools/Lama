@@ -1,0 +1,3 @@
+-- a syntax error
+fun f (x) { x + }
+write (f (1))
