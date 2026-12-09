@@ -313,3 +313,15 @@ another length):
   exit 255
   *** FAILURE: string of length 540000000 is too large
   exit 255
+
+read takes all the digits of an integer, however many there are:
+
+  $ printf -- '-0000000000000000000000000000000000000000000000000000000000000000000012\n12345678901234567890123456789012345678901234567890123456789012345678901\n' > digits.in
+  $ cat > digits.lama <<'END'
+  > write (read ());
+  > write (read ())
+  > END
+  $ run digits
+   > -12
+   > *** FAILURE: read: integer 12345678901234567890123456789012345678901234567890123456789012345678901 is out of range
+  exit 255

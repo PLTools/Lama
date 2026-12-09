@@ -1827,30 +1827,32 @@ extern void* Ltl (void *v) {
   return Belem (v, BOX(1));
 }
 
-/* Lread is an implementation of the "read" construct: as in the shared runtime, a missing or an
-   out-of-range integer fails */
+/* Lread is an implementation of the "read" construct: as in the shared runtime, it reads blanks, an
+   optional sign and digits, as many as there are, from the standard input, as scanf's "%d" does; a
+   missing or an out-of-range integer fails */
 extern int Lread () {
   int         result = 0, len, c;
   const char *num;
-  char        buf[64];
-  size_t      used = 0;
-  int         long_number = 0;
+  size_t      size = 32, used = 0;
+  char       *buf  = malloc (size);
 
   printf (" > ");
   fflush (stdout);
+  if (!buf) failure ("read: out of memory\n");
   while ((c = getchar ()) != EOF && isspace (c));
   while (c != EOF && (isdigit (c) || (used == 0 && (c == '-' || c == '+')))) {
-    if (used + 1 < sizeof (buf)) buf[used++] = (char) c;
-    else long_number = 1;
+    if (used + 1 >= size && !(buf = realloc (buf, size *= 2))) failure ("read: out of memory\n");
+    buf[used++] = (char) c;
     c = getchar ();
   }
   if (c != EOF) ungetc (c, stdin);
   buf[used] = 0;
 
-  int r = long_number ? -1 : parse_lama_int (buf, &result, &num, &len);
+  int r = parse_lama_int (buf, &result, &num, &len);
 
   if (r == 0) failure ("read: integer expected\n");
-  if (r < 0)  failure ("read: integer %s%s is out of range\n", buf, long_number ? "..." : "");
+  if (r < 0)  failure ("read: integer %.*s is out of range\n", len, num);
+  free (buf);
   return BOX(result);
 }
 
