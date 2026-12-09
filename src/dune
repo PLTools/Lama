@@ -3,28 +3,21 @@
   (flags
    (:standard -warn-error -3-7-8-13-15-20-26-27-32-33-39))))
 
+; the version that lamac -v prints: the commit from git in a clone, the version of the package
+; otherwise (see version.sh). The rule runs at every build, so that it names the commit checked out
+
 (rule
  (targets version.ml)
+ (deps
+  (universe))
  (action
-  (progn
-   (with-stdout-to
-    version2.ml
-    (progn
-     (run echo let version = "\"")
-     (run echo "Version ")
-     (run git rev-parse --abbrev-ref HEAD)
-     (run echo ", ")
-     (run git rev-parse --short HEAD)
-     (run echo ", ")
-     (pipe-stdout
-      (run git rev-parse --verify HEAD)
-      (run git show --no-patch --no-notes --pretty='%cd'))
-     (run echo "\"")))
-   (with-stdout-to
-    version.ml
-    (pipe-stdout
-     (run cat version2.ml)
-     (run tr -d '\n'))))))
+  (with-stdout-to
+   version.ml
+   (run
+    sh
+    %{dep:version.sh}
+    %{version:Lama}
+    %{dep:archive-commit.txt}))))
 
 (rule
  (targets stdpath.ml)
