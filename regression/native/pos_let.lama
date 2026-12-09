@@ -1,0 +1,4 @@
+-- the position of a failed let is that of the keyword let
+var x = [1, 2];
+write (2);
+  let [_, 3] = x in write (0)

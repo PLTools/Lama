@@ -58,6 +58,11 @@ module Loc =
 let report_error ?(loc=None) str =
   raise (Semantic_error (str ^ match loc with None -> "" | Some (l, c) -> Printf.sprintf " at (%d, %d)" l c));;
 
+(* A failure of pattern matching in the interpreters (-i and -s): the position of the match, the
+   value as the function "string" shows it, and the output of the program up to the failure. The
+   driver reports it as the runtime does for the compiled program *)
+exception Pattern_match_failure of (int * int) * string * int list
+
 (* The contents of a string literal (its doubled quotes already undoubled): "\n", "\t" and "\r"
    stand for the control characters, and a backslash before any other character is kept. Every
    backend gets the string in this form *)
@@ -141,6 +146,7 @@ module Value =
       let rec inner = function
       | Int    n    -> append (string_of_int n)
       | String s    -> append "\""; append @@ Bytes.to_string s; append "\""
+      | Closure _ | FunRef _ | Builtin _ -> append "<closure>"
       | Array  a    -> append "["; Array.iteri (fun i a -> (if i > 0 then append ", "); inner a) a; append "]"
       | Sexp (t, a) -> let n = Array.length a in
                        if t = "cons"
@@ -329,6 +335,8 @@ module Pattern =
 
     (* Pattern parser *)
     ostap (
+      (* a pattern and the position where it starts *)
+      located: l:POS p:parse {l, p};
       parse:
         !(Ostap.Util.expr
            (fun x -> x)
@@ -561,11 +569,11 @@ module Expr =
          eval conf k (schedule_list [e; Control (function (st, i, o, e::vs) -> (if Value.to_int e <> 0 then seq s expr else Skip), (st, i, o, vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | DoWhile (s, e) ->
          eval conf (seq (While (e, s)) k) s
-      | Case (e, bs, _, _)->
+      | Case (e, bs, loc, _)->
          let rec branch =
           function (_,_,_,[]) -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
           | ((st, i, o, v::vs) as conf) -> function
-            | [] -> failwith (Printf.sprintf "Pattern matching failed: no branch is selected while matching %s\n" (show(Value.t) (fun _ -> "<expr>") (fun _ -> "<state>") v))
+            | [] -> raise (Pattern_match_failure (loc, Bytes.to_string (Value.string_val v), o))
             | (patt, body)::tl ->
                 let rec match_patt patt v st =
                   let update x v = function
@@ -663,7 +671,7 @@ module Expr =
       ostap (inner[0][id][atr])
 
     let atr' = atr
-    let not_a_reference s = new Reason.t (Msg.make "not a reference" [||] (Msg.Locator.Point s#coord))
+    let not_a_reference l = new Reason.t (Msg.make "not a reference" [||] (Msg.Locator.Point l))
 
     (* UGLY! *)
     let predefined_op : (Obj.t -> Obj.t -> Obj.t) ref = Stdlib.ref (fun _ _ -> invalid_arg "must not happen")
@@ -677,7 +685,7 @@ module Expr =
       let ostap (
       (* parse[infix][atr]: h:basic[infix][Void] -";" t:parse[infix][atr] {Seq (h, t)} | basic[infix][atr]; *)
       parse[infix][atr]: 
-      %"let" l:$ pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:parse[infix][atr] {Case (e, [(pat, body)], l#coord, atr )}
+      l:POS %"let" pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:parse[infix][atr] {Case (e, [(pat, body)], l, atr )}
       | h:basic[infix][Void] -";" t:parse[infix][atr] {Seq (h, t)} 
       | basic[infix][atr];
 
@@ -727,37 +735,37 @@ module Expr =
       | base[infix][atr]
       (* a unary minus before an operand without postfixes, such as "-x" or "-(x + y)": the
          alternative above takes postfix forms, and "base" a negative literal *)
-      | l:$ "-" b:base[infix][Val] => {notRef atr} :: (not_a_reference l) => {ignore atr (Binop ("-", Const 0, b))};
+      | l:POS "-" b:base[infix][Val] => {notRef atr} :: (not_a_reference l) => {ignore atr (Binop ("-", Const 0, b))};
       base[infix][atr]:
-        l:$ n:DECIMAL                              => {notRef atr} :: (not_a_reference l) => {ignore atr (Const n)}
-      | l:$ s:STRING                               => {notRef atr} :: (not_a_reference l) => {ignore atr (String (unescape_string s))}
-      | l:$ c:CHAR                                 => {notRef atr} :: (not_a_reference l) => {ignore atr (Const  (Char.code c))}
+        l:POS n:DECIMAL                              => {notRef atr} :: (not_a_reference l) => {ignore atr (Const n)}
+      | l:POS s:STRING                               => {notRef atr} :: (not_a_reference l) => {ignore atr (String (unescape_string s))}
+      | l:POS c:CHAR                                 => {notRef atr} :: (not_a_reference l) => {ignore atr (Const  (Char.code c))}
 
-      | l:$ c:(%"true" {Const 1} | %"false" {Const 0}) => {notRef atr} :: (not_a_reference l) => {ignore atr c}
+      | l:POS c:(%"true" {Const 1} | %"false" {Const 0}) => {notRef atr} :: (not_a_reference l) => {ignore atr c}
 
-      | l:$ %"infix" s:INFIX => {notRef atr} :: (not_a_reference l) => {
+      | l:POS %"infix" s:INFIX => {notRef atr} :: (not_a_reference l) => {
           if ((* UGLY! *) Obj.magic !predefined_op) infix s
           then (
             if s = ":="
-            then report_error ~loc:(Some l#coord) (Printf.sprintf "can not capture predefined operator \":=\"")
+            then report_error ~loc:(Some l) (Printf.sprintf "can not capture predefined operator \":=\"")
             else
-              let name = sys_infix_name s in Loc.attach name l#coord; ignore atr (Var name)
+              let name = sys_infix_name s in Loc.attach name l; ignore atr (Var name)
           )
           else (
-            let name = infix_name s in Loc.attach name l#coord; ignore atr (Var name)
+            let name = infix_name s in Loc.attach name l; ignore atr (Var name)
           )
       }
-      | l:$ %"fun" "(" args:!(Util.list0)[Pattern.parse] ")"
+      | l:POS %"fun" "(" args:!(Util.list0)[Pattern.located] ")"
            "{" body:scope[infix][Weak] "}"=> {notRef atr} :: (not_a_reference l) => {
           let args, body =
             List.fold_right
-              (fun arg (args, body) ->
+              (fun (pos, arg) (args, body) ->
                  match arg with
                  | Pattern.Named (name, Pattern.Wildcard) -> name :: args, body
                  | Pattern.Wildcard -> env#get_tmp :: args, body
                  | p ->
                     let arg = env#get_tmp in
-                    arg :: args, Case (Var arg, [p, body], l#coord, Weak)
+                    arg :: args, Case (Var arg, [p, body], pos, Weak)
               )
               args
               ([], body)
@@ -765,12 +773,12 @@ module Expr =
           ignore atr (Lambda (args, body))
       }
 
-      | l:$ "[" es:!(Util.list0)[parse infix Val] "]" => {notRef atr} :: (not_a_reference l) => {ignore atr (Array es)}
-      | l:$ "{" es:!(Util.list0)[parse infix Val] "}" => {notRef atr} :: (not_a_reference l) => {ignore atr (match es with
+      | l:POS "[" es:!(Util.list0)[parse infix Val] "]" => {notRef atr} :: (not_a_reference l) => {ignore atr (Array es)}
+      | l:POS "{" es:!(Util.list0)[parse infix Val] "}" => {notRef atr} :: (not_a_reference l) => {ignore atr (match es with
                                                                                       | [] -> Const 0
                                                                                       | _  -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) es (Const 0))
                                                                          }
-      | l:$ t:UIDENT args:(-"(" !(Util.list)[parse infix Val] -")")? => {notRef atr} :: (not_a_reference l) => {ignore atr (Sexp (t, match args with
+      | l:POS t:UIDENT args:(-"(" !(Util.list)[parse infix Val] -")")? => {notRef atr} :: (not_a_reference l) => {ignore atr (Sexp (t, match args with
                                                                                                               | None -> []
                                                                                                               | Some args -> args))
                                                                                         }
@@ -814,10 +822,10 @@ module Expr =
       (* | %"let" l:$ pat:!(Pattern.parse) %"be" e:parse[infix][Val] %"in" body:scope[infix][atr] %"ni" {Case (e, [(pat, body)], l#coord, atr)} *)
       (* | %"let" l:$ pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:scope[infix][atr] {Case (e, [(pat, body)], l#coord, Val )} *)
       (* | %"let" l:$ pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:parse[infix][atr] {Case (e, [(pat, body)], l#coord, Val )} *)
-      | %"case" l:$ e:parse[infix][Val] %"of" bs:!(Util.listBy)[ostap ("|")][ostap (!(Pattern.parse) -"->" scope[infix][atr])] %"esac"{Case (e, bs, l#coord, atr)}
-      | l:$ %"lazy" e:basic[infix][Val] => {notRef atr} :: (not_a_reference l) => {env#add_import "Lazy"; ignore atr (Call (Var "makeLazy", [Lambda ([], e)]))}
-      | l:$ %"eta"  e:basic[infix][Val] => {notRef atr} :: (not_a_reference l) => {let name = env#get_tmp in ignore atr (Lambda ([name], Call (e, [Var name])))}
-      | l:$ %"syntax" "(" e:syntax[infix] ")" => {notRef atr} :: (not_a_reference l) => {env#add_import "Ostap"; ignore atr e}
+      | l:POS %"case" e:parse[infix][Val] %"of" bs:!(Util.listBy)[ostap ("|")][ostap (!(Pattern.parse) -"->" scope[infix][atr])] %"esac"{Case (e, bs, l, atr)}
+      | l:POS %"lazy" e:basic[infix][Val] => {notRef atr} :: (not_a_reference l) => {env#add_import "Lazy"; ignore atr (Call (Var "makeLazy", [Lambda ([], e)]))}
+      | l:POS %"eta"  e:basic[infix][Val] => {notRef atr} :: (not_a_reference l) => {let name = env#get_tmp in ignore atr (Lambda ([name], Call (e, [Var name])))}
+      | l:POS %"syntax" "(" e:syntax[infix] ")" => {notRef atr} :: (not_a_reference l) => {env#add_import "Ostap"; ignore atr e}
       | -"(" scope[infix][atr] (*parse[infix][atr]*) -")";
       syntax[infix]: ss:!(Util.listBy)[ostap ("|")][syntaxSeq infix] {
         List.fold_right (fun s -> function
@@ -853,7 +861,7 @@ module Expr =
                              | Some (Pattern.Named (name, Pattern.Wildcard)) -> (fun body -> Lambda ([name], body))
                              | Some p                                        -> (fun body ->
                                                                                    let arg = env#get_tmp in
-                                                                                   Lambda ([arg], Case (Var arg, [p, body], loc#coord, Val))
+                                                                                   Lambda ([arg], Case (Var arg, [p, body], loc, Val))
                                                                                 )
                            in
                            function
@@ -861,7 +869,7 @@ module Expr =
                            | acc    -> Call (Var "seq", [s; make_right acc])
                         ) ss (Var "")
       };
-      syntaxBinding[infix]: l:$ omit:"-"? p:(!(Pattern.parse) -"=")? s:syntaxPostfix[infix];
+      syntaxBinding[infix]: l:POS omit:"-"? p:(!(Pattern.parse) -"=")? s:syntaxPostfix[infix];
       syntaxPostfix[infix]: s:syntaxPrimary[infix] p:("*" {`Rep0} | "+" {`Rep} | "?" {`Opt})? {
         match p with
         | None       -> s
@@ -1066,49 +1074,49 @@ module Definition =
       head[infix]:
         m:(%"external" {`Extern} | %"public" e:(%"external")? {match e with None -> `Public | _ -> `PublicExtern})? %"fun" name:LIDENT {unopt_mod m, name, name, infix, false}
     |   m:(%"public" {`Public})? ass:(%"infix" {`Nona} | %"infixl" {`Lefta} | %"infixr" {`Righta})
-        l:$ op:(s:INFIX {s})
-        md:position[match m with Some _ -> true | _ -> false][ass][l#coord][op] {
-          if m <> None && Infix.is_predefined op then report_error ~loc:(Some l#coord) (Printf.sprintf "redefinition of standard infix operator \"%s\" can not be exported" op);
+        l:POS op:(s:INFIX {s})
+        md:position[match m with Some _ -> true | _ -> false][ass][l][op] {
+          if m <> None && Infix.is_predefined op then report_error ~loc:(Some l) (Printf.sprintf "redefinition of standard infix operator \"%s\" can not be exported" op);
           let name = infix_name op in
-          Loc.attach name l#coord;
+          Loc.attach name l;
           match md (Expr.sem name) infix with
           | `Ok infix' -> unopt_mod m, op, name, infix', true
-          | `Fail msg  -> report_error ~loc:(Some l#coord) msg
+          | `Fail msg  -> report_error ~loc:(Some l) msg
       };
-      local_var[m][infix]: l:$ name:LIDENT value:(-"=" exprBasic[infix][Expr.Val])? {
+      local_var[m][infix]: l:POS name:LIDENT value:(-"=" exprBasic[infix][Expr.Val])? {
         match m, value with
-        | `Extern, Some _ -> report_error ~loc:(Some l#coord) (Printf.sprintf "initial value for an external variable \"%s\" can not be specified" name)
+        | `Extern, Some _ -> report_error ~loc:(Some l) (Printf.sprintf "initial value for an external variable \"%s\" can not be specified" name)
         | _               -> name, (m,`Variable value)
       };
 
       parse[infix]:
         m:(%"var" {`Local} | %"public" e:(%"external")? {match e with None -> `Public | Some _ -> `PublicExtern} | %"external" {`Extern})
           locs:!(Util.list (local_var m infix)) next:";" {locs, infix}
-    | - <(m, orig_name, name, infix', flag)> : head[infix] -"(" -args:!(Util.list0)[Pattern.parse] -")"
-          (l:$ "{" body:exprScope[infix'][Expr.Weak] "}" {
-            if flag && List.length args != 2 then report_error ~loc:(Some l#coord) "infix operator should accept two arguments";
+    | - <(m, orig_name, name, infix', flag)> : head[infix] -"(" -args:!(Util.list0)[Pattern.located] -")"
+          (l:POS "{" body:exprScope[infix'][Expr.Weak] "}" {
+            if flag && List.length args != 2 then report_error ~loc:(Some l) "infix operator should accept two arguments";
             match m with
-            | `Extern -> report_error ~loc:(Some l#coord) (Printf.sprintf "a body for external function \"%s\" can not be specified" (Subst.subst orig_name))
+            | `Extern -> report_error ~loc:(Some l) (Printf.sprintf "a body for external function \"%s\" can not be specified" (Subst.subst orig_name))
             | _       ->
                let args, body =
                  List.fold_right
-                   (fun arg (args, body) ->
+                   (fun (pos, arg) (args, body) ->
                      match arg with
                      | Pattern.Named (name, Pattern.Wildcard) -> name :: args, body
                      | Pattern.Wildcard -> env#get_tmp :: args, body
                      | p ->
                         let arg = env#get_tmp in
-                        arg :: args, Expr.Case (Expr.Var arg, [p, body], l#coord, Expr.Weak)
+                        arg :: args, Expr.Case (Expr.Var arg, [p, body], pos, Expr.Weak)
                    )
                    args
                    ([], body)
                in
                [(name, (m, `Fun (args, body)))], infix'
          } |
-         l:$ ";" {
+         l:POS ";" {
             match m with
             | `Extern -> [(name, (m, `Fun ((List.map (fun _ -> env#get_tmp) args), Expr.Skip)))], infix'
-            | _       -> report_error ~loc:(Some l#coord) (Printf.sprintf "missing body for the function/infix \"%s\"" orig_name)
+            | _       -> report_error ~loc:(Some l) (Printf.sprintf "missing body for the function/infix \"%s\"" orig_name)
          })
     ) in parse
 
@@ -1205,7 +1213,7 @@ let eval (_, expr) i =
 (* Top-level parser *)
 
 ostap (
-  imports[cmd]: l:$ is:(%"import" !(Util.list (ostap (UIDENT))) -";")* {
+  imports[cmd]: l:POS is:(%"import" !(Util.list (ostap (UIDENT))) -";")* {
   let is    = "Std" :: List.flatten is in
   let infix =
     List.fold_left
@@ -1219,9 +1227,9 @@ ostap (
                | `Fail msg  -> report_error msg
              in
              match item with
-             | `Infix (_  , op, `At     op') -> insert op infix (Infix.at l#coord op' op false)
-             | `Infix (ass, op, `Before op') -> insert op infix (Infix.before l#coord op' op ass false)
-             | `Infix (ass, op, `After  op') -> insert op infix (Infix.after l#coord op' op ass false)
+             | `Infix (_  , op, `At     op') -> insert op infix (Infix.at l op' op false)
+             | `Infix (ass, op, `Before op') -> insert op infix (Infix.before l op' op ass false)
+             | `Infix (ass, op, `After  op') -> insert op infix (Infix.after l op' op ass false)
              | _                             -> infix
           )
           infix
@@ -1324,6 +1332,11 @@ let run_parser cmd =
                     let line, col = after#coord in
                     Loc.attach x (line, col - String.length s);
                     k x after)
+
+       (* POS: the position where the next token starts, after the blanks and comments (the position of
+          the stream itself is the end of the previous token); consumes nothing *)
+       method getPOS : 'b. ((int * int) -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
+         fun k -> self#proceed (fun _ coord -> k coord self)
 
        (* as Util.Lexers.decimal, but a constant outside the integer range is an error, not an exception *)
        method getDECIMAL : 'b. (int -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =

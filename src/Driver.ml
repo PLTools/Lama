@@ -28,11 +28,18 @@ let[@ocaml.warning "-32"] main =
               with End_of_file -> List.rev acc
             in
             let input = read [] in
-            let output =
-              if cmd#get_mode = `Eval then Language.eval prog input
-              else SM.run (SM.compile cmd prog) input
-            in
-            List.iter (fun i -> Printf.printf "%d\n" i) output)
+            let print_output = List.iter (fun i -> Printf.printf "%d\n" i) in
+            try
+              print_output
+                (if cmd#get_mode = `Eval then Language.eval prog input
+                 else SM.run (SM.compile cmd prog) input)
+            with Language.Pattern_match_failure ((line, col), value, output) ->
+              (* as the runtime reports it *)
+              print_output output;
+              flush stdout;
+              Printf.eprintf "*** FAILURE: match failure at %s:%d:%d, value '%s'\n"
+                (Filename.basename cmd#get_infile) line col value;
+              exit 255)
     | `Fail er ->
         Printf.eprintf "Error: %s\n" er;
         exit 255

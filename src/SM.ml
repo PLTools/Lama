@@ -786,9 +786,7 @@ let[@ocaml.warning "-8-20"] rec eval env
       | FAIL (l, _) ->
           let (x :: _) = stack in
           raise
-            (Failure
-               (Printf.sprintf "matching value %s failure at %s" (show value x)
-                  (show Loc.t l))))
+            (Pattern_match_failure (l, Bytes.to_string (Value.string_val x), o)))
 
 (* Top-level evaluation
 

@@ -1,0 +1,7 @@
+-- the position of a failed argument of a function is that of its pattern
+fun g (x, 1)   -- the second argument must be 1
+{
+  x
+}
+write (4);
+write (g ("a", 2))
