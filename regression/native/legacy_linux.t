@@ -164,3 +164,66 @@ stack and finds the array in a frame below the one of the call of clone:
   $ run clone
   5 [1, 2, 3]
   exit 0
+
+printf, sprintf, fprintf, failure and assert untag their variadic arguments, each once, also when the
+format refers to them by their positions and uses one twice; the words after the arguments are the
+caller's, as the variable x of f here:
+
+  $ cat > positions.lama <<'END'
+  > fun f () { var x = 7; printf ("%1$d %1$d\n", 5); x }
+  > printf ("%2$d %1$d %2$d\n", 1, 2);
+  > write (f ());
+  > printf ("%s\n", sprintf ("%2$s %1$d %2$s", 4, "six"));
+  > assert (0, "%2$d %1$d %2$d\n", 7, 8)
+  > END
+  $ run positions
+  2 1 2
+  5 5
+  7
+  six 4 six
+  *** FAILURE: 8 7 8
+  exit 255
+
+The collector, which may run in sprintf, does not see the integer arguments of sprintf untagged: it
+would take one for a pointer to an object if it fell into the heap. Here the untagged integer is the
+address of an element of an array a, which a collection in sprintf corrupted (the program computes
+the addresses in the heap of the legacy runtime, so it runs with this one only; the first line says
+that the heap was collected in sprintf):
+
+  $ cat > untagged.lama <<'END'
+  > -- the number of the hexadecimal digits s[from .. to)
+  > fun hexval (s, from, to) {
+  >   var v = 0, i, c;
+  >   for i := from, i < to, i := i + 1 do
+  >     c := s[i];
+  >     v := v * 16 + (if c >= 'a' then c - 'a' + 10 else c - '0' fi)
+  >   od;
+  >   v
+  > }
+  > -- the address of x as [address / 16, address % 16]
+  > fun addr (x) { var s = sprintf ("%08x", x); [hexval (s, 0, 7), hexval (s, 7, 8)] }
+  > -- the start of the heap / 16: the first objects are in its first page; 0xC0000000 / 16
+  > var begin = addr ([0])[0] / 256 * 256, top = 201326592, filler, filler2;
+  > fun test () {
+  >   var a, aa, n, cur, was, now, s;
+  >   -- the allocation goes on above 0xC0000000: an integer can be untagged into an address there
+  >   if begin < top then filler := makeString ((top - begin) * 16) fi;
+  >   a := [1, 2, 3];
+  >   aa := addr (a);
+  >   -- the address of a[1] as a signed 32-bit integer: a + 4 - 2^32
+  >   n := (aa[0] - top) * 16 + aa[1] + 4 - 1073741823 - 1;
+  >   -- the heap, 1 GiB, is filled up to a few hundred bytes before its end
+  >   cur := addr ([0]);
+  >   filler2 := makeString ((begin + 67108864 - cur[0]) * 16 - cur[1] - 400);
+  >   was := addr (a);
+  >   -- the result does not fit: the heap is collected in sprintf, which has n among its arguments
+  >   s := sprintf ("%d %1000d", n, 0);
+  >   now := addr (a);
+  >   printf ("collected in sprintf: %d\n", was[0] != now[0]);
+  >   printf ("%s\n", a.string)
+  > }
+  > test ()
+  > END
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 untagged.lama -o untagged && ./untagged
+  collected in sprintf: 1
+  [1, 2, 3]
