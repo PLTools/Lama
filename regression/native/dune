@@ -245,3 +245,7 @@
   ../../runtime/x32/Std.i
   ../../runtime32/runtime.a
   ../../runtime32/Std.i))
+
+(cram
+ (applies_to internal_error_linux)
+ (enabled_if (= %{system} "linux")))
