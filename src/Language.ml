@@ -341,7 +341,6 @@ module Builtin =
     let list        = ["read"; "write"; ".elem"; "length"; ".array"; "string"; "compare"]
                       @ List.map fst infixes
     let bindings () = List.map (fun name -> name, Value.Builtin name) list
-    let names       = List.map (fun name -> name, FVal) list
 
     (* The numbers of the arguments of the functions of Std that the interpreters implement (those of
        the built-in infix operators too), as the interface of the runtime (Std.i) gives them: a call
@@ -597,22 +596,19 @@ module State =
     let is_var x s = try Mut = List.assoc x s with Not_found -> false
 
     (* Update: non-destructively "modifies" the state s by binding the variable x
-       to value v and returns the new state w.r.t. a scope
+       to value v and returns the new state w.r.t. a scope. x is a variable defined in the state:
+       SM.compile, which checks the program before the interpreter runs it, rejects an assignment
+       to an undefined name or to a name that is not a variable (check_assignable)
     *)
     let update x v s =
       let rec inner = function
       | I -> report_error "uninitialized state"
       | G (scope, s) ->
-         if is_var x scope
-         then G (scope, bind x v s)
-         else if in_scope x scope
-         then report_error ~loc:(Loc.get x) (Printf.sprintf "name \"%s\" does not designate a variable" (Subst.subst x))
-         else undefined x
+         assert (is_var x scope);
+         G (scope, bind x v s)
       | L (scope, s, enclosing) ->
          if in_scope x scope
-         then if is_var x scope
-              then L (scope, bind x v s, enclosing)
-              else report_error ~loc:(Loc.get x) (Printf.sprintf "name \"%s\" does not designate a variable" (Subst.subst x))
+         then (assert (is_var x scope); L (scope, bind x v s, enclosing))
          else L (scope, s, inner enclosing)
       in
       inner s
@@ -955,12 +951,9 @@ module Expr =
               | (name, (_, `Fun (args, b)))  -> (name, FVal) :: vs, bd, (name, Value.FunRef (name, args, b, 1 + State.level st)) :: bnd
              )
              ([], body, [])
-             (List.rev @@
-              List.map (function
-                        | (name, (`Extern, _)) -> report_error (Printf.sprintf "external names (\"%s\") not supported in evaluation" (Subst.subst name))
-                        | x -> x
-                       )
-              defs)
+             (* SM.compile, which checks the program before the interpreter runs it, rejects an
+                external definition *)
+             (List.rev defs)
          in
          eval (State.push st (State.from_list bnds) vars, vs) k (Seq (body, Leave))
       | Unit ->

@@ -562,10 +562,11 @@ let check_arity env f n =
 
 (* The closures of the stack machine, compared as the runtime compares the compiled ones (see
    Language.Builtin.closures): they are the same, a function at a label with the values of its
-   closure. The functions are ordered by their labels, a builtin by its name *)
+   closure. The functions are ordered by their labels, a builtin by its name (a closure of a builtin
+   has its name for the label, see run) *)
 let closures : (string, value array) Builtin.closures =
   let code = function
-    | Value.Closure (_, _, f, _) | Value.Builtin f -> f
+    | Value.Closure (_, _, f, _) -> f
     | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
   in
   {
@@ -626,17 +627,12 @@ let[@ocaml.warning "-8-20"] rec eval env
       | STI ->
           let (z :: Value.Var r :: stack') = stack in
           eval env (cstack, z :: stack', update glob loc z r, loc) prg'
-      | STA -> (
-          let (z :: j :: stack') = stack in
-          match j with
-          | Value.Var r ->
-              eval env
-                (cstack, z :: stack', update glob loc z r, loc)
-                prg'
-          | _ ->
-              let (x :: stack') = stack' in
-              Builtin.update_elem x j z;
-              eval env (cstack, z :: stack', glob, loc) prg')
+      (* x[j] := z, as the runtime assigns it (Bsta): the compiler stores into a variable itself
+         (ST), never through STA *)
+      | STA ->
+          let (z :: j :: x :: stack') = stack in
+          Builtin.update_elem x j z;
+          eval env (cstack, z :: stack', glob, loc) prg'
       | SLABEL _ | LABEL _ | FLABEL _ -> eval env conf prg'
       | JMP l -> eval env conf (env#labeled l)
       | CJMP (c, l) ->
@@ -684,11 +680,6 @@ let[@ocaml.warning "-8-20"] rec eval env
           let vs, stack' = split (n + 1) stack in
           let (f :: args) = List.rev vs in
           match f with
-          (* a builtin has no code in the program: Builtin.eval checks the number of the arguments *)
-          | Value.Builtin f ->
-              eval env
-                (cstack, env#builtin f (List.rev args) :: stack', glob, loc)
-                prg'
           | Value.Closure (_, _, f, closure) when env#is_label f ->
               check_arity env f n;
               eval env
