@@ -2,13 +2,17 @@
 // runs them) and with the native driver (Driver.exe), in both interpreters (-i and -s), and checks
 // that their standard output, standard error and exit code are the same.
 //
-//   node compare.js --lamac FILE --lama FILE --driver FILE --runtime DIR [--jobs N] [--all] FILE.lama...
+//   node compare.js --lamac FILE --lama FILE --driver FILE --runtime DIR --stdlib DIR [--jobs N] [--all]
+//                   FILE.lama...
 //
 // A program FILE.lama is run with FILE.input as its input if there is one, as "program.lama" (the
-// name that lama.run gives it): Driver.exe -runtime DIR -i program.lama < FILE.input, in a
-// directory of its own. A program listed in DIFFERENT gives another output in the sandbox, for the
-// reason given there; the test fails if it gives the same one. The programs listed in SLOW are
-// skipped, unless --all is given.
+// name that lama.run gives it): Driver.exe -runtime DIR -I STDLIB -i program.lama < FILE.input, in a
+// directory of its own, where STDLIB is the directory of the interfaces of the standard library
+// (stdlib/x64 of the build), which the sandbox has next to Std.i, as an installed compiler has them.
+// Besides the programs given, a program imports every unit of the standard library (UNIT.i in
+// STDLIB), and another one all of them at once. A program listed in DIFFERENT gives another output
+// in the sandbox, for the reason given there; the test fails if it gives the same one. The programs
+// listed in SLOW are skipped, unless --all is given.
 
 "use strict";
 
@@ -38,7 +42,8 @@ function runNative(options, source, input, mode) {
   const dir = fs.mkdtempSync(path.join(options.tmp, "run-"));
   try {
     fs.writeFileSync(path.join(dir, "program.lama"), source);
-    const r = spawnSync(options.driver, ["-runtime", options.runtime, "-" + mode, "program.lama"], {
+    const args = ["-runtime", options.runtime, "-I", options.stdlib, "-" + mode, "program.lama"];
+    const r = spawnSync(options.driver, args, {
       cwd: dir,
       input,
       encoding: "utf8",
@@ -51,6 +56,28 @@ function runNative(options, source, input, mode) {
   }
 }
 
+// The programs that import the units of the standard library, whose interfaces are in the directory
+// dir: every unit alone, and all of them at once. The sandbox must have the interface of every unit
+// that the build of the standard library makes (../dune lists them)
+function importPrograms(dir) {
+  const units = fs
+    .readdirSync(dir)
+    .filter((file) => file.endsWith(".i"))
+    .map((file) => file.slice(0, -".i".length))
+    .sort();
+  if (units.length === 0) throw new Error(`compare.js: no interface of a unit in ${dir}`);
+  const program = (name, file, imports) => ({
+    name,
+    file: path.relative(process.cwd(), path.join(dir, file)),
+    source: `import ${imports};\nwrite (1)\n`,
+    input: "",
+  });
+  return [
+    ...units.map((unit) => program(`import-${unit}`, unit + ".i", unit)),
+    program("import-all", "*.i", units.join(", ")),
+  ];
+}
+
 if (isMainThread) {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -59,11 +86,12 @@ if (isMainThread) {
       lama: { type: "string" },
       driver: { type: "string" },
       runtime: { type: "string" },
+      stdlib: { type: "string" },
       jobs: { type: "string", default: String(Math.min(4, os.availableParallelism())) },
       all: { type: "boolean", default: false },
     },
   });
-  for (const option of ["lamac", "lama", "driver", "runtime"]) {
+  for (const option of ["lamac", "lama", "driver", "runtime", "stdlib"]) {
     if (!values[option]) {
       console.error(`compare.js: --${option} expected`);
       process.exit(2);
@@ -72,7 +100,7 @@ if (isMainThread) {
   }
   values.tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lama-sandbox-"));
 
-  const jobs = [];
+  const programs = [];
   for (const file of positionals) {
     const name = path.basename(file, ".lama");
     if (SLOW[name] && !values.all) {
@@ -81,8 +109,10 @@ if (isMainThread) {
     }
     const inputFile = file.replace(/\.lama$/, ".input");
     const input = fs.existsSync(inputFile) ? fs.readFileSync(inputFile, "utf8") : "";
-    for (const mode of MODES) jobs.push({ name, file, source: fs.readFileSync(file, "utf8"), input, mode });
+    programs.push({ name, file, source: fs.readFileSync(file, "utf8"), input });
   }
+  programs.push(...importPrograms(values.stdlib));
+  const jobs = programs.flatMap((program) => MODES.map((mode) => ({ ...program, mode })));
 
   const results = [];
   let next = 0;

@@ -10,11 +10,16 @@ compiler's.
 ## What runs
 
 - The programs that the interpreters run: the language with the functions `read`, `write`,
-  `length`, `string` and `compare` of the standard library, and no other. A program can import no
-  unit: the sandbox has the interface of the runtime (`Std.i`) and no standard library, so
-  `import List;` is the error `could not find an interface file for import "List"`, and a function
-  of `Std` that the interpreters lack (`printf`, `stringInt`, ...) is an undefined name, as in the
-  native interpreters.
+  `length`, `string` and `compare` of the standard library, and no other; a function of `Std` that
+  the interpreters lack (`printf`, `stringInt`, ...) is an undefined name, as in the native
+  interpreters.
+- A program imports the units of the standard library as with an installed native compiler: the
+  sandbox has their interfaces (`stdlib/x64/*.i`, as the build makes them) next to that of the
+  runtime (`Std.i`), so `import List;` finds the unit, and its infix operators (`+++`) are
+  operators of the program. But the interpreters run a single unit and do not have the functions of
+  another: a call of one (`size (l)`, `l +++ m`) is an undefined name, as in the native
+  interpreters; a unit that is not in the standard library is the error `could not find an
+  interface file for import`.
 - Integers have 32 bits, those of js_of_ocaml, not 63 as in the interpreters of the native compiler
   on a 64-bit machine: arithmetic wraps around at 2<sup>31</sup>, and an integer constant or a line
   of the input out of that range is an error (`integer constant ... is out of range`, `read: integer
@@ -75,13 +80,16 @@ browser) or the first example. In Perl, which builds the HTML specification, a p
 - `Sandbox_process.ml`: the command line, the files, the standard input and outputs of a run, which
   `lama.js` gives to `lamac.js`; `lamac.js` is a function of the global object (`--wrap-with-fun`),
   and every run calls it with a global object of its own, so that every run starts afresh, as a
-  process. The interface of the runtime, `runtime/Std.i`, is in the file system of js_of_ocaml
-  (`--file`).
+  process. The interfaces of the runtime (`runtime/Std.i`) and of the units of the standard library
+  (`stdlib/x64/*.i`, which the build of the standard library makes with the native compiler) are in
+  the file system of js_of_ocaml (`--file`), in the directory where the driver looks for them, as
+  an installed compiler has them; they add about 2 KB to `lamac.js`.
 
 ## Building and testing
 
 The compiler in JavaScript needs js_of_ocaml (`opam install js_of_ocaml-compiler js_of_ocaml`,
-6.5 or later), the page Node.js 18 or later with npm:
+6.5 or later) and what the native build of the standard library needs (its interfaces are made
+by compiling it), the page Node.js 18 or later with npm:
 
     make -C sandbox            # the page in sandbox/_site/
     make -C sandbox serve      # serves it on http://localhost:8000/
@@ -94,9 +102,10 @@ to 6 times slower.
 Open the page through an HTTP server (`make serve`): Chromium and the browsers built on it load
 neither its script nor its Web Worker from a `file://` URL; Firefox does.
 `make test` (`dune build --profile=release @sandbox/runtest`) runs the regression tests, the
-examples and the programs of `test/cases/` with `lamac.js` and with `src/Driver.exe`, in both
-interpreters, and compares their standard output, standard error and exit code (`test/compare.js`;
-it lists the programs that differ in the sandbox, and why).
+examples, the programs of `test/cases/` and programs that import the units of the standard library
+(each alone, and all at once) with `lamac.js` and with `src/Driver.exe` (given the interfaces of the standard library
+with `-I`), in both interpreters, and compares their standard output, standard error and exit code
+(`test/compare.js`; it lists the programs that differ in the sandbox, and why).
 
 The workflow of the specification (`.github/workflows/spec.yml`) builds and tests the sandbox and
 publishes it in `sandbox/` next to the HTML specification, whose page links to it. To build the

@@ -22,7 +22,11 @@
 ;   The parser (Ostap) is written in that style, and in plain JavaScript it needs a stack as deep as
 ;   the program is long, deeper than the browsers have for programs of a few dozen lines;
 ; --wrap-with-fun: the program is a function of the global object, called for every run;
-; LAMA: where the compiler looks for the interface of the runtime, Std.i, put there by --file
+; LAMA: where the compiler looks for the interfaces of the runtime (Std.i) and of the units of the
+;   standard library (stdlib/x64/*.i, as the build of the standard library makes them), put there by
+;   --file as an installation of the compiler puts them, so that a program imports the units as with
+;   the native compiler; the units are those of stdlib/x64/dune, and the test of the sandbox imports
+;   every one of them (see test/compare.js)
 (executable
  (name Driver)
  (modules Driver)
@@ -40,7 +44,21 @@
     --effects=cps
     --wrap-with-fun=lamac
     --setenv=LAMA=/static/lama
-    --file=%{dep:../runtime/Std.i}:/static/lama/x64/))))
+    --file=%{dep:../runtime/Std.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Array.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Buffer.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Collection.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Data.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Fun.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Lazy.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/List.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Matcher.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Ostap.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Queue.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Random.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Ref.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/STM.i}:/static/lama/x64/
+    --file=%{dep:../stdlib/x64/Timer.i}:/static/lama/x64/))))
 
 (rule
  (enabled_if

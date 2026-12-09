@@ -1,0 +1,6 @@
+-- definitions of the program shadow a function and an infix operator of an imported unit
+import List;
+fun size (l) { case l of {} -> 0 | _ : t -> 1 + size (t) esac }
+infix +++ at + (a, b) { a * 10 + b }
+write (size ({1, 2, 3}));
+write (1 +++ 2 * 3 +++ 4)

@@ -7,7 +7,8 @@ name: Specification
 # manual run on it, deploys it, once GitHub Pages is enabled for the repository (Settings > Pages >
 # Source: GitHub Actions); until then the deploy job only reports that it is not.
 
-# the sandbox is the compiler (src/, with the interface of the runtime) compiled to JavaScript
+# the sandbox is the compiler (src/, with the interfaces of the runtime and of the standard library,
+# which the native compiler makes) compiled to JavaScript
 on:
   pull_request:
     paths:
@@ -15,6 +16,9 @@ on:
       - "sandbox/**"
       - "src/**"
       - "runtime/Std.i"
+      - "stdlib/*.lama"
+      - "stdlib/Makefile"
+      - "stdlib/x64/dune"
       - "dune-project"
       - "Lama.opam"
       - ".github/workflows/spec.yml"
@@ -26,6 +30,9 @@ on:
       - "sandbox/**"
       - "src/**"
       - "runtime/Std.i"
+      - "stdlib/*.lama"
+      - "stdlib/Makefile"
+      - "stdlib/x64/dune"
       - "dune-project"
       - "Lama.opam"
       - ".github/workflows/spec.yml"
