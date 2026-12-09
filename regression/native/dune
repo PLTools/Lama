@@ -1,4 +1,5 @@
-; Regression tests compiled to native x86-64 code (the tests in ../ run on the interpreter and the VM)
+; Hand-written tests of the driver, the native code, the interpreters and the VM (the regression
+; tests in ../ run in every mode, see ../gen.ml)
 
 (cram
  (deps
@@ -6,14 +7,6 @@
   ../../runtime/runtime.a
   ../../runtime/Std.i
   (glob_files *.lama)))
-
-(cram
- (applies_to closures)
- (deps ../test113.lama ../test114.lama))
-
-(cram
- (applies_to constants)
- (deps ../test115.lama))
 
 (cram
  (applies_to paths32)

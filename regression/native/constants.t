@@ -1,33 +1,6 @@
-Integer constants compiled to native code (the program is in ../, where it runs on the interpreter
-and the VM).
-
-  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime ../test115.lama -o test115
-  $ ./test115
-  2147483647
-  2147483648
-  -2147483648
-  -2147483649
-  4294967297
-  3333333333
-  2305843009213693951
-  2305843009213693952
-  4611686018427387903
-  -2305843009213693953
-  -4611686018427387903
-  -4611686018427387904
-  1073741839
-  2147483662
-  -1073741810
-  4611686018427387815
-  1
-  1
-  2
-  3
-  4
-  5
-  0
-
-An integer literal outside the integer range is a compile-time error:
+An integer literal outside the integer range is a compile-time error (the literals at the bounds of
+the range are in regression test 115, which runs in every 64-bit mode; see driver_linux.t for
+x86-32):
 
   $ echo 'write (4611686018427387904)' > big.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime big.lama -o big
