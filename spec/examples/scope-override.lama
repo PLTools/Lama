@@ -1,0 +1,8 @@
+    var x;
+
+    (
+      fun x () {0} -- ok
+      skip         -- here x is associated with the function
+    );
+
+    skip -- here x is associated with the variable

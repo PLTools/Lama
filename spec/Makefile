@@ -19,9 +19,12 @@ LATEXMLPOST ?= latexmlpost
 HTML_DIR    ?= _html
 XML_DIR     ?= _latexml
 
+# --nocomments: the comments of the sources, and the line numbers which latexml adds as comments every
+# 25 lines, are not in the page, but as comments in the XML they change it where they fall: one
+# between a formula and the caption of a figure adds a line break.
 html: metagen
 	mkdir -p $(XML_DIR)
-	$(LATEXML) --quiet --path=html --preload=lama-html.ltxml \
+	$(LATEXML) --quiet --nocomments --path=html --preload=lama-html.ltxml \
 	  --log=$(XML_DIR)/latexml.log --dest=$(XML_DIR)/lama-spec.xml lama-spec.tex
 	rm -rf $(HTML_DIR)
 # --novalidate: latexml has validated the document; latexmlpost adds the CSS of --css as an

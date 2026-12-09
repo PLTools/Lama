@@ -1,0 +1,10 @@
+    var x;
+    fun f () {0}
+
+    (
+      fun g () {f () + h () + y} -- ok
+      fun h () {g () + x}        -- ok
+      var y;
+      skip
+    );
+    skip

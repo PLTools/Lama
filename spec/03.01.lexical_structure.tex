@@ -39,17 +39,11 @@ considered as comments.
 
 End-of-line comment encountered \emph{outside} of a block comment escapes block comment symbols:
 
-\begin{lstlisting}
-    -- the following symbols are not considered as a block comment: (*
-    -- same here: *)
-\end{lstlisting}
+\lamaexample[linerange=1-2]{lexical-comment-line}
 
 Similarly, an end-of-line comment encountered inside a block comment is escaped:
 
-\begin{lstlisting}
-    (* Block comment starts here ...
-       -- and ends here: *)
-\end{lstlisting}
+\lamaexample[linerange=1-2]{lexical-comment-block}
 
 \subsection{Identifiers and Constants}
 

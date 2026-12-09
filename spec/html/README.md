@@ -24,11 +24,24 @@ an error into a warning of the run.
   - the items of the grammars (`\term`, `\nonterm`, `\token`, `\defterm`) are separate atoms of
     the formula, so that each keeps its style;
   - the examples saved in an `lrbox` are blocks;
+  - `\lamaexample` (an example program of `../examples/`, below) is a listing like those of the
+    environment `lstlisting`;
   - `\lama` is text, the page has a title and a link to the PDF;
   - every `\descr` entry is an item of a definition list with a stable anchor;
   - the cross-references of `../lama-xrefs.tex` (below) are made without the `.aux` file of the
     PDF.
 - `lama-html.css` — the style of the page, on top of that of LaTeXML.
+
+`latexml` runs with `--nocomments`: the comments of the sources, and the line numbers which it
+adds as comments every 25 lines, are not in the page, but as comments of the XML they change it
+where they fall (one between a formula and the caption of a figure adds a line break).
+
+## Examples
+
+The example programs of the specification are complete programs in `spec/examples/`, which the
+tests there run in every mode of the compiler (see `spec/examples/gen.ml`). The specification shows
+them with `\lamaexample[options]{name}`, `examples/<name>.lama` as a listing, whole or the lines that
+the options of listings select (`linerange=3-5`), so the text shown is that of the program tested.
 
 ## Cross-references and the index
 

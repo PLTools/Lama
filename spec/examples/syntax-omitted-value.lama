@@ -1,0 +1,6 @@
+var parse = token ("p");
+
+printf ("%s\n", string (parseString (syntax (
+   parse -eof
+), "p")));
+printf ("%s\n", string (parseString (syntax (parse eof), "p")))

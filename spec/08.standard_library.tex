@@ -202,13 +202,7 @@ Random data structures generation functions.
 \newsavebox\strubox
 
 \begin{lrbox}{\strubox}
-\begin{lstlisting}
-    structure (100,
-               [[2, fun ([x, y]) {Add (x, y)}],
-                [2, fun ([x, y]) {Sub (x, y)}]],
-               fun () {Const (randomInt ())}
-              )    
-\end{lstlisting}  
+\lamaexample[linerange=13-17]{stdlib-random-structure}
 \end{lrbox}
 
 \descr{\lstinline|fun structure (n, nodeSpec, leaf)|}{Generates a random tree-shaped data structure of size \lstinline|n|: the size of a tree is
@@ -384,13 +378,7 @@ The unit defines some generic functional stuff:
 \newsavebox\factbox
 
 \begin{lrbox}{\factbox}
-\begin{lstlisting}
-    fix (fun (f) { 
-           fun (n) { 
-             if n == 1 then 1 else n * f (n-1) fi
-           }
-         })     
-\end{lstlisting}
+\lamaexample[linerange=4-8]{stdlib-fun-fix}
 \end{lrbox}
 
 \descr{\lstinline|fun fix (f)|}{Fixpoint combinator. The argument is a knot-accepting function, thus a factorial can be
@@ -606,14 +594,7 @@ parser which behaves exactly as "\lstinline|a|", but additionally applies "\lsti
 \newsavebox\exprbox
 
 \begin{lrbox}{\exprbox}
-\begin{lstlisting}
-    {[Left, {[token ("+"), fun (l, op, r) {Add (l, r)}],
-             [token ("-"), fun (l, op, r) {Sub (l, r)}]
-            }],
-     [Left, {[token ("*"), fun (l, op, r) {Mul (l, r)}],
-             [token ("/"), fun (l, op, r) {Div (l, r)}]
-            }]}
-\end{lstlisting}
+\lamaexample[linerange=5-10]{stdlib-ostap-expr}
 \end{lrbox}
 
 \descr{\lstinline|fun expr (ops, opnd)|}{A super-combinator to generate infix expression parsers. The argument "\lstinline|opnd|" parses primary operand, "\lstinline|ops|" is
