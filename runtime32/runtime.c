@@ -4,9 +4,12 @@
 
 # include "runtime.h"
 # include <ctype.h>
+# include <execinfo.h>
 # include <limits.h>
+# include <signal.h>
 # include <stdbool.h>
 # include <stdint.h>
+# include <unistd.h>
 
 # define __ENABLE_GC__
 # ifndef __ENABLE_GC__
@@ -2359,8 +2362,57 @@ static inline void init_extra_roots (void) {
   extra_roots.current_free = 0;
 }
 
+// The handler of SIGSEGV, as in the shared runtime (runtime/gc.c). It runs on a stack of its own, so
+// that it runs when the stack has overflowed. A stack overflow is a fault at an address near the
+// stack pointer: a push or a call, or a write into a new frame, where the stack cannot grow any more
+// (the stack above the stack pointer is in use, so it does not fault). It is reported as the virtual
+// machine reports it, and the program exits with 255, flushing its output, as failure does. Any
+// other fault prints a best-effort backtrace, then lets the default action terminate the process
+// with SIGSEGV. backtrace is not async-signal-safe on its first call (it may load the unwinder), so
+// __init calls it once in advance.
+# define STACK_OVERFLOW_DISTANCE (64 * 1024)
+
+static char segv_stack[64 * 1024];
+
+static void segv_handler (int sig, siginfo_t *info, void *context) {
+  static const char overflow[] = "*** FAILURE: stack overflow\n";
+  static const char msg[]      = "Segmentation fault in a Lama program, backtrace:\n";
+  void             *frames[32];
+  uintptr_t         addr = (uintptr_t) info->si_addr,
+                    sp   = (uintptr_t) ((ucontext_t*) context)->uc_mcontext.gregs[REG_ESP];
+
+  // the distance from the stack pointer, computed so that it does not wrap around: the stack of an
+  // x86-32 process may end at the top of the address space
+  if (addr >= sp ? addr - sp < STACK_OVERFLOW_DISTANCE : sp - addr <= STACK_OVERFLOW_DISTANCE) {
+    if (write (STDERR_FILENO, overflow, sizeof (overflow) - 1) < 0) _exit (255);
+    exit (255);
+  }
+  if (write (STDERR_FILENO, msg, sizeof (msg) - 1) > 0) {
+    backtrace_symbols_fd (frames, backtrace (frames, 32), STDERR_FILENO);
+  }
+  signal (sig, SIG_DFL);
+  raise (sig);
+}
+
+// installs segv_handler, on its own stack
+static void set_segv_handler (void) {
+  stack_t          stack = {.ss_sp = segv_stack, .ss_size = sizeof (segv_stack), .ss_flags = 0};
+  struct sigaction action;
+
+  memset (&action, 0, sizeof (action));
+  action.sa_sigaction = segv_handler;
+  action.sa_flags     = SA_SIGINFO | SA_ONSTACK;
+  sigemptyset (&action.sa_mask);
+  if (sigaltstack (&stack, NULL) != 0) perror ("ERROR: __init: sigaltstack failed");
+  sigaction (SIGSEGV, &action, NULL);
+}
+
 extern void __init (void) {
   size_t space_size = SPACE_SIZE * sizeof(size_t);
+  void  *frames[1];
+
+  backtrace (frames, 1);
+  set_segv_handler ();
 
   srandom (time (NULL));
 

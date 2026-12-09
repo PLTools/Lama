@@ -22,10 +22,13 @@ __gc_stack_top:	        .long	0
 			.extern	gc_test_and_copy_root
 			.text
 
-__gc_init:		movl	%ebp, __gc_stack_bottom
+__gc_init:
+			.cfi_startproc
+			movl	%ebp, __gc_stack_bottom
 			addl	$4, __gc_stack_bottom
 			call	__init
 			ret
+			.cfi_endproc
 
 	// if __gc_stack_top is equal to 0
 	// then set __gc_stack_top to %ebp
@@ -70,10 +73,17 @@ __post_gc2:
 	// Scan stack for roots
 	// strting from __gc_stack_top
 	// till __gc_stack_bottom
+	// It has call frame information, as __gc_init has: a debugger, and the backtrace of the handler
+	// of SIGSEGV, find the frames of the collector and of the program below it.
 __gc_root_scan_stack:
+			.cfi_startproc
 			pushl	%ebp
+			.cfi_def_cfa_offset 8
+			.cfi_offset %ebp, -8
 			movl	%esp, %ebp
+			.cfi_def_cfa_register %ebp
 			pushl	%ebx
+			.cfi_offset %ebx, -12
 			pushl	%edx
 			movl	__gc_stack_top, %eax
 			jmp 	next
@@ -127,9 +137,12 @@ returnn:
 			movl	$0, %eax
 			popl	%edx
 			popl	%ebx
+			.cfi_restore %ebx
 			movl	%ebp, %esp 
 			popl	%ebp
+			.cfi_def_cfa %esp, 4
 			ret
+			.cfi_endproc
 
 	// The variadic functions of the runtime, printf (format, ...), fprintf (file, format, ...),
 	// sprintf (format, ...), failure (format, ...) and assert (condition, format, ...), as in
