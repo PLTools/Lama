@@ -1,0 +1,4 @@
+-- a builtin taken as a value and called with a wrong number of arguments
+var f = write;
+f (1);
+f (1, 2)

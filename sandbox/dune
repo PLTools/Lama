@@ -1,0 +1,49 @@
+; The compiler compiled to JavaScript with js_of_ocaml, for the sandbox (see README.md): lamac.js is
+; the driver (src/Driver.ml, as it is) with the frontend and the interpreters, which web/lama.js runs
+; as "lamac -i program.lama" or "lamac -s program.lama".
+;
+; It is built only where js_of_ocaml is installed (optional), and in the release profile, which
+; compiles the whole program, as --wrap-with-fun needs:
+;   dune build --profile=release sandbox/lamac.js
+
+(data_only_dirs web examples)
+
+(copy_files# (files ../src/Driver.ml))
+
+; sets up the process of a run (linked before the driver, which runs when it is initialised)
+(library
+ (name sandbox_process)
+ (modules Sandbox_process)
+ (optional)
+ (libraries js_of_ocaml)
+ (library_flags (-linkall)))
+
+; --effects=cps: the code in continuation-passing style, whose calls in tail position use no stack.
+;   The parser (Ostap) is written in that style, and in plain JavaScript it needs a stack as deep as
+;   the program is long, deeper than the browsers have for programs of a few dozen lines;
+; --wrap-with-fun: the program is a function of the global object, called for every run;
+; LAMA: where the compiler looks for the interface of the runtime, Std.i, put there by --file
+(executable
+ (name Driver)
+ (modules Driver)
+ (modes js)
+ (optional)
+ (enabled_if
+  (= %{profile} release))
+ (flags
+  (:standard -rectypes))
+ (libraries sandbox_process liba host_js unix)
+ (js_of_ocaml
+  (flags
+   (:standard
+    --opt=3
+    --effects=cps
+    --wrap-with-fun=lamac
+    --setenv=LAMA=/static/lama
+    --file=%{dep:../runtime/Std.i}:/static/lama/x64/))))
+
+(rule
+ (enabled_if
+  (= %{profile} release))
+ (action
+  (copy Driver.bc.js lamac.js)))

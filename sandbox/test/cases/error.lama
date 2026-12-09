@@ -1,0 +1,3 @@
+-- an error in the program: it is reported before the program runs
+write (1);
+write (y)

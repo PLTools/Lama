@@ -1,0 +1,3 @@
+-- the interpreters have only some functions of the standard library
+write (length ("abc"));
+printf ("%d\n", 1)
