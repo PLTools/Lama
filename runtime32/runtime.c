@@ -1714,6 +1714,15 @@ extern int Bprintf (char *s, ...) {
   return BOX(0);
 }
 
+// A failure of a function of files on the file fname, as in the shared runtime: closes the file f,
+// unless it is NULL, and reports the error of the C library, whose errno fclose may change
+static void file_failure (const char *fun, const char *fname, FILE *f) {
+  int err = errno;
+
+  if (f) fclose (f);
+  failure ("%s (\"%s\"): %s\n", fun, fname, strerror (err));
+}
+
 extern FILE* Lfopen (char *f, char *m) {
   FILE* h;
 
@@ -1731,7 +1740,8 @@ extern FILE* Lfopen (char *f, char *m) {
 extern int Lfclose (FILE *f) {
   ASSERT_BOXED("fclose", f);
 
-  fclose (f);
+  // the output of fprintf, which the stream buffers, is written here, and that can fail (ENOSPC)
+  if (fclose (f) != 0) failure ("fclose (...): %s\n", strerror (errno));
 
   return BOX(0);
 }
@@ -1768,58 +1778,74 @@ extern void* LreadLine () {
 }
 
 extern void* Lfread (char *fname) {
-  FILE *f;
+  FILE   *f;
+  char   *buf = NULL;
+  void   *s;
+  size_t  n = 0, cap = 0;
 
   ASSERT_STRING("fread", fname);
 
-  f = fopen (fname, "r");
+  if (!(f = fopen (fname, "r"))) file_failure ("fread", fname, NULL);
 
-  if (f && fseek (f, 0l, SEEK_END) >= 0) {
-    long size = ftell (f);
+  // As in the shared runtime, the file is read up to its end, into a buffer: the size that fseek
+  // and ftell give is not that of the contents for a file of /proc or /sys, there is none for a
+  // pipe, and for a directory, which fopen opens but which cannot be read (EISDIR), it is anything
+  // (LONG_MAX on ext4). The capacity stops doubling before it wraps around: realloc fails then.
+  do {
+    if (n == cap) {
+      char *b = realloc (buf, cap = cap == 0 ? BUFSIZ : cap > SIZE_MAX / 2 ? SIZE_MAX : 2 * cap);
 
-    if (size < 0) failure ("fread (\"%s\"): %s\n", fname, strerror (errno));
-    check_len (size, "string");
-
-    // the name is reported if the file cannot be read: the allocation may move it; __pre_gc keeps
-    // the words of this frame out of the scan of the stack
-    __pre_gc ();
-
-    push_extra_root ((void**) &fname);
-    void *s = LmakeString (BOX(size));
-    pop_extra_root ((void**) &fname);
-
-    __post_gc ();
-
-    rewind (f);
-
-    if (fread (s, 1, size, f) == size) {
-      fclose (f);
-      return s;
+      if (!b) {
+        free (buf);
+        fclose (f);
+        failure ("fread (\"%s\"): out of memory\n", fname);
+      }
+      buf = b;
     }
+    n += fread (buf + n, 1, cap - n, f);
+  } while (!feof (f) && !ferror (f));
+
+  if (ferror (f)) {
+    int err = errno;
+
+    free (buf);
+    errno = err;
+    file_failure ("fread", fname, f);
   }
 
-  failure ("fread (\"%s\"): %s\n", fname, strerror (errno));
+  fclose (f);
+  check_len (n, "string");
+
+  // __pre_gc keeps the words of this frame out of the scan of the stack: the buffer is not in the
+  // heap, and no value in the heap is live across the allocation
+  __pre_gc ();
+
+  s = LmakeString (BOX(n));
+
+  __post_gc ();
+
+  memcpy (s, buf, n);
+  free (buf);
+
+  return s;
 }
 
 extern int Lfwrite (char *fname, char *contents) {
-  FILE *f;
+  FILE     *f;
+  unsigned  n;
 
   ASSERT_STRING("fwrite:1", fname);
   ASSERT_STRING("fwrite:2", contents);
 
-  f = fopen (fname, "w");
+  n = LEN(TO_DATA(contents)->tag);
 
-  if (f) {
-    int n = LEN(TO_DATA(contents)->tag);
+  // as in the shared runtime, every failure closes the file and reports the error of the call
+  if (!(f = fopen (fname, "w"))) file_failure ("fwrite", fname, NULL);
+  if (fwrite (contents, 1, n, f) != n) file_failure ("fwrite", fname, f);
+  // the stream buffers the contents, and fclose writes them: that can fail too (ENOSPC)
+  if (fclose (f) != 0) file_failure ("fwrite", fname, NULL);
 
-    if (fwrite (contents, 1, n, f) == n) {
-      fclose (f);
-      return BOX(0);
-    }
-  }
-
-  failure ("fwrite (\"%s\"): %s\n", fname, strerror (errno));
-  return BOX(0); // never happens
+  return BOX(0);
 }
 
 extern void* Lfexists (char *fname) {
