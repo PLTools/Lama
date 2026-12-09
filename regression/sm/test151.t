@@ -1,0 +1,22 @@
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../stdlib/x64 -s ../test151.lama < ../test151.input
+  10
+  2
+  8
+  3
+  10
+  2
+  8
+  3
+  5
+  1
+  12
+  3
+  10
+  2
+  15
+  1
+  10
+  2
+  8
+  3
+  5
