@@ -20,6 +20,17 @@ make debug
 make clean
 ```
 
+`make` builds `lama.exe` here, with the objects in `.vm-build/`; `dune build` builds it as well,
+and the installation names it `lamavm`. The objects are rebuilt when a header that they include changes, or
+the compiler or its flags: `make` after `make debug` builds the release VM again.
+
+The debug build prints every instruction that runs on stderr, and is compiled without optimisation
+and with AddressSanitizer. The handler of an instruction calls the handler of the next one, and the
+call has to be compiled into a jump, or the C stack grows with every instruction. With `musttail`
+(GCC 15 and later, clang 13 and later) it is one at every optimisation level; with an older
+compiler, a build without optimisation (`-O0`) dispatches from a loop instead, and so does a build
+with `-DVM_LOOP_DISPATCH`, which GCC before 15 needs at `-O1` and `-Og` (see `ops.h`).
+
 ## Usage
 
 The units of a program are compiled with `lamac -b`, one by one, each after the units it imports:

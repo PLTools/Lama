@@ -3,6 +3,7 @@
 /*.log
 *.i
 *.s
+*.bc
 *.exe
 *.x32.exe 
 *.x64.exe
