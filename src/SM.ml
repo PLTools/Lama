@@ -1564,7 +1564,7 @@ let rec mentions names = function
              | _, (_, `Variable None) -> false)
            ds
   | Expr.Const _ | Expr.String _ | Expr.Skip | Expr.Unit | Expr.Leave
-  | Expr.NotRef _ | Expr.Intrinsic _ | Expr.Control _ ->
+  | Expr.NotRef _ | Expr.Invalid _ | Expr.Intrinsic _ | Expr.Control _ ->
       false
 
 (* The variables of the scope with the definitions ds and the body e which may be read before they
@@ -1630,6 +1630,8 @@ let compile cmd ((imports, _), p) =
     | Pattern.UnBoxed -> (env, true, [ PATT UnBoxed; CJMP ("z", lfalse) ])
     | Pattern.Boxed -> (env, true, [ PATT Boxed; CJMP ("z", lfalse) ])
     | Pattern.ClosureTag -> (env, true, [ PATT Closure; CJMP ("z", lfalse) ])
+    | Pattern.Invalid _ ->
+        failwith "Should not happen: an error in a pattern, which the parser reports"
     | Pattern.Array ps ->
         let lhead, env = env#get_label in
         let ldrop, env = env#get_label in
@@ -1694,6 +1696,7 @@ let compile cmd ((imports, _), p) =
             method c_Boxed _ _ = []
             method c_ArrayTag _ _ = []
             method c_ClosureTag _ _ = []
+            method c_Invalid _ _ _ _ = []
 
             method c_Array path _ ps =
               List.concat @@ List.mapi (fun i p -> fself (path @ [ i ]) p) ps

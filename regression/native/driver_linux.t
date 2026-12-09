@@ -47,7 +47,10 @@ A syntax error, and an error found after the program is parsed:
   exit 255
   stderr: Error: undefined name "y" at name.lama:2:8
 
-An error without a position, found by the x86-32 code generator:
+An integer literal out of the 31-bit range of x86-32, reported at its digits, as for x86-64 (see
+constants.t); the sign does not matter, so the minimal integer has to be computed, as on x86-64,
+wherever it is (it used to be accepted alone and rejected elsewhere, without a position), also in a
+pattern:
 
   $ cat > big.lama <<'EOF'
   > write (1073741824)
@@ -55,10 +58,50 @@ An error without a position, found by the x86-32 code generator:
   $ targets big.lama
   [x32]
   exit 255
-  stderr: Error: integer constant 1073741824 does not fit into 31 bits (x86-32)
+  stderr: Error: integer constant 1073741824 is out of range at big.lama:1:8
   [legacy]
   exit 255
-  stderr: Error: integer constant 1073741824 does not fit into 31 bits (x86-32)
+  stderr: Error: integer constant 1073741824 is out of range at big.lama:1:8
+  $ for e in '-1073741824' '-1073741824 + 1' 'compare (1, -1073741824)' '[1, - 1073741824]' 'case 0 of -1073741824 -> 1 | _ -> 0 esac'; do
+  >   printf 'write (%s)\n' "$e" > min.lama; streams x32 -c min.lama; streams legacy -c min.lama
+  > done
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:9
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:9
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:9
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:9
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:21
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:21
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:14
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:14
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:19
+  exit 255
+  stderr: Error: integer constant 1073741824 is out of range at min.lama:1:19
+  $ cat > min.lama <<'EOF'
+  > write (-1073741823 - 1);
+  > write (case -1073741823 - 1 of -1073741823 -> 0 | x -> x esac)
+  > EOF
+  $ x32 min.lama -o min && ./min
+  -1073741824
+  -1073741824
+  $ legacy min.lama -o min && ./min
+  -1073741824
+  -1073741824
+
+The range is that of the code the driver generates: the interpreters and the VM, whose integers are
+63-bit, take the literal as on x86-64, whatever the target:
+
+  $ for m in -i -s; do x32 $m big.lama; done
+  1073741824
+  1073741824
 
 A missing source file, and a source file whose name does not end in ".lama":
 

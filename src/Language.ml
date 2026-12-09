@@ -93,7 +93,7 @@ module Implicit =
 
 module Loc =
   struct
-    @type t = int * int with show, html, foldl
+    @type t = int * int with show, html, foldl, fmt
 
     module H = Hashtbl.Make (struct type t = string let hash = Hashtbl.hash let equal = (==) end)
 
@@ -693,6 +693,14 @@ module State =
 
   end
 
+(* A decimal literal as the lexer reads it (DECIMAL, see run_parser): its value, or, for one whose
+   digits are outside the range of the integers of the target, the error, with the digits and their
+   position. The parser keeps such a literal in the program (Invalid), and the program is rejected
+   after the parsing (see Expr.check_errors), as a parser does not raise an error itself *)
+type decimal = In_range of int | Out_of_range of string * (int * int)
+
+let out_of_range digits = Printf.sprintf "integer constant %s is out of range" digits
+
 (* Patterns *)
 module Pattern =
   struct
@@ -711,7 +719,20 @@ module Pattern =
     (* any sexp value   *) | SexpTag
     (* any array value  *) | ArrayTag
     (* any closure      *) | ClosureTag
+    (* an error (message and position), reported after the parsing *) | Invalid of string * Loc.t
     with show, foldl, html, fmt
+
+    (* The pattern of a literal *)
+    let of_decimal = function
+    | In_range n                 -> Const n
+    | Out_of_range (digits, loc) -> Invalid (out_of_range digits, loc)
+
+    (* The errors (positions and messages) of a parsed pattern, added to acc *)
+    let rec errors acc = function
+    | Invalid (message, loc)        -> (loc, message) :: acc
+    | Sexp (_, ps) | Array ps       -> List.fold_left errors acc ps
+    | Named (_, p)                  -> errors acc p
+    | _                             -> acc
 
     (* Pattern parser *)
     ostap (
@@ -735,7 +756,7 @@ module Pattern =
                                                       | _  -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) ps (Const 0)
                                                      }
       | x:LIDENT y:(-"@" parse)?                     {match y with None -> Named (x, Wildcard) | Some y -> Named (x, y)}
-      | s:("-")? c:DECIMAL                           {Const (match s with None -> c | _ -> ~-c)}
+      | s:("-")? c:DECIMAL                           {of_decimal (match s, c with Some _, In_range c -> In_range (~-c) | _ -> c)}
       | s:STRING                                     {String (unescape_string s)}
       | c:CHAR                                       {Const  (Char.code c)}
       | %"true"                                      {Const 1}
@@ -786,6 +807,7 @@ module Expr =
     (* function call              *) | Call      of t * t list
     (* assignment                 *) | Assign    of t * t
     (* not a reference (an error) *) | NotRef    of Loc.t
+    (* an error (message, position), reported after the parsing *) | Invalid of string * Loc.t
     (* composition                *) | Seq       of t * t
     (* empty statement            *) | Skip
     (* conditional                *) | If        of t * t * t
@@ -804,6 +826,11 @@ module Expr =
 
     let notRef = function Reff -> false | _ -> true
     let isVoid = function Void | Weak -> true  | _ -> false
+
+    (* The expression of a literal *)
+    let of_decimal = function
+    | In_range n                 -> Const n
+    | Out_of_range (digits, loc) -> Invalid (out_of_range digits, loc)
 
     (* Available binary operators:
         !!                   --- disjunction
@@ -865,7 +892,7 @@ module Expr =
                | _, (_, `Variable None)     -> acc)
               acc ds)
            e
-      | Const _ | String _ | Skip | Unit | Leave | NotRef _ | Intrinsic _ | Control _ -> acc
+      | Const _ | String _ | Skip | Unit | Leave | NotRef _ | Invalid _ | Intrinsic _ | Control _ -> acc
       in
       List.rev (free args [] e)
 
@@ -1158,7 +1185,7 @@ module Expr =
          - the last alternative takes a left operand which is not a reference, ":=" and the right
            operand. The assignment is kept, with NotRef (the place where the left operand starts)
            instead of the left operand, and the program is rejected after the parsing (see
-           check_references). So a program whose only errors are such left operands is parsed, and
+           check_errors). So a program whose only errors are such left operands is parsed, and
            the first of them is reported where it starts; a program with another syntax error still
            fails to parse, with that error.
            This alternative must never succeed where another parse of the same text can: memoised
@@ -1190,31 +1217,34 @@ module Expr =
       | Ostap.Types.Parsed _ -> Ostap.Types.Failed None
       | _                    -> k () s
 
-    (* The places where the left sides of ":=" which are not references start (NotRef, which only the
-       parser makes) in a parsed expression, added to acc *)
-    let rec not_references acc = function
-    | NotRef l                     -> l :: acc
-    | Array es | Sexp (_, es)      -> List.fold_left not_references acc es
+    (* The errors that the parser keeps in a parsed expression, with their positions, added to acc: the
+       places where the left sides of ":=" which are not references start (NotRef) and the other
+       errors (Invalid, in the expressions and in the patterns), which only the parser makes *)
+    let rec errors acc = function
+    | NotRef l                     -> (l, "the left side of \":=\" is not a reference") :: acc
+    | Invalid (message, l)         -> (l, message) :: acc
+    | Array es | Sexp (_, es)      -> List.fold_left errors acc es
     | Binop (_, a, b) | Elem (a, b) | ElemRef (a, b) | Assign (a, b) | Seq (a, b) | While (a, b) | DoWhile (a, b) ->
-       not_references (not_references acc a) b
-    | Call (f, args)               -> List.fold_left not_references (not_references acc f) args
-    | If (c, a, b)                 -> not_references (not_references (not_references acc c) a) b
-    | Case (e, bs, _, _)           -> List.fold_left (fun acc (_, b) -> not_references acc b) (not_references acc e) bs
-    | Ignore e | Lambda (_, e)     -> not_references acc e
+       errors (errors acc a) b
+    | Call (f, args)               -> List.fold_left errors (errors acc f) args
+    | If (c, a, b)                 -> errors (errors (errors acc c) a) b
+    | Case (e, bs, _, _)           -> List.fold_left (fun acc (p, b) -> errors (Pattern.errors acc p) b) (errors acc e) bs
+    | Ignore e | Lambda (_, e)     -> errors acc e
     | Scope (ds, e)                ->
        List.fold_left
          (fun acc -> function
-          | _, (_, (`Fun (_, e) | `Variable (Some e))) -> not_references acc e
+          | _, (_, (`Fun (_, e) | `Variable (Some e))) -> errors acc e
           | _, (_, `Variable None)                     -> acc)
-         (not_references acc e)
+         (errors acc e)
          ds
     | Const _ | String _ | Var _ | Ref _ | Skip | Unit | Leave | Intrinsic _ | Control _ -> acc
 
-    (* A left side of ":=" which is not a reference is an error, reported where the first one starts *)
-    let check_references e =
-      match List.sort Stdlib.compare (not_references [] e) with
-      | l :: _ -> report_error ~loc:(Some l) "the left side of \":=\" is not a reference"
-      | []     -> ()
+    (* The first of the errors that the parser keeps in the parsed expression e, in the order of the
+       source, is reported where it is *)
+    let check_errors e =
+      match List.sort Stdlib.compare (errors [] e) with
+      | (l, message) :: _ -> report_error ~loc:(Some l) message
+      | []                -> ()
 
     (* The parser of an infix operator s. In a case expression "| pattern ->" starts the next branch:
        a custom infix operator "|" is not applied there, even if "->" is a custom infix operator too *)
@@ -1288,7 +1318,7 @@ module Expr =
          alternative above takes postfix forms, and "base" a negative literal *)
       | l:POS "-" b:base[infix][Val] => {notRef atr} :: (not_a_reference l) => {ignore atr (Binop ("-", Const 0, b))};
       base[infix][atr]:
-        l:POS n:DECIMAL                              => {notRef atr} :: (not_a_reference l) => {ignore atr (Const n)}
+        l:POS n:DECIMAL                              => {notRef atr} :: (not_a_reference l) => {ignore atr (of_decimal n)}
       | l:POS s:STRING                               => {notRef atr} :: (not_a_reference l) => {ignore atr (String (unescape_string s))}
       | l:POS c:CHAR                                 => {notRef atr} :: (not_a_reference l) => {ignore atr (Const  (Char.code c))}
 
@@ -1435,7 +1465,7 @@ module Expr =
     (* Workaround until Ostap starts to memoize properly *)
     ostap (
       constexpr:
-        n:DECIMAL                                          {Const n}
+        n:DECIMAL                                          {of_decimal n}
       | s:STRING                                           {String (unescape_string s)}
       | c:CHAR                                             {Const (Char.code c)}
       | %"true"                                            {Const 1}
@@ -1894,6 +1924,7 @@ let parse cmd =
    is raised as Semantic_error *)
 let run_parser cmd =
   let s   = read_file cmd#get_infile in
+  let max_integer = cmd#max_integer in
   let kws = [
     "skip";
     "if"; "then"; "else"; "elif"; "fi";
@@ -1939,13 +1970,18 @@ let run_parser cmd =
          fun k -> self#regexp "character constant" "'\\([^']\\|''\\|\\\\[ntr]\\)'"
                     (fun (m, _) s -> k (unescape_char (String.sub m 1 (String.length m - 2))) s)
 
-       (* as Util.Lexers.decimal, but a constant outside the integer range is an error, not an exception *)
-       method getDECIMAL : 'b. (int -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
+       (* as Util.Lexers.decimal, but a literal whose digits, without the sign, are greater than the
+          maximal integer of the target is an error (see decimal), whatever the sign: the minimal
+          integer has to be computed, and -N, which is both a literal and the minus of one, is the same
+          constant either way *)
+       method getDECIMAL : 'b. (decimal -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
          fun k -> self#regexp "decimal constant" "-?[0-9]+"
-                    (fun (m, loc) s ->
-                       match int_of_string_opt m with
-                       | Some n -> k n s
-                       | None   -> report_error ~loc:(Some loc) (Printf.sprintf "integer constant %s is out of range" m))
+                    (fun (m, (line, col)) s ->
+                       let negative = m.[0] = '-' in
+                       let digits   = if negative then String.sub m 1 (String.length m - 1) else m in
+                       match int_of_string_opt digits with
+                       | Some n when n <= max_integer -> k (In_range (if negative then - n else n)) s
+                       | _ -> k (Out_of_range (digits, (line, if negative then col + 1 else col))) s)
      end
     )
     (if cmd#is_workaround then ostap (p:!(constparse cmd) -EOF)  else ostap (p:!(parse cmd) -EOF))
@@ -1955,5 +1991,5 @@ let run_parser cmd =
   (match prog with
    | (imports, _), Expr.Scope (defs, _) -> check_public_definitions cmd imports defs
    | _                                   -> ());
-  Expr.check_references e;
+  Expr.check_errors e;
   prog
