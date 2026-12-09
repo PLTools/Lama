@@ -59,7 +59,7 @@ Nor the name of a public symbol of another unit.
   > import B;
   > write (h (1))
   > EOF
-  $ lamac -c A.lama && lamac -c B.lama && lamac -b B.lama && lamac -b Main5.lama
+  $ lamac -b B.lama && lamac -b Main5.lama
   $ $VM Main5.bc
   Error: B.bc: multiple definition of function 'h', first defined in A.bc
   [1]
