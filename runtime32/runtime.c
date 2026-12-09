@@ -207,6 +207,12 @@ static int   lama_tag_hash (const char *s);
 
 void *global_sysargs;
 
+// The length of a string or an array fills the header of the object but the 3 bits of its tag: a
+// longer one is a failure, as in the shared runtime
+static void check_len (unsigned len, char *kind) {
+  if (len > (UINT_MAX >> 3)) failure ("%s of length %u is too large\n", kind, len);
+}
+
 // Boxes x - y for compare-like functions, as the shared runtime does: a difference outside the range
 // of the integers, [-2^30, 2^30 - 1], saturates to the nearest bound, so the sign is always right
 static int box_diff (int x, int y) {
@@ -1212,6 +1218,7 @@ extern void* LmakeArray (int length) {
 
   n = UNBOX(length);
   if (n < 0) failure ("makeArray: negative length %d\n", n);
+  check_len (n, "array");
   r = (data*) alloc (sizeof(int) * (n+1));
 
   r->tag = ARRAY_TAG | (n << 3);
@@ -1231,6 +1238,7 @@ extern void* LmakeString (int length) {
   ASSERT_UNBOXED("makeString", length);
 
   if (n < 0) failure ("makeString: negative length %d\n", n);
+  check_len (n, "string");
 
   __pre_gc () ;
 
@@ -1579,6 +1587,8 @@ extern void* /*Lstrcat*/ Li__Infix_4343 (void *a, void *b) {
   da = TO_DATA(a);
   db = TO_DATA(b);
 
+  check_len (LEN(da->tag) + LEN(db->tag), "string");
+
   __pre_gc () ;
 
   push_extra_root (&a);
@@ -1746,6 +1756,7 @@ extern void* Lfread (char *fname) {
     long size = ftell (f);
 
     if (size < 0) failure ("fread (\"%s\"): %s\n", fname, strerror (errno));
+    check_len (size, "string");
 
     // the name is reported if the file cannot be read: the allocation may move it
     push_extra_root ((void**) &fname);
