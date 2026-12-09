@@ -1,11 +1,43 @@
+# the second run reads the bibliography, the third one the numbers of its entries
 all: metagen
 	pdflatex lama-spec.tex
 	bibtex lama-spec
+	pdflatex lama-spec.tex
 	pdflatex lama-spec.tex
 
 metagen:
 	git rev-parse --verify HEAD | LC_TIME=en_US.UTF-8 git show --no-patch --no-notes --pretty='%cd' --date=format:"%B, %e, %Y" > commitdate.tex
 
-clean:
-	rm -Rf *~ *.log *.aux *.toc *.bbl *.blg *.out *.bak *.pdf
+# The HTML version, made with LaTeXML (https://math.nist.gov/~BMiller/LaTeXML/, the "latexml"
+# package of Debian and Ubuntu): "make html" makes $(HTML_DIR)/index.html, "make site" puts the PDF
+# next to it, as on https://pltools.github.io/Lama/.  html/lama-html.ltxml adapts the conversion,
+# html/lama-html.css styles the page; the intermediate XML and the logs are in $(XML_DIR).
+LATEXML     ?= latexml
+LATEXMLPOST ?= latexmlpost
+HTML_DIR    ?= _html
+XML_DIR     ?= _latexml
 
+html: metagen
+	mkdir -p $(XML_DIR)
+	$(LATEXML) --quiet --path=html --preload=lama-html.ltxml \
+	  --log=$(XML_DIR)/latexml.log --dest=$(XML_DIR)/lama-spec.xml lama-spec.tex
+	rm -rf $(HTML_DIR)
+# --novalidate: latexml has validated the document; latexmlpost adds the CSS of --css as an
+# ltx:resource at its end, where the schema does not allow it.
+	$(LATEXMLPOST) --quiet --novalidate --format=html5 --nosplit --splitnaming=label \
+	  --navigationtoc=context --css=$(CURDIR)/html/lama-html.css \
+	  --log=$(XML_DIR)/latexmlpost.log --dest=$(HTML_DIR)/index.html $(XML_DIR)/lama-spec.xml
+	rm -f $(HTML_DIR)/LaTeXML.cache
+# Browsers ignore the lspace of an invisible operator which is the only operator of a row of texts
+# (a MathML "embellished operator", as in "else" \s \nonterm{scopeExpression} of a grammar), an
+# mspace of the same width they do not.
+	perl -CSD -pi -e 's{<mo lspace="([^"]*)">\x{2062}</mo>}{<mspace width="$$1"/>}g' $(HTML_DIR)/index.html
+	@tail -n 1 $(XML_DIR)/latexml.log $(XML_DIR)/latexmlpost.log
+
+site: all html
+	cp lama-spec.pdf $(HTML_DIR)/
+
+clean:
+	rm -Rf *~ *.log *.aux *.toc *.bbl *.blg *.out *.bak *.pdf $(HTML_DIR) $(XML_DIR)
+
+.PHONY: all metagen html site clean

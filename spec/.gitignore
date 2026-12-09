@@ -3,3 +3,11 @@ commitdate.tex
 *.out
 *.synctex.gz
 *.toc
+# the HTML version (make html)
+_html/
+_latexml/
+# the PDF and the files of its build (make)
+lama-spec.pdf
+*.aux
+*.bbl
+*.blg

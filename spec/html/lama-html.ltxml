@@ -1,0 +1,257 @@
+# -*- mode: Perl -*-
+# LaTeXML bindings for the HTML version of the Lama language specification.
+#
+# Loaded by "latexml --preload=lama-html.ltxml" (see the "html" target of spec/Makefile); the PDF
+# build does not use this file.  It adapts the conversion without touching the LaTeX sources:
+#   - works around differences of the listings emulation of LaTeXML from listings.sty (comment
+#     styles, escapechar in \lstinline, \lstinline in math, spaces at the ends of formulas);
+#   - keeps the items of the grammars (\term, \nonterm, ...) apart, each with its style;
+#   - makes the listings saved in an lrbox blocks;
+#   - renders \lama as text instead of a math-mode construction;
+#   - renders every \descr entry of the standard library as a definition list item with a stable
+#     anchor ("#fun-printf", "#infix-plus-plus", "#var-sysargs", ...) and a self-link;
+#   - gives the HTML page a title, a link to the PDF version, and the bibliography a place in the
+#     table of contents of the navigation bar.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+#======================================================================
+# Definitions made at \begin{document}
+#======================================================================
+# They replace those of the preamble of lama-spec.tex and of the listings emulation (which is
+# loaded by the preamble, so it cannot be patched earlier).
+DefPrimitive('\lama@html@setup', sub {
+    # listings.sty applies the style given in "morecomment=[l][\ttfamily]{--}" to the comments,
+    # the emulation ignores it and uses commentstyle (\scriptsize\rmfamily: "--" became an en dash).
+    DefMacro('\lst@@comment [] [] Until:\end', sub {
+        lamaCommentDelimiter($_[1], $_[2], $_[3]); }, scope => 'global');
+    DefMacro('\lst@@morecomment [] [] Until:\end', sub {
+        lamaCommentDelimiter($_[1], $_[2], $_[3]); }, scope => 'global');
+    # The preamble has already activated its default language with the old definitions.
+    if (my $language = LookupValue('LST@language')) {
+      Digest(Tokens(T_CS('\lstset'), T_BEGIN, Explode('language='),
+          T_BEGIN, $language->unlist, T_END, T_END)); }
+
+    # listings.sty ignores escapechar and escapeinside in \lstinline (they work in displayed
+    # listings only), the emulation does not: with "escapechar=!", \lstinline|!!| was empty and
+    # \lstinline|!=| was "=".  The same as \lx@lstinline of listings.sty.ltxml, without the escapes.
+    DefMacro('\lx@lstinline OptionalKeyVals:LST', sub {
+        my ($gullet, $keyvals) = @_;
+        $STATE->getStomach->bgroup;
+        lstActivate($keyvals);
+        my $delimiters = LookupValue('LST_DELIMITERS') || {};
+        AssignValue(LST_DELIMITERS => {
+            map { ($_ => $$delimiters{$_}) }
+              grep { ($$delimiters{$_}{class} || '') ne 'evaluate' } keys %$delimiters });
+        my $init = $gullet->readToken;
+        my $body = listingsReadRawString($gullet, (Equals($init, T_BEGIN) ? T_END : $init));
+        # In math mode (the reference inference system), listings.sty typesets the code in an
+        # \hbox, as text; the emulation stayed in math mode, where "$e$" of mathescape was lost.
+        my $math = LookupValue('IN_MATH');
+        return (
+          ($math ? (T_CS('\hbox'), T_BEGIN) : ()),
+          @{ LookupValue('LISTINGS_PREAMBLE_BEFORE') },
+          lstProcessInline($body),
+          @{ LookupValue('LISTINGS_POSTAMBLE') },
+          ($math ? T_END : ()),
+          T_END); }, scope => 'global');
+
+    # The logo: lambda, a raised "a", a lowered script "M", a raised "a" (see lama-html.css).
+    DefConstructor('\lama@html@logo',
+      "<ltx:text class='lama-logo'>\x{3BB}<ltx:text class='lama-logo-a'>a</ltx:text>"
+        . "<ltx:text class='lama-logo-m'>\x{2133}</ltx:text><ltx:text class='lama-logo-a'>a</ltx:text></ltx:text>",
+      scope => 'global');
+    DefMacro('\lama', '\lama@html@logo\xspace', scope => 'global');
+
+    # The items of the grammars (\term, \nonterm, \token, \defterm) are texts in math; in TeX
+    # each is a box.  LaTeXML puts adjacent texts in one ltx:XMText, whose MathML loses their
+    # attributes (the gray background of \term{do}\nonterm{...}), and parses \term{$\rightarrow$}
+    # as an operator, giving its background to the whole row: in math, each of them is an
+    # ltx:XMText of its own and an atom of the formula (role ID).
+    DefConstructor('\lama@html@xmtext{}', "?#isMath(<ltx:XMText role='ID'>#1</ltx:XMText>)(#1)",
+      scope => 'global');
+    foreach my $cs (qw(term nonterm token defterm)) {
+      Let('\lama@html@orig@' . $cs, '\\' . $cs, 'global');
+      DefMacro('\\' . $cs . '{}', '\lama@html@xmtext{\lama@html@orig@' . $cs . '{#1}}',
+        scope => 'global'); }
+
+    # \descr{head}{description}: an item of a definition list.  The head goes to \item[...]
+    # through \lama@descr@head, as \item puts its label in a \def, where a "#" of the head
+    # (\lstinline|infix # after * (f, g)|) would be a parameter.  The anchor of the item is
+    # set at the end of the document, when all the entries are known (see lamaDescrAnchors).
+    DefMacro('\descr{}{}', sub {
+        my ($gullet, $head, $body) = @_;
+        AssignValue(LAMA_DESCR_HEAD => $head, 'global');
+        return Tokens(
+          TokenizeInternal('\begin{description}\let\descriptionlabel\lama@descr@label'
+              . '\item[\lama@descr@head]')->unlist,
+          $body->unlist,
+          TokenizeInternal('\end{description}')->unlist); }, scope => 'global');
+    DefMacro('\lama@descr@label{}', '#1', scope => 'global');
+    DefPrimitive('\lama@descr@head', sub {
+        return Digest(Tokens(T_CS('\lama@descr@headtext'),
+            T_BEGIN, LookupValue('LAMA_DESCR_HEAD')->unlist, T_END)); }, scope => 'global');
+    DefConstructor('\lama@descr@headtext{}', "<ltx:text class='lama-descr-head'>#1</ltx:text>",
+      scope => 'global');
+    return; });
+
+sub lamaCommentDelimiter {
+  my ($type, $style, $delims) = @_;
+  $style = 'commentstyle' if !defined $style || IsEmpty($style);
+  lstAddDelimiter('comment', $type, $style, $delims);
+  return; }
+
+# The title of the HTML page (the title page of the PDF has no \title) and a link to the PDF.
+DefMacro('\lama@html@title', '\title{Lama Language Specification}');
+DefConstructor('\lama@html@formats',
+  "<ltx:para class='lama-formats'><ltx:p>"
+    . "<ltx:ref href='lama-spec.pdf' class='lama-pdf-link'>PDF version</ltx:ref>"
+    . "</ltx:p></ltx:para>");
+
+# The examples of the standard library are listings saved in an lrbox and put in a \descr by
+# \usebox.  LaTeX's lrbox is an \hbox, a listing in which is malformed (an ltx:listing in an
+# ltx:text) and loses its lines in HTML; the same with a \vbox makes a block.
+AtBeginDocument(<<'EOL');
+\gdef\lrbox#1{%
+  \edef\reserved@a{%
+    \endgroup
+    \setbox#1\vbox{%
+      \begingroup\aftergroup}%
+        \def\noexpand\@currenvir{\@currenvir}%
+        \def\noexpand\@currenvline{\on@line}}%
+  \reserved@a
+    \@endpefalse
+    \color@setgroup
+      \ignorespaces}
+EOL
+
+AtBeginDocument('\lama@html@setup\lama@html@title\lama@html@formats');
+
+#======================================================================
+# Anchors of the \descr entries
+#======================================================================
+# An entry is identified by its kind and name: "fun printf (fmt, ...)" gets "fun-printf",
+# "infix ++ at + (x, y)" gets "infix-plus-plus" (operator characters are spelled out, so that
+# the anchor needs no escaping in a URL), a variable "sysargs" gets "var-sysargs".  A name
+# described more than once (compareOf of maps, sets and hash tables) gets the title of the
+# enclosing (sub)section appended to all its anchors: "fun-compareOf-maps".
+our %LAMA_OPERATOR_CHARS = (
+  '+' => 'plus', '-' => 'minus', '*' => 'star', '/' => 'slash', '%' => 'percent',
+  '$' => 'dollar', '#' => 'hash', '@' => 'at', '!' => 'bang', '|' => 'bar', '&' => 'amp',
+  '^' => 'caret', '~' => 'tilde', '?' => 'question', '<' => 'lt', '>' => 'gt',
+  ':' => 'colon', '=' => 'eq', '\\' => 'backslash', '.' => 'dot');
+
+sub lamaDescrBase {
+  my ($text) = @_;
+  $text =~ s/[\s\x{A0}]+/ /g;
+  $text =~ s/^ //; $text =~ s/ $//;
+  if ($text =~ /^fun ([A-Za-z_]\w*)/) {
+    return "fun-$1"; }
+  elsif ($text =~ /^infix[lr]? (\S+)/) {
+    my $op = $1;
+    return 'infix-' . join('-', map { $LAMA_OPERATOR_CHARS{$_} // sprintf('u%04x', ord($_)) }
+        split(//, $op)); }
+  elsif ($text =~ /^([A-Za-z_]\w*)$/) {
+    return "var-$1"; }
+  return; }
+
+sub lamaTitleText {
+  my ($title) = @_;
+  return '' unless $title;
+  return join('', map { $_->textContent }
+      grep { !($_->nodeType == XML::LibXML::XML_ELEMENT_NODE() && $_->localname eq 'tag') } $title->childNodes); }
+
+sub lamaSlug {
+  my ($text) = @_;
+  $text = lc($text);
+  $text =~ s/^unit\s+//;
+  $text =~ s/[^a-z0-9]+/-/g;
+  $text =~ s/^-+//; $text =~ s/-+$//;
+  return $text; }
+
+sub lamaDescrAnchors {
+  my ($document, $root) = @_;
+  my (@entries, %count, %seen);
+  foreach my $head ($document->findnodes(
+      'descendant::ltx:text[contains(concat(" ", @class, " "), " lama-descr-head ")]', $root)) {
+    my ($item) = $document->findnodes('ancestor::ltx:item[1]', $head);
+    # The head is in every tag of the item (the displayed one comes first).
+    next if $item && $seen{ $item->getAttribute('xml:id') // "$item" }++;
+    my $base = $item && lamaDescrBase($head->textContent);
+    if (!$base) {
+      Warn('unexpected', 'descr', undef, "Cannot make an anchor for \\descr{" . $head->textContent . "}");
+      next; }
+    my ($title) = $document->findnodes(
+      'ancestor::*[self::ltx:subsection or self::ltx:section or self::ltx:chapter][1]/ltx:title', $head);
+    push(@entries, [$head, $item, $base, lamaSlug(lamaTitleText($title))]);
+    $count{$base}++; }
+  my %used;
+  foreach my $entry (@entries) {
+    my ($head, $item, $base, $section) = @$entry;
+    my $id = ($count{$base} > 1 && $section ? "$base-$section" : $base);
+    my $n  = 1;
+    $n++ while $used{ $n > 1 ? "$id-$n" : $id };
+    $id = "$id-$n" if $n > 1;
+    $used{$id} = 1;
+    # The anchor is a label: latexmlpost (--splitnaming=label) makes it the id of the item.
+    my $labels = $item->getAttribute('labels');
+    $item->setAttribute(labels => join(' ', "LABEL:$id", ($labels ? $labels : ())));
+    my ($list) = $document->findnodes('parent::ltx:description', $item);
+    $list->setAttribute(class => join(' ', 'lama-descr', ($list->getAttribute('class') || ())))
+      if $list;
+    my $link = $head->addNewChild($head->namespaceURI, 'ref');
+    $link->setAttribute(href  => "#$id");
+    $link->setAttribute(class => 'lama-selflink');
+    $link->setAttribute(title => 'Link to this entry');
+    my $pilcrow = "\x{B6}";
+    utf8::upgrade($pilcrow);
+    $link->appendText($pilcrow); }
+  return; }
+
+# The bibliography goes to the table of contents of the navigation bar (not to that of the PDF).
+sub lamaBibliographyInTOC {
+  my ($document, $root) = @_;
+  foreach my $bibliography ($document->findnodes('descendant::ltx:bibliography', $root)) {
+    $bibliography->setAttribute(inlist => 'toc') unless $bibliography->hasAttribute('inlist'); }
+  return; }
+
+# A space at an end of a formula in a listing ("lazy$\;e$" of mathescape) is lost in MathML: the
+# math parser makes it a padding of the only token, which MathML has no place for.  A text space
+# next to the formula does the same, unless there is one already.
+sub lamaListingMathSpaces {
+  my ($document, $root) = @_;
+  foreach my $math ($document->findnodes('descendant::ltx:Math[ancestor::ltx:listing'
+        . ' or ancestor::ltx:text[contains(concat(" ", @class, " "), " ltx_lstlisting ")]]', $root)) {
+    my @items = $document->findnodes('ltx:XMath/*', $math);
+    next unless @items;
+    my ($prev) = $document->findnodes('preceding::text()[1]', $math);
+    my ($next) = $document->findnodes('following::text()[1]', $math);
+    $math->parentNode->insertBefore($math->ownerDocument->createTextNode(' '), $math)
+      if $items[0]->localname eq 'XMHint' && !($prev && $prev->textContent =~ /\s\z/);
+    $math->parentNode->insertAfter($math->ownerDocument->createTextNode(' '), $math)
+      if @items > 1 && $items[-1]->localname eq 'XMHint'
+      && !($next && $next->textContent =~ /\A\s/); }
+  return; }
+
+# The title and the link to the PDF are made at \begin{document}, before the title page: the
+# schema wants the front matter (title, title page) first, so the title goes before the title
+# page and the link into it.
+sub lamaFrontMatter {
+  my ($document, $root) = @_;
+  my ($titlepage) = $document->findnodes('ltx:titlepage', $root);
+  return unless $titlepage;
+  my ($title) = $document->findnodes('ltx:title', $root);
+  $root->insertBefore($title, $titlepage) if $title;
+  my ($formats) = $document->findnodes('ltx:para[@class="lama-formats"]', $root);
+  $titlepage->insertBefore($formats, $titlepage->firstChild) if $formats;
+  return; }
+
+Tag('ltx:document', afterClose => sub {
+    lamaFrontMatter(@_);
+    lamaDescrAnchors(@_);
+    lamaBibliographyInTOC(@_);
+    lamaListingMathSpaces(@_); });
+
+1;

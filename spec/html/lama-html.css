@@ -1,0 +1,103 @@
+/* Style of the HTML version of the Lama language specification, on top of the CSS of LaTeXML
+   (LaTeXML.css, ltx-book.css, ltx-listings.css).  See spec/Makefile, target html. */
+
+:root {
+  --lama-nav-width: 17rem;
+  --lama-accent: #6d3fa0;
+  --lama-light: #f6f3fa;
+}
+
+body {
+  margin: 0;
+  line-height: 1.45;
+}
+
+/* Navigation: the table of contents on the left of wide screens; on narrow ones only the one
+   after the title page (as in the PDF). */
+.ltx_page_navbar {
+  font: 85%/1.35 sans-serif;
+  background: var(--lama-light);
+  padding: 0.8em 1em;
+}
+.ltx_page_navbar > a.ltx_ref { display: none; }   /* a link to this very page */
+.ltx_page_navbar ol { list-style: none; margin: 0; padding-left: 0; }
+.ltx_page_navbar ol ol { padding-left: 1.1em; }
+.ltx_page_navbar li { margin: 0.15em 0; white-space: normal; }
+.ltx_page_navbar a { text-decoration: none; color: #333; }
+.ltx_page_navbar a:hover { color: var(--lama-accent); text-decoration: underline; }
+.ltx_page_navbar .ltx_tocentry_subsection { font-size: 95%; }
+
+@media (max-width: 59.99rem) {
+  .ltx_page_navbar { display: none; }
+}
+@media (min-width: 60rem) {
+  .ltx_page_navbar {
+    position: fixed; top: 0; bottom: 0; left: 0;
+    width: var(--lama-nav-width);
+    overflow-y: auto;
+    border-right: 1px solid #ddd;
+    box-sizing: border-box;
+  }
+  .ltx_page_main { margin-left: var(--lama-nav-width); }
+}
+.ltx_page_main { padding: 0 1rem; }
+@media (min-width: 40rem) { .ltx_page_main { padding: 0 2rem; } }
+.ltx_page_content, .ltx_page_footer { max-width: 52rem; }
+.ltx_page_header { display: none; }   /* prev/next links: a single page has none */
+
+/* The title of the page is for the browser; the title page below shows it. */
+.ltx_title_document { display: none; }
+.ltx_titlepage { margin-bottom: 2em; }
+.ltx_titlepage .ltx_rule { max-width: 100%; }
+
+.lama-formats { float: right; margin: 1em 0 0 1em; font: 90% sans-serif; }
+.lama-formats .ltx_p { text-indent: 0 !important; }   /* against .ltx_indent of LaTeXML.css */
+.lama-formats a {
+  display: inline-block; padding: 0.3em 0.8em;
+  border: 1px solid var(--lama-accent); border-radius: 4px;
+  color: var(--lama-accent); text-decoration: none;
+}
+.lama-formats a:hover { background: var(--lama-light); }
+
+/* The logo, as \lama in the PDF: lambda, a raised "a", a lowered script "M", a raised "a". */
+.lama-logo { font-style: italic; white-space: nowrap; }
+.lama-logo-a { position: relative; bottom: 0.5ex; font-size: 85%; margin: 0 0.02em; }
+.lama-logo-m { position: relative; bottom: -0.2ex; font-style: normal; }
+
+/* Code */
+.ltx_listing_data { display: none; }   /* the download icons of the listings */
+.ltx_listing {
+  background: #f7f7f9; border-left: 3px solid #ddd;
+  padding: 0.4em 0.8em; margin: 0.6em 0; overflow-x: auto;
+}
+/* listings.sty sets the code in fixed columns (columns=fixed); a monospace font does the same.
+   A named font first: with the generic "monospace" alone, browsers make the text smaller. */
+.ltx_listing, .ltx_lstlisting, .ltx_font_typewriter, .ltx_mathvariant_monospace {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono",
+               "Liberation Mono", monospace;
+}
+.ltx_listing .ltx_Math, .ltx_lstlisting .ltx_Math { font-family: initial; }
+.ltx_lst_comment { color: #666; }
+
+/* The entries of the standard library (\descr). */
+dl.lama-descr { margin: 0.9em 0 0.4em; }
+dl.lama-descr > dt { float: none; margin: 0; font-weight: normal; }
+dl.lama-descr > dd { margin: 0.2em 0 0 2em; }
+dl.lama-descr > dt:target { background: #fff3c4; }
+.lama-selflink {
+  margin-left: 0.5em; color: #aaa; text-decoration: none; font-family: sans-serif;
+  visibility: hidden;
+}
+dl.lama-descr > dt:hover .lama-selflink,
+dl.lama-descr > dt:target .lama-selflink { visibility: visible; }
+.lama-selflink:hover { color: var(--lama-accent); }
+
+/* Text in formulas (the regular expressions of Fig. 2.1) must not wrap, as in TeX: Chrome
+   breaks "[a-zA-Z_0-9]*" after the hyphen and clips the second line. */
+math mtext { white-space: nowrap; }
+/* A displayed formula that is only text (\[\mbox{\lstinline|...|}\]) does not wrap either. */
+.ltx_eqn_cell > .ltx_markedasmath { white-space: nowrap; }
+
+/* Targets of the links within the page */
+:target { scroll-margin-top: 1em; }
+.ltx_figure:target { background: #fffbe6; }
