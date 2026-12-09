@@ -1176,6 +1176,10 @@ extern void* Belem (void *p, int i) {
   a = TO_DATA(p);
   i = UNBOX(i);
 
+  // as in the shared runtime; a negative index is a large unsigned one
+  if ((unsigned) i >= LEN(a->tag))
+    failure ("index %d out of bounds [0, %u)\n", i, LEN(a->tag));
+
   /* a byte of a string is a number from 0 to 255: char is signed on x86 */
   if (TAG(a->tag) == STRING_TAG) {
     return (void*) BOX((unsigned char) a->contents[i]);
@@ -1492,7 +1496,10 @@ extern int Bsexp_tag_patt (void *x) {
 extern void* Bsta (void *v, int i, void *x) {
   if (UNBOXED(i)) {
     ASSERT_BOXED(".sta:3", x);
-    //    ASSERT_UNBOXED(".sta:2", i);
+
+    // as in Belem
+    if ((unsigned) UNBOX(i) >= LEN(TO_DATA(x)->tag))
+      failure ("index %d out of bounds [0, %u)\n", UNBOX(i), LEN(TO_DATA(x)->tag));
 
     if (TAG(TO_DATA(x)->tag) == STRING_TAG)((char*) x)[UNBOX(i)] = (char) UNBOX(v);
     else ((int*) x)[UNBOX(i)] = (int) v;

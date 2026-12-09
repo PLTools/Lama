@@ -99,3 +99,34 @@ stdlib/regression/test61):
   1
   [0, 0, 0, 0]
   exit 0
+
+An element selection or assignment out of bounds is a failure, also with a negative index, for an
+array, a string and an S-expression, and in fst, snd, hd and tl (see also regression/test163):
+
+  $ for e in 'write ([1, 2][2])' 'write ("ab"[-1])' 'write (A (1)[1])' 'write ([1, 2][1000000])' 'write ([][0])' 'var a = [1]; a[1] := 2' 'var s = "ab"; s[2] := 3' 'var s = [1, 2]; s[-1] := 3' 'var s = A (1, 2); s[2] := 3' 'write (snd ([1]))' 'write (tl (A (1)))' 'write (fst ([]))' 'write (hd (Nil))'; do printf '%s\n' "$e" > index.lama; run index; done
+  *** FAILURE: index 2 out of bounds [0, 2)
+  exit 255
+  *** FAILURE: index -1 out of bounds [0, 2)
+  exit 255
+  *** FAILURE: index 1 out of bounds [0, 1)
+  exit 255
+  *** FAILURE: index 1000000 out of bounds [0, 2)
+  exit 255
+  *** FAILURE: index 0 out of bounds [0, 0)
+  exit 255
+  *** FAILURE: index 1 out of bounds [0, 1)
+  exit 255
+  *** FAILURE: index 2 out of bounds [0, 2)
+  exit 255
+  *** FAILURE: index -1 out of bounds [0, 2)
+  exit 255
+  *** FAILURE: index 2 out of bounds [0, 2)
+  exit 255
+  *** FAILURE: index 1 out of bounds [0, 1)
+  exit 255
+  *** FAILURE: index 1 out of bounds [0, 1)
+  exit 255
+  *** FAILURE: index 0 out of bounds [0, 0)
+  exit 255
+  *** FAILURE: index 0 out of bounds [0, 0)
+  exit 255

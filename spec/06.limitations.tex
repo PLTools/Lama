@@ -28,5 +28,4 @@ The following limitations are in effect for \textsc{x86-64} platform implementat
 For \textsc{x86-32} (options "\texttt{-32}" and "\texttt{-m32-legacy}") the same holds with 32-bit words: the range of
 representable integers is [-1073741824..1073741823] (31-bit), the arithmetic operations wrap around modulo $2^{31}$, an integer
 constant outside the range is a compile-time error, only the first 5 characters of an S-expression constructor name are taken into
-account, and the heap can grow up to 1 GiB. The legacy runtime library (option "\texttt{-m32-legacy}") has its own heap limits, and
-it does not check the indices of element selections: the behaviour of a program which selects an element out of bounds is undefined.
+account, and the heap can grow up to 1 GiB. The legacy runtime library (option "\texttt{-m32-legacy}") has its own heap limits.
