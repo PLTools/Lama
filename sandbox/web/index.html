@@ -21,7 +21,8 @@
 <main>
   <div class="toolbar" role="toolbar" aria-label="Program">
     <button id="run" type="button" class="primary" title="Run the program (Ctrl+Enter)" aria-keyshortcuts="Control+Enter">Run <kbd aria-hidden="true">Ctrl+Enter</kbd></button>
-    <button id="stop" type="button" disabled title="Stop the program">Stop</button>
+    <button id="debug" type="button" title="Run the program in the debugger, step by step (F5)" aria-keyshortcuts="F5">Debug <kbd aria-hidden="true">F5</kbd></button>
+    <button id="stop" type="button" disabled title="Stop the program, or the debugger (Shift+F5)">Stop</button>
     <fieldset class="mode">
       <legend>Interpreter</legend>
       <label title="lamac -i: the interpreter of the source"><input type="radio" name="mode" value="i" checked> source (<code>-i</code>)</label>
@@ -34,6 +35,24 @@
     </label>
     <button id="share" type="button" title="A link to this program">Share</button>
     <input id="share-link" type="text" readonly hidden aria-label="Link to this program">
+  </div>
+
+  <div id="debugbar" class="debugbar" role="toolbar" aria-label="Debugger" hidden>
+    <button id="dbg-restart" type="button" class="dbg-button" title="Restart: the first step (Ctrl+Shift+F5)" aria-label="Restart" aria-keyshortcuts="Control+Shift+F5">⏮</button>
+    <button id="dbg-back" type="button" class="dbg-button" title="Step back (F8)" aria-label="Step back" aria-keyshortcuts="F8">◀</button>
+    <button id="dbg-step" type="button" class="dbg-button" title="Step (F11)" aria-label="Step" aria-keyshortcuts="F11">▶</button>
+    <button id="dbg-over" type="button" class="dbg-button" title="Step over the calls (F10)" aria-label="Step over" aria-keyshortcuts="F10">⤼</button>
+    <button id="dbg-out" type="button" class="dbg-button" title="Step out of the function (Shift+F11)" aria-label="Step out" aria-keyshortcuts="Shift+F11">⤴</button>
+    <button id="dbg-continue" type="button" class="dbg-button" title="Continue to a breakpoint (F5)" aria-label="Continue to a breakpoint" aria-keyshortcuts="F5">⏭</button>
+    <span class="dbg-sep" aria-hidden="true"></span>
+    <fieldset class="dbg-by">
+      <legend>Step by</legend>
+      <label><input type="radio" name="dbg-by" value="step" checked> <span id="dbg-by-step">instruction</span></label>
+      <label><input type="radio" name="dbg-by" value="line"> line</label>
+    </fieldset>
+    <span id="dbg-position" class="dbg-position" role="status">step <b>1</b> of 1</span>
+    <input id="dbg-slider" type="range" min="1" max="1" value="1" aria-label="Step">
+    <button id="dbg-close" type="button" class="dbg-button" title="Stop debugging (Shift+F5)" aria-label="Stop debugging" aria-keyshortcuts="Shift+F5">✕</button>
   </div>
 
   <div class="panes">
@@ -60,6 +79,7 @@
       </div>
       <p id="status" role="status">Loading the compiler…</p>
     </section>
+    <section id="state-pane" class="state-pane" aria-label="State of the program at the step" hidden></section>
   </div>
 
   <details class="about">
@@ -90,9 +110,52 @@
       the arrow keys too), marks its expression in the program, and the instructions of the
       expression around the cursor in the program are marked in the code. The code follows the
       program while the tab is shown: it is compiled again when you stop typing.</p>
-    <p>Keys: <kbd>Ctrl+Enter</kbd> runs the program; in the editor, <kbd>Ctrl+M</kbd> switches
-      <kbd>Tab</kbd> between indenting and moving the focus, <kbd>F1</kbd> lists the commands.
-      A link made with Share opens the page with the program, its input and the interpreter.</p>
+    <p>Debug runs the program with the interpreter chosen and the input, and then lets you move through
+      its steps: forward and back, and to any step with the slider. A step of the stack machine
+      (<code>-s</code>) is an instruction (the declarations, the labels and <code>LINE</code> and
+      <code>SLABEL</code>, which do nothing, are not steps); the state shown is the state before it,
+      and the instruction and its expression are marked. A step of the interpreter of the source
+      (<code>-i</code>) is an expression before it is evaluated, or after, with its value; after a
+      failure, the last step is the expression that fails. The commands:</p>
+    <ul>
+      <li><b>Step</b> (<kbd>F11</kbd>): the next step; by line, the next step on another line of
+        the program in the same function or a function that called it, or the first step of a
+        function called.</li>
+      <li><b>Step over</b> (<kbd>F10</kbd>): the next step that is not in a function called from
+        this step (where the depth of the calls is back at that of this step); by line, the next one
+        on another line.</li>
+      <li><b>Step out</b> (<kbd>Shift+F11</kbd>): the next step after the return of the function.</li>
+      <li><b>Continue</b> (<kbd>F5</kbd>): the next breakpoint, or the end. A click in the margin of
+        the program (or <kbd>F9</kbd> at the cursor) sets or clears a breakpoint at a line, which is
+        reached where the line starts: at a step on that line after one on another line, or in
+        another call; a click in the gutter of the stack machine code sets one at an instruction,
+        reached every time it runs.</li>
+      <li><b>Back</b> (<kbd>F8</kbd>): the step before; by line, back to the start of the line
+        before, as Step goes forward. <b>Restart</b> goes to the first step.</li>
+    </ul>
+    <p>The state shows the operand stack (<code>-s</code>) or the value of the expression
+      (<code>-i</code>), the calls with their variables (a click on one shows its own), the global
+      variables, the input read and the output written so far. Arrays, S-expressions and closures
+      expand; a value shared by several places has its number (#1), and a value inside itself is
+      shown as ↺. Editing the program, its input or the interpreter ends the debugging.</p>
+    <p>The debugger runs the program to its end first (the slider has all its steps), and then
+      runs it again from its start to show a step, keeping the states of the steps around it (50 on
+      each side, up to 500 for a long program), so that the steps next to it show at once. The
+      first run stops after 1,000,000 steps: a longer program can be debugged up to its
+      1,000,000th step. How long it takes (measured on a busy machine; the stack machine is about
+      twice as fast as the interpreter of the source):</p>
+    <ul>
+      <li>a program of 1,000 steps: Debug takes a second or two (to start the interpreters and parse
+        the program), and any step shows at once;</li>
+      <li>100,000 steps: Debug about 2 seconds, a step far away (the slider) 0.3 to 0.5 second, and
+        the steps next to it at once;</li>
+      <li>1,000,000 steps: Debug 3 to 5 seconds, a step far away 1 to 3 seconds, and the steps
+        next to it at once.</li>
+    </ul>
+    <p>Keys: <kbd>Ctrl+Enter</kbd> runs the program, <kbd>F5</kbd> debugs it; in the editor,
+      <kbd>Ctrl+M</kbd> switches <kbd>Tab</kbd> between indenting and moving the focus,
+      <kbd>F1</kbd> lists the commands. A link made with Share opens the page with the program, its
+      input and the interpreter.</p>
   </details>
 </main>
 </body>
