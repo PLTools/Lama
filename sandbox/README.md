@@ -6,7 +6,8 @@ driver, the frontend and both interpreters (`-i`, the interpreter of the source,
 machine) are compiled to JavaScript with [js_of_ocaml](https://ocsigen.org/js_of_ocaml/). A run is
 `lamac -i program.lama < input` (or `-s`): the same checks, messages and exit codes as the native
 compiler's. The page also shows the code of the stack machine that the compiler makes of the
-program, each instruction linked to the expression it is compiled from.
+program, each instruction linked to the expression it is compiled from, and has a debugger that
+steps through a program with either interpreter.
 
 ## What runs
 
@@ -47,8 +48,9 @@ button stops it at once.
   terminating the worker. Every run has a worker of its own, which the page starts (and which
   loads the compiler) while it waits for the run.
 - `web/lama.js`: `lama.run(source, input, mode)`, which runs `lamac.js` for one program and returns
-  `{stdout, stderr, output, exitCode}`, and `lama.sm(source)`, which compiles it into the code of
-  the stack machine (see the comment at its start). It works in a Web Worker and in Node.js.
+  `{stdout, stderr, output, exitCode}`, `lama.sm(source)`, which compiles it into the code of the
+  stack machine, and `lama.debug(source, input, mode)`, which runs it step by step (see the comment
+  at its start, and the debugger below). It works in a Web Worker and in Node.js.
 - `web/src/sm-view.js`: the tab "Stack machine code".
 
 ### The stack machine code
@@ -108,6 +110,10 @@ browser) or the first example. In Perl, which builds the HTML specification, a p
   gives its code, grouped by function, with the spans of the instructions (`SM.compile_spans`, as
   `lamac -dsl` dumps them), instead of running the driver; its warnings and its error are those of
   the driver.
+- `Sandbox_debug.ml`: a run with the task `debug` (`lama.debug`) compiles the program as the driver
+  does, runs it with the step hook of the interpreter (see the debugger below), and gives a session
+  that stays after the run: the compiled program and the record of its steps, from which it shows
+  the state at any step.
 - `Sandbox_process.ml`: the command line, the files, the standard input and outputs of a run, which
   `lama.js` gives to `lamac.js`; `lamac.js` is a function of the global object (`--wrap-with-fun`),
   and every run calls it with a global object of its own, so that every run starts afresh, as a
@@ -115,6 +121,44 @@ browser) or the first example. In Perl, which builds the HTML specification, a p
   (`stdlib/x64/*.i`, which the build of the standard library makes with the native compiler) are in
   the file system of js_of_ocaml (`--file`), in the directory where the driver looks for them, as
   an installed compiler has them; they add about 2 KB to `lamac.js`.
+
+## The debugger
+
+`lama.debug(source, input, mode)` runs a program step by step with one of the interpreters of the
+compiler, the same code as `lamac -i` and `lamac -s`: there is no interpreter of its own. Each
+interpreter takes an optional hook that it calls at every step (`SM.run ~step` before every
+instruction, with its number and the configuration of the machine; `Language.eval ~step` before and
+after every expression of the source with a span, with its value, and at the calls and the returns of
+the functions); the native driver gives no hook.
+
+A browser can not pause a program in a Web Worker and resume it (that would need
+`SharedArrayBuffer`, which needs headers that GitHub Pages does not send), so the debugger replays:
+
+- **The first run.** `lama.debug` parses and compiles the program once, and runs it to its end, or
+  to 1,000,000 steps (`lama.DEBUG_LIMIT`; a longer program can be debugged up to there, and the
+  session says that it is `limited`). It records, for every step, its position (the instruction, or the span of the
+  expression) and the depth of the calls, and where the output and the input stand; the slider has
+  all the steps, and the last one has the failure, if the program fails.
+- **A step shown** is a run of the program from its start, with the same input, up to that step,
+  which the hook stops by an exception. The run makes the snapshots of the steps around the one
+  asked for (50 on each side, up to 500 for a program of 500,000 steps or more) and keeps them, so that a step forward or back, and the steps of the
+  commands near it, show without another run. Each run checks that its steps are those of the first
+  run.
+- **The commands** go to a step that the record of the first run gives at once, without running the
+  program: step (the next step; by line, the next step on another line at the same depth or lower,
+  or the first step of a function called), step over (the next step at the same depth or lower; by
+  line, on another line), step out (the next step at a lower depth), continue (the next step at a
+  breakpoint: at a line, a step on that line after a step on another line or at another depth; at an
+  instruction, every step of it). Back mirrors them: the step before that meets the same condition;
+  by line, the first step of that line, so that a step back by line returns where a step by line
+  came from. The slider goes to any step.
+- **A snapshot** has the state at its step: the operand stack (`-s`) or the value of the expression
+  (`-i`), the frames of the calls with their arguments, locals and captured variables (from the
+  debug information of the code for `-s`: the names of the scopes in `BEGIN`), the global
+  variables, the output written and the input read so far. Arrays, S-expressions, strings and
+  closures are nodes with numbers, so that a value shared or in a cycle is one node, given once;
+  a snapshot gives the values to a depth of 3 and 400 nodes with their parts, and `expand` gives the
+  parts of a deeper one (which may run the program again to its step).
 
 ## Building and testing
 
@@ -138,7 +182,12 @@ examples, the programs of `test/cases/` and programs that import the units of th
 standard library with `-I`), in both interpreters, and compares their standard output, standard
 error and exit code (`test/compare.js`; it lists the programs that differ in the sandbox, and why).
 It also compiles each program with `lama.sm`, and checks that the code, with the spans, is the dump
-of `src/Driver.exe -s -dsl`, with the same warnings, or that both give the same error.
+of `src/Driver.exe -s -dsl`, with the same warnings, or that both give the same error; and runs each
+program in the debugger, in both interpreters, and checks that its last step has the output of the
+native run, with its failure and exit code, and that a run again to the last step has the same
+steps. `test/debug.js` tests the debugger on sample programs: the numbers of the steps, the states
+at chosen steps, and the steps that the commands go to (recursion, closures, `case`, a loop, a
+failure, `read` with input, a cyclic value, values deeper than a snapshot, the limit of the steps).
 
 The workflow of the specification (`.github/workflows/spec.yml`) builds and tests the sandbox and
 publishes it in `sandbox/` next to the HTML specification, whose page links to it. To build the

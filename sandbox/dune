@@ -1,7 +1,7 @@
 ; The compiler compiled to JavaScript with js_of_ocaml, for the sandbox (see README.md): lamac.js is
 ; the driver (src/Driver.ml, as it is) with the frontend and the interpreters, which web/lama.js runs
-; as "lamac -i program.lama" or "lamac -s program.lama", or to compile a program into the stack
-; machine code (Sandbox_sm.ml).
+; as "lamac -i program.lama" or "lamac -s program.lama", to compile a program into the stack machine
+; code (Sandbox_sm.ml), or to run it step by step (Sandbox_debug.ml).
 ;
 ; It is built only where js_of_ocaml is installed (optional), and in the release profile, which
 ; compiles the whole program, as --wrap-with-fun needs:
@@ -30,6 +30,17 @@
  (libraries js_of_ocaml sandbox_process liba)
  (library_flags (-linkall)))
 
+; the debugger of the page (a run with task "debug"): linked after Sandbox_sm, and before the
+; driver, which does not run then
+(library
+ (name sandbox_debug)
+ (modules Sandbox_debug)
+ (optional)
+ (flags
+  (:standard -rectypes))
+ (libraries js_of_ocaml sandbox_process sandbox_sm liba)
+ (library_flags (-linkall)))
+
 ; --effects=cps: the code in continuation-passing style, whose calls in tail position use no stack.
 ;   The parser (Ostap) is written in that style, and in plain JavaScript it needs a stack as deep as
 ;   the program is long, deeper than the browsers have for programs of a few dozen lines;
@@ -52,7 +63,7 @@
   (= %{profile} release))
  (flags
   (:standard -rectypes))
- (libraries sandbox_process sandbox_sm liba host_js unix)
+ (libraries sandbox_process sandbox_sm sandbox_debug liba host_js unix)
  (js_of_ocaml
   (flags
    (:standard
