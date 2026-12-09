@@ -2051,6 +2051,9 @@ let compile cmd ((imports, _), p) =
     in
     inner [] prg
   in
+  (* the warnings about the program are reported when it is compiled, or when an error stops it,
+     in the order of the source (see Language.flush_warnings) *)
+  Fun.protect ~finally:flush_warnings @@ fun () ->
   let env = new env cmd imports in
   let lend, env = env#get_label in
   let env, flag, code = compile_expr false lend env p in

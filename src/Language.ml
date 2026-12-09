@@ -111,19 +111,31 @@ let report_error ?(loc=None) ?file str =
   raise (Semantic_error { message = str; position = loc; file });;
 
 (* A warning is about a program which is compiled all the same, as it is. It has the form of an
-   error (error_message gives its text); the driver sets the function which reports it, as soon as
-   it is found *)
+   error (error_message gives its text); the driver sets the function which reports it *)
 let warning_handler : (error -> unit) Stdlib.ref = Stdlib.ref (fun _ -> ())
 
 let reported_warnings : (error, unit) Hashtbl.t = Hashtbl.create 16
 
+(* the warnings found and not reported yet *)
+let pending_warnings : error list Stdlib.ref = Stdlib.ref []
+
 (* Reports a warning with the message str at the position loc, in the source file being compiled
-   unless another file is given, and goes on; the same warning is reported once in a compilation *)
+   unless another file is given, and goes on; the same warning is reported once in a compilation.
+   The compiler does not find the warnings in the order of the source: they are reported by
+   flush_warnings *)
 let report_warning ?(loc=None) ?file str =
   let w = { message = str; position = loc; file } in
   if not (Hashtbl.mem reported_warnings w) then (
     Hashtbl.add reported_warnings w ();
-    !warning_handler w)
+    pending_warnings := w :: !pending_warnings)
+
+(* Reports the warnings found so far in the order of the source: by file (first the source file
+   being compiled), line and column; those at the same position in the order they were found *)
+let flush_warnings () =
+  let ws = List.rev !pending_warnings in
+  pending_warnings := [];
+  List.iter !warning_handler
+    (List.stable_sort (fun w w' -> Stdlib.compare (w.file, w.position) (w'.file, w'.position)) ws)
 
 (* The message of the error msg of an operation on the file "file" (Sys_error, whose message is
    "<file>: <reason>" or only "<reason>") as an error about the file "name": "<name>: <reason>" *)

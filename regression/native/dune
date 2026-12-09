@@ -249,3 +249,7 @@
 (cram
  (applies_to internal_error_linux)
  (enabled_if (= %{system} "linux")))
+
+(cram
+ (applies_to warnings_order)
+ (deps ../../stdlib/x64/Lazy.i ../../stdlib/x64/Lazy.o))

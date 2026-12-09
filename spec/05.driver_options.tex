@@ -184,7 +184,8 @@ is not of the form "$name$\texttt{.lama}"), a file that can not be read or writt
 directory}"), and a failure of the assembler or the linker, which report the problem themselves before.
 
 A warning is about a program which the driver compiles all the same, as it is: it does not stop the driver, and it does not change the
-exit code. It is reported on the standard error stream as soon as it is found, before the program runs in the interpreter modes, in the
+exit code. The warnings are reported on the standard error stream when the program has been compiled (before an error that stops the
+compilation, if any), before the program runs in the interpreter modes, in the order of the source (by file, line and column), in the
 form of an error with a position:
 \begin{lstlisting}[language={},basicstyle=\small\ttfamily]
     Warning: $message$ at $file$:$line$:$column$
