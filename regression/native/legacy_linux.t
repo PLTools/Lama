@@ -1,10 +1,11 @@
 The legacy runtime of x86-32 (-m32-legacy) behaves as the shared runtime does (-32), built on Linux
-only. Each program runs with both: the output of the legacy one is shown, and the difference from the
-output of the shared one, if any.
+only. Each program runs with both, with the input in the file NAME.in if there is one: the output of
+the legacy one is shown, and the difference from the output of the shared one, if any.
 
   $ run () {
-  >   ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 $1.lama -o $1-x32 && ./$1-x32 > $1-x32.out 2>&1; echo "exit $?" >> $1-x32.out
-  >   ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 $1.lama -o $1 && ./$1 > $1.out 2>&1; echo "exit $?" >> $1.out
+  >   in=/dev/null; if [ -f $1.in ]; then in=$1.in; fi
+  >   ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 $1.lama -o $1-x32 && ./$1-x32 < $in > $1-x32.out 2>&1; echo "exit $?" >> $1-x32.out
+  >   ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 $1.lama -o $1 && ./$1 < $in > $1.out 2>&1; echo "exit $?" >> $1.out
   >   cat $1.out; diff $1-x32.out $1.out
   > }
 
@@ -262,3 +263,34 @@ position of matchSubString outside the subject are failures:
   exit 255
   0
   exit 0
+
+readLine reads every line, also an empty one, and the last one without a newline; fexists closes the
+file it opens, here 3000 times while a process can open 64 files; fopen names the file it cannot
+open:
+
+  $ printf 'line 1\n\nline 3\nlast' > lines.in
+  $ cat > lines.lama <<'END'
+  > var l, n = 0;
+  > do l := readLine (); n := n + 1; printf ("%s\n", l.string) while l != 0 && n < 8 od
+  > END
+  $ run lines
+  "line 1"
+  ""
+  "line 3"
+  "last"
+  0
+  exit 0
+  $ cat > exists.lama <<'END'
+  > var i, n = 0;
+  > for i := 0, i < 3000, i := i + 1 do n := n + fexists ("exists.lama") od;
+  > write (n)
+  > END
+  $ (ulimit -n 64; run exists)
+  3000
+  exit 0
+  $ cat > open.lama <<'END'
+  > fopen ("no/such/file", "r")
+  > END
+  $ run open
+  *** FAILURE: fopen ("no/such/file", "r"): No such file or directory
+  exit 255

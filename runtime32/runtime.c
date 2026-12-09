@@ -1700,7 +1700,7 @@ extern FILE* Lfopen (char *f, char *m) {
   if (h)
     return h;
 
-  failure ("fopen (\"%s\", \"%s\"): %s, %s, %s\n", f, m, strerror (errno));
+  failure ("fopen (\"%s\", \"%s\"): %s\n", f, m, strerror (errno));
 }
 
 extern int Lfclose (FILE *f) {
@@ -1711,22 +1711,28 @@ extern int Lfclose (FILE *f) {
   return BOX(0);
 }
 
+// As in the shared runtime: a line, also an empty one, without its newline, with all its bytes, or 0
+// at the end of the input
 extern void* LreadLine () {
-  char *buf;
+  char   *buf = NULL;
+  size_t  cap = 0;
+  ssize_t n   = getline (&buf, &cap, stdin);
+  void   *s;
 
-  if (scanf ("%m[^\n]", &buf) == 1) {
-    void * s = Bstring (buf);
+  if (ferror (stdin) || (n < 0 && !feof (stdin))) failure ("readLine (): %s\n", strerror (errno));
 
-    getchar ();
-
+  if (n < 0) {
     free (buf);
-    return s;
+    return (void*) BOX (0);
   }
 
-  if (errno != 0)
-    failure ("readLine (): %s\n", strerror (errno));
+  if (n > 0 && buf[n - 1] == '\n') n--;
 
-  return (void*) BOX (0);
+  s = LmakeString (BOX(n));
+  memcpy (s, buf, n);
+
+  free (buf);
+  return s;
 }
 
 extern void* Lfread (char *fname) {
@@ -1736,17 +1742,21 @@ extern void* Lfread (char *fname) {
 
   f = fopen (fname, "r");
 
-  if (f) {
-    if (fseek (f, 0l, SEEK_END) >= 0) {
-      long size = ftell (f);
-      void *s   = LmakeString (BOX(size));
+  if (f && fseek (f, 0l, SEEK_END) >= 0) {
+    long size = ftell (f);
 
-      rewind (f);
+    if (size < 0) failure ("fread (\"%s\"): %s\n", fname, strerror (errno));
 
-      if (fread (s, 1, size, f) == size) {
-	fclose (f);
-	return s;
-      }
+    // the name is reported if the file cannot be read: the allocation may move it
+    push_extra_root ((void**) &fname);
+    void *s = LmakeString (BOX(size));
+    pop_extra_root ((void**) &fname);
+
+    rewind (f);
+
+    if (fread (s, 1, size, f) == size) {
+      fclose (f);
+      return s;
     }
   }
 
@@ -1781,7 +1791,10 @@ extern void* Lfexists (char *fname) {
 
   f = fopen (fname, "r");
 
-  if (f) return (void*) BOX(1);
+  if (f) {
+    fclose (f);
+    return (void*) BOX(1);
+  }
 
   return (void*) BOX(0);
 }
