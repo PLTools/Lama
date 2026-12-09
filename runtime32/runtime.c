@@ -251,21 +251,35 @@ extern int LcompareTags (void *p, void *q) {
   return 0; // never happens
 }
 
-// Functional synonym for built-in operator ":";
+// Functional synonym for built-in operator ":". It makes the cell itself, and fills it after the
+// allocation, from its arguments, which the collector updates: Bsexp would get copies of them,
+// below __gc_stack_top, which the collector does not see (and a call of Bsexp without __pre_gc here
+// would make the collector scan this frame)
 void* Ls__Infix_58 (void *p, void *q) {
-  void *res;
+  sexp *r;
+  data *d;
 
   __pre_gc ();
 
   push_extra_root(&p);
   push_extra_root(&q);
-  res = Bsexp (BOX(3), p, q, lama_tag_hash ("cons"));
+  r = (sexp*) alloc (sizeof(int) * 4);
   pop_extra_root(&q);
   pop_extra_root(&p);
 
+  d = &(r->contents);
+#ifndef DEBUG_PRINT
+  r->tag = UNBOX(lama_tag_hash ("cons"));
+#else
+  r->tag = SEXP_TAG | (UNBOX(lama_tag_hash ("cons")) << 3);
+#endif
+  d->tag = SEXP_TAG | (2 << 3);
+  ((int*) d->contents)[0] = (int) p;
+  ((int*) d->contents)[1] = (int) q;
+
   __post_gc ();
 
-  return res;
+  return d->contents;
 }
 
 // Functional synonym for built-in operator "!!";
@@ -1739,7 +1753,14 @@ extern void* LreadLine () {
 
   if (n > 0 && buf[n - 1] == '\n') n--;
 
+  // __pre_gc here keeps the words of this frame out of the scan of the stack (buf is malloc'd: no
+  // value in the heap is live across the allocation)
+  __pre_gc ();
+
   s = LmakeString (BOX(n));
+
+  __post_gc ();
+
   memcpy (s, buf, n);
 
   free (buf);
@@ -1759,10 +1780,15 @@ extern void* Lfread (char *fname) {
     if (size < 0) failure ("fread (\"%s\"): %s\n", fname, strerror (errno));
     check_len (size, "string");
 
-    // the name is reported if the file cannot be read: the allocation may move it
+    // the name is reported if the file cannot be read: the allocation may move it; __pre_gc keeps
+    // the words of this frame out of the scan of the stack
+    __pre_gc ();
+
     push_extra_root ((void**) &fname);
     void *s = LmakeString (BOX(size));
     pop_extra_root ((void**) &fname);
+
+    __post_gc ();
 
     rewind (f);
 
@@ -1907,7 +1933,9 @@ extern void set_args (int argc, char *argv[]) {
     print_indent ();
     printf ("set_args: iteration %i %p %p ->\n", i, &p, p); fflush(stdout);
 #endif
-    ((int*)p) [i] = (int) Bstring (argv[i]);
+    // p is read after Bstring: the allocation may move the array
+    int s = (int) Bstring (argv[i]);
+    ((int*)p) [i] = s;
 #ifdef DEBUG_PRINT
     print_indent ();
     printf ("set_args: iteration %i <- %p %p\n", i, &p, p); fflush(stdout);
