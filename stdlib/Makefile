@@ -10,7 +10,9 @@ OFILES := $(OFILES:.lama=.o)
 $(info OFILES = $(OFILES))
 BCFILES = $(OFILES:.o=.bc)
 ALL := $(sort $(OFILES))
-LAMAC ?= ../src/lamac
+# the compiler with its options: dune gives them (see x64/dune); by default, the compiler and the
+# runtime of the source tree, built with dune build
+LAMAC ?= ../_build/default/src/Driver.exe -runtime ../runtime
 BDIR ?= .
 
 all: obj
@@ -43,5 +45,4 @@ $(BDIR)/%.bc: $(SRCDIR)/%.lama obj
 
 clean:
 	$(RM) -r *.s *.o *.i *.bc *~
-	pushd regression && make clean && popd
 
