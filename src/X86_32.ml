@@ -184,6 +184,19 @@ let compile cmd env imports code =
      Call  "Bcall_failure";
      Label ok]
   in
+  (* Leaves the frame of the function (see BEGIN): restores %ebp, and pops the closure, which the
+     prologue pushes, into the register reg. The canonical frame address (CFA) of the call frame
+     information, %ebp + 8 or + 12 in the body, is %esp + 4 then, as at the entry *)
+  let leave_frame env reg =
+    [Mov (ebp, esp);
+     Pop ebp;
+     Meta (Printf.sprintf "\t.cfi_def_cfa %%esp, %d" (if env#has_closure then 8 else 4))] @
+    (if env#has_closure then [Pop reg; Meta "\t.cfi_def_cfa_offset 4"] else [])
+  in
+  (* A tail call leaves the frame before the jump; the code after the jump is in the frame again *)
+  let tail_jump env jump =
+    [Meta "\t.cfi_remember_state"] @ leave_frame env ebx @ jump @ [Meta "\t.cfi_restore_state"]
+  in
   let runtime_functions =
     if legacy then []
     else
@@ -221,12 +234,8 @@ let compile cmd env imports code =
         let env    , check = check_closure env in
         let _      , env   = env#allocate in
         env, pushs @ [Mov (closure, edx)] @ check @
-                     [Mov (I(0, edx), eax);
-                      Mov (ebp, esp);
-                      Pop (ebp)] @
-                      (if env#has_closure then [Pop ebx] else []) @
-                      closure_call_setup n ~tail:true @
-                      [Jmp "*%eax"] (* UGLY!!! *)
+                     [Mov (I(0, edx), eax)] @
+                     tail_jump env (closure_call_setup n ~tail:true @ [Jmp "*%eax"] (* UGLY!!! *))
       )
       else (
         let pushr, popr =
@@ -278,7 +287,7 @@ let compile cmd env imports code =
         in
         let env, pushs = push_args env [] n in
         let _, env = env#allocate in
-        env, pushs @ [Mov (ebp, esp); Pop (ebp)] @ (if env#has_closure then [Pop ebx] else []) @ argc n @ [Jmp f]
+        env, pushs @ tail_jump env (argc n @ [Jmp f])
       )
       else (
         let pushr, popr =
@@ -610,7 +619,7 @@ let compile cmd env imports code =
                   )
                   @
                   [Meta "\t.cfi_startproc"] @
-                  (if has_closure then [Push edx] else []) @
+                  (if has_closure then [Push edx; Meta "\t.cfi_def_cfa_offset 8"] else []) @
                   (if f = cmd#topname
                    then
                      [Mov   (M "_init", eax);
@@ -623,10 +632,10 @@ let compile cmd env imports code =
                    else []
                   ) @
                   [Push ebp;
-                   Meta ("\t.cfi_def_cfa_offset\t" ^ if has_closure then "12" else "8");
-                   Meta ("\t.cfi_offset 5, -" ^ if has_closure then "12" else "8");
+                   Meta ("\t.cfi_def_cfa_offset " ^ if has_closure then "12" else "8");
+                   Meta ("\t.cfi_offset %ebp, -" ^ if has_closure then "12" else "8");
                    Mov (esp, ebp);
-                   Meta "\t.cfi_def_cfa_register\t5"] @
+                   Meta "\t.cfi_def_cfa_register %ebp"] @
                   check_argc @
                   [Binop ("-", M ("$" ^ env#lsize), esp);
                    Mov (esp, edi);
@@ -656,14 +665,10 @@ let compile cmd env imports code =
              env#leave, [
                  Mov (x, eax); (*!!*)
                  Label env#epilogue;
-                 Mov (ebp, esp);
-                 Pop ebp;
                ] @
-               env#rest_closure @
+               leave_frame env edx @
                (if name = X86_64.main_label then [Binop ("^", eax, eax)] else []) @
-               [Meta "\t.cfi_restore\t5";
-	        Meta "\t.cfi_def_cfa\t4, 4";
-                Ret;
+               [Ret;
                 Meta "\t.cfi_endproc";
                 Meta (Printf.sprintf "\t.set\t%s,\t%d" env#lsize (env#allocated * word_size));
                 Meta (Printf.sprintf "\t.set\t%s,\t%d" env#allocated_size env#allocated);
@@ -962,7 +967,8 @@ class env prg topname =
 
 (* The entries of the closures of the functions of the runtime that the unit makes, as on x86-64 (see
    X86_64.closure_stubs), one of the program: the number of the arguments is in %ecx. The legacy
-   runtime takes the arguments of its functions one by one in every call *)
+   runtime takes the arguments of its functions one by one in every call. The call frame information
+   follows the pushes of the arguments of failure, so that a debugger finds the caller from it *)
 let closure_stubs cmd env =
   List.fold_left
     (fun (env, code) (asm_name, name, arity) ->
@@ -977,13 +983,12 @@ let closure_stubs cmd env =
       code @
       List.map (fun d -> Meta d) (X86_64.shared_symbol_directives Options.Linux stub) @
       [Label stub;
+       Meta  "\t.cfi_startproc";
        Binop ("cmp", L n, ecx);
-       CJmp  (cond, entry);
-       Push  ecx;
-       Push  (L n);
-       Push  fname;
-       Push  pattern;
-       Call  "failure"])
+       CJmp  (cond, entry)] @
+      List.concat_map (fun x -> [Push x; Meta "\t.cfi_adjust_cfa_offset 4"]) [ecx; L n; fname; pattern] @
+      [Call  "failure";
+       Meta  "\t.cfi_endproc"])
     (env, []) env#closure_stubs
 
 (* Generates an assembler text for a program: first compiles the program into

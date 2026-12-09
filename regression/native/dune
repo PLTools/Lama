@@ -273,3 +273,24 @@
  (applies_to installed_linux)
  (enabled_if (= %{system} "linux"))
  (deps ../../virtual_machine/lama.exe))
+
+(cram
+ (applies_to debug_linux)
+ (enabled_if (= %{system} "linux"))
+ (deps
+  ../../runtime/x32/runtime.a
+  ../../runtime/x32/Std.i
+  ../../runtime32/runtime.a
+  ../../runtime32/Std.i))
+
+(cram
+ (applies_to debug_gdb_linux)
+ (enabled_if
+  (and
+   (= %{system} "linux")
+   %{bin-available:gdb}))
+ (deps
+  ../../runtime/x32/runtime.a
+  ../../runtime/x32/Std.i
+  ../../runtime32/runtime.a
+  ../../runtime32/Std.i))
