@@ -718,6 +718,19 @@ module Expr =
     let atr' = atr
     let not_a_reference l = new Reason.t (Msg.make "not a reference" [||] (Msg.Locator.Point l))
 
+    (* A negative lookahead: succeeds, consuming nothing, where p does not parse *)
+    let not_at p s k =
+      match p s (fun _ s' -> Ostap.Types.Parsed (((), s'), None)) with
+      | Ostap.Types.Parsed _ -> Ostap.Types.Failed None
+      | _                    -> k () s
+
+    (* The parser of an infix operator s. In a case expression "| pattern ->" starts the next branch:
+       a custom infix operator "|" is not applied there, even if "->" is a custom infix operator too *)
+    let operator s =
+      if s = "|"
+      then ostap (- $(s) !(not_at (ostap (!(Pattern.parse) "->"))))
+      else ostap (- $(s))
+
     (* UGLY! *)
     let predefined_op : (Obj.t -> Obj.t -> Obj.t) ref = Stdlib.ref (fun _ _ -> invalid_arg "must not happen")
 
@@ -735,7 +748,7 @@ module Expr =
       | basic[infix][atr];
 
       scope[infix][atr]: <(d, infix')> : def[infix] expr:parse[infix'][atr] {Scope (d, expr)} | {isVoid atr} => <(d, infix')> : def[infix] => {d <> []} => {Scope (d, materialize atr Skip)};
-      basic[infix][atr]: !(expr (fun x -> x) (Array.map (fun (a, (atr, l)) -> a, (atr, List.map (fun (s, _, f) -> ostap (- $(s)), f) l)) infix) (primary infix) atr);
+      basic[infix][atr]: !(expr (fun x -> x) (Array.map (fun (a, (atr, l)) -> a, (atr, List.map (fun (s, _, f) -> operator s, f) l)) infix) (primary infix) atr);
       primary[infix][atr]:
           s:(s:"-"? {match s with None -> fun x -> x | _ -> fun x -> Binop ("-", Const 0, x)})
           b:base[infix][Val] is:(  "." f:LIDENT (*args:(-"(" !(Util.list)[parse infix Val] -")")?*) {`Post (f, None (*args*))}
