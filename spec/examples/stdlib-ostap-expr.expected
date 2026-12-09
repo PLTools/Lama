@@ -1,0 +1,2 @@
+Succ (Sub (Add (Num (1), Mul (Num (2), Num (3))), Num (4)))
+Succ (Div (Div (Num (8), Num (4)), Num (2)))

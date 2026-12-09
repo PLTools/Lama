@@ -32,7 +32,7 @@ regression-all: regression regression-expressions
 
 test: regression
 regression:
-	dune test regression stdlib/regression
+	dune test regression stdlib/regression spec/examples
 
 regression-expressions:
 	dune test regression_long
