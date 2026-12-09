@@ -22,7 +22,7 @@
 (library
  (name liba)
  (modules Language version X86_32 X86_64 SM Options Dwarf)
- (libraries GT ostap posix-uname)
+ (libraries GT ostap host)
  (flags
   (:standard
    -rectypes

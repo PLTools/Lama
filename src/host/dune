@@ -1,0 +1,8 @@
+; What the compiler asks of the system it runs on: a virtual library, whose implementation the
+; executable chooses. The native compiler uses host_native (native/), the default; the sandbox, the
+; compiler compiled to JavaScript, has its own (sandbox/host/)
+
+(library
+ (name host)
+ (virtual_modules host)
+ (default_implementation host_native))

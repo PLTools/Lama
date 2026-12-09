@@ -17,9 +17,9 @@ let labeled_init s = init_label ^ String.map (function '\'' -> '$' | c -> c) s
    lamac can be run through a symbolic link in another directory; None if there is no such directory
    (the compiler is not installed, as in the build tree) *)
 let installation_runtime_path () =
-  match Unix.realpath Sys.executable_name with
-  | exception Unix.Unix_error _ -> None
-  | exe ->
+  match Host.executable () with
+  | None -> None
+  | Some exe ->
       let prefix = Filename.dirname (Filename.dirname exe) in
       let path = Filename.concat (Filename.concat prefix "share") "Lama" in
       if Sys.file_exists path && Sys.is_directory path then Some path else None
@@ -45,8 +45,7 @@ class options args =
                raise (Commandline_error "the runtime is not found: set LAMA or use -runtime")))
   in
   let host_os =
-    let uname = Posix_uname.uname () in
-    match uname.sysname with
+    match Host.sysname () with
     | "Darwin" -> Darwin
     | "Linux" -> Linux
     | _ -> failwith "Unsupported OS"
@@ -88,7 +87,7 @@ class options args =
     val explicit_runtime_path = ref None
     val paths = ref []
     val mode = ref (`Default : [ `Default | `Eval | `SM | `Compile | `BC ])
-    val curdir = Unix.getcwd ()
+    val curdir = Host.getcwd ()
     val debug = ref false
     val target_os = host_os
 
@@ -267,7 +266,7 @@ class options args =
        parallel) and must find the old contents or the new ones, not a part of them *)
     method dump_file ext contents =
       let name = Printf.sprintf "%s.%s" self#basename ext in
-      let tmp = Printf.sprintf "%s.%d.tmp" name (Unix.getpid ()) in
+      let tmp = Printf.sprintf "%s.%d.tmp" name (Host.getpid ()) in
       try
         let outf = open_out tmp in
         Printf.fprintf outf "%s" contents;
