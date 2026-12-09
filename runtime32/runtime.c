@@ -340,7 +340,7 @@ int Ls__Infix_45 (void *p, void *q) {
     return BOX(UNBOX(p) - UNBOX(q));
   }
 
-  ASSERT_BOXED("captured -:1", q);
+  ASSERT_BOXED("captured -:2", q);
   return BOX(p - q);
 }
 
@@ -357,6 +357,8 @@ int Ls__Infix_47 (void *p, void *q) {
   ASSERT_UNBOXED("captured /:1", p);
   ASSERT_UNBOXED("captured /:2", q);
 
+  if (UNBOX(q) == 0) failure ("division by zero\n");
+
   return BOX(UNBOX(p) / UNBOX(q));
 }
 
@@ -364,6 +366,8 @@ int Ls__Infix_47 (void *p, void *q) {
 int Ls__Infix_37 (void *p, void *q) {
   ASSERT_UNBOXED("captured %:1", p);
   ASSERT_UNBOXED("captured %:2", q);
+
+  if (UNBOX(q) == 0) failure ("division by zero\n");
 
   return BOX(UNBOX(p) % UNBOX(q));
 }

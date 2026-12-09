@@ -76,3 +76,15 @@ value, is a failure:
   exit 255
   *** FAILURE: string value expected in fopen:2
   exit 255
+
+The subtraction passed as a value names its second argument when only the first one is a reference
+(the division and the remainder by zero passed as values are in stdlib/regression/test55 and
+test56):
+
+  $ cat > minus.lama <<'END'
+  > var m = infix -;
+  > m ("a", 1)
+  > END
+  $ run minus
+  *** FAILURE: boxed value expected in captured -:2
+  exit 255
