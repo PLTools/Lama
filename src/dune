@@ -19,26 +19,9 @@
     %{version:Lama}
     %{dep:archive-commit.txt}))))
 
-(rule
- (targets stdpath.ml)
- (action
-  (progn
-   (with-stdout-to
-    stdpath2.ml
-    (progn
-     (run echo let path = "\"")
-     (run opam var share)
-     (run echo /Lama)
-     (run echo "\"")))
-   (with-stdout-to
-    stdpath.ml
-    (pipe-stdout
-     (run cat stdpath2.ml)
-     (run tr -d '\n'))))))
-
 (library
  (name liba)
- (modules Language stdpath version X86_32 X86_64 SM Options)
+ (modules Language version X86_32 X86_64 SM Options)
  (libraries GT ostap posix-uname)
  (flags
   (:standard
@@ -57,7 +40,6 @@
      (run %{project_root}/src/pp5+gt+plugins+ostap+dump.exe %{input-file}))
     Language
     X86_32
-    stdpath
     version)))
  (preprocessor_deps
   (file %{project_root}/src/pp5+gt+plugins+ostap+dump.byte)

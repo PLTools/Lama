@@ -11,14 +11,38 @@ let init_label = "Init"
    sign there, as in the names of its definitions (see Language.run_parser) *)
 let labeled_init s = init_label ^ String.map (function '\'' -> '$' | c -> c) s
 
+(* The directory that an installation (dune install) puts the runtimes and the standard library in:
+   <prefix>/share/Lama, with <prefix>/bin/lamac. It is found from the executable of the compiler
+   that runs, with the symbolic links to it resolved, so that the installation can be moved and its
+   lamac can be run through a symbolic link in another directory; None if there is no such directory
+   (the compiler is not installed, as in the build tree) *)
+let installation_runtime_path () =
+  match Unix.realpath Sys.executable_name with
+  | exception Unix.Unix_error _ -> None
+  | exe ->
+      let prefix = Filename.dirname (Filename.dirname exe) in
+      let path = Filename.concat (Filename.concat prefix "share") "Lama" in
+      if Sys.file_exists path && Sys.is_directory path then Some path else None
+
 class options args =
   let n = Array.length args in
   let dump_ast = 0b1 in
   let dump_sm = 0b010 in
   (* Kakadu: binary masks are cool for C code, but for OCaml I don't see any reason to save memory like this *)
   (* DB: that's not to save memory, but to ease the check :^)                                                *)
+  (* the directory of the runtime directories of the targets (x64, x32 and x32-legacy), unless the
+     runtime directory is given with -runtime: the value of the environment variable LAMA, or else
+     that of the installation. It is looked for only when the runtime directory is needed, which is
+     not the case of -h and -v without a source file *)
   let generic_runtime_path =
-    match Sys.getenv_opt "LAMA" with Some s -> s | None -> Stdpath.path
+    lazy
+      (match Sys.getenv_opt "LAMA" with
+       | Some s -> s
+       | None -> (
+           match installation_runtime_path () with
+           | Some path -> path
+           | None ->
+               raise (Commandline_error "the runtime is not found: set LAMA or use -runtime")))
   in
   let host_os =
     let uname = Posix_uname.uname () in
@@ -209,10 +233,12 @@ class options args =
        the program is linked with *)
     method get_search_path name =
       if name = "Std" then [ self#get_runtime_path ] else !paths @ [ self#get_runtime_path ]
+    (* the runtime directory: the one given with -runtime, or else the subdirectory of the target in
+       the directory of $LAMA or of the installation (see generic_runtime_path) *)
     method get_runtime_path =
       match !explicit_runtime_path with
       | None ->
-        runtime_path
+        Lazy.force runtime_path
         ^ (match self#march with
           | `X86_32 -> if !legacy_x32_runtime then "/x32-legacy" else "/x32"
           | _ -> "/x64")

@@ -64,6 +64,11 @@ standard library: give the directory of the standard library last, as here, for 
 the units in the same order (a unit of the program may have the name of one of the standard
 library).
 
+Unlike `lamac`, which finds the standard library in its runtime directory, the VM finds the units
+of the standard library through `-I` only. An installation has them in
+`<prefix>/share/Lama/x64`, next to `<prefix>/bin/lamavm` (`$(opam var share)/Lama/x64` in an opam
+switch); the source tree has them in `stdlib/x64` after `dune build`.
+
 Program arguments are passed after the unit name or `.bc` path:
 
 ```bash
