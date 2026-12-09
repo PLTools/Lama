@@ -908,10 +908,13 @@ void *Lclone (void *p) {
   indent++; print_indent ();
   printf ("Lclone arg: %p %p\n", &p, p); fflush (stdout);
 #endif
+  // before __pre_gc: a return between __pre_gc and __post_gc would leave __gc_stack_top set, and the
+  // collector would not scan the stack below it
+  if (UNBOXED(p)) return p;
+
   __pre_gc ();
 
-  if (UNBOXED(p)) return p;
-  else {
+  {
     data *a = TO_DATA(p);
     int t   = TAG(a->tag), l = LEN(a->tag);
 
