@@ -243,8 +243,10 @@ static intptr_t call_variadic(void *fn_ptr, int fixed_args, intptr_t *args,
 
 static intptr_t call_regular(void *fn_ptr, intptr_t *args, int n_args) {
   ffi_cif cif;
-  ffi_type *arg_types[n_args];
-  void *arg_values[n_args];
+  // a variable length array of no elements is undefined behaviour, and a function may take no
+  // arguments (time, read)
+  ffi_type *arg_types[n_args > 0 ? n_args : 1];
+  void *arg_values[n_args > 0 ? n_args : 1];
   intptr_t result;
 
   for (int i = 0; i < n_args; i++) {
