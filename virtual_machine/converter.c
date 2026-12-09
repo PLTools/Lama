@@ -16,8 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern intptr_t lama_tag_hash(const char *s);
-extern bool lama_tag_valid(const char *s);
+// the tags of S-expressions, from the runtime (see runtime/runtime.h)
+extern const char *lama_tag(const char *name);
+extern bool lama_tag_valid(const char *name);
 
 /*
  * Sentinel value for external references (both functions and globals).
@@ -659,7 +660,8 @@ static bool validate_call_arity(const bytecode *bc, int32_t target_off,
   } while (0)
 
 /*
- * The hash of the tag of SEXP/TAG with string offset tag_idx
+ * The tag of SEXP/TAG with string offset tag_idx: a string of the string table, the
+ * name of a constructor
  */
 #define CHECK_TAG(tag, tag_idx)                                                \
   do {                                                                         \
@@ -1052,7 +1054,7 @@ static bool decode_internal(decode_ctx *ctx) {
       DEPTH_DEC(n_fields);
       DEPTH_PUSH();
       EMIT_FUNC(op_sexp);
-      EMIT_ANUM(lama_tag_hash(tag));
+      EMIT_ANUM((intptr_t)lama_tag(tag));
       EMIT_NUM(n_fields);
       break;
     }
@@ -1066,7 +1068,7 @@ static bool decode_internal(decode_ctx *ctx) {
       CHECK_TAG(tag, tag_idx);
       CHECK_COUNT(n_fields, "number of fields");
       EMIT_FUNC(op_tag);
-      EMIT_ANUM(lama_tag_hash(tag));
+      EMIT_ANUM((intptr_t)lama_tag(tag));
       EMIT_NUM(n_fields);
       break;
     }

@@ -248,6 +248,11 @@ same layout (see stdlib/regression/test07):
   259003 2862738 1948526 2113115 2680419
   0 0
   exit 0
+  1c1
+  < 259003 2862738 1948526 2113115 2543369
+  ---
+  > 259003 2862738 1948526 2113115 2680419
+  [1]
 
 A negative length for makeArray, makeString and substring, a negative position for substring and a
 position of matchSubString outside the subject are failures:

@@ -183,6 +183,31 @@ x86-32 with the legacy runtime:
   12
   3
 
+The printer shows the whole names of the constructors of S-expressions, also those that share their
+first 10 characters (5 on x86-32):
+
+  $ cat > tags.lama <<'EOF'
+  > fun show (x) {
+  >   x
+  > }
+  > 
+  > show (Abcdefghijklmnop (1, Abcdefghijklmnoq, {Abcde1, Abcde2 (Abcdef')}))
+  > EOF
+  $ cat > tags_session <<'EOF'
+  > break show
+  > run
+  > info args
+  > EOF
+  $ for t in -64 -32 -m32-legacy; do
+  >   case $t in -32) r=../../runtime/x32 ;; -m32-legacy) r=../../runtime32 ;; *) r=../../runtime ;; esac
+  >   ../../src/Driver.exe $t -runtime $r -I $r -g tags.lama -o tags &&
+  >   echo "$t: $(gdb -nx -batch -iex 'set debuginfod enabled off' -iex 'set disable-randomization off' \
+  >     -ex 'source ../../gdb/.gdbinit' -x tags_session ./tags 2>&1 | grep '^x = ')"
+  > done
+  -64: x = Abcdefghijklmnop (1, Abcdefghijklmnoq, {Abcde1, Abcde2 (Abcdef')})
+  -32: x = Abcdefghijklmnop (1, Abcdefghijklmnoq, {Abcde1, Abcde2 (Abcdef')})
+  -m32-legacy: x = Abcde (1, Abcde, {Abcde, Abcde (Abcde)})
+
 The call frame information is right at every instruction of the code of the program, which is not
 in C: GDB steps through the program one instruction at a time (and leaves the functions written in C
 at once), and at each instruction finds the frames up to main, each of them in a function (wrong

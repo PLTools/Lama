@@ -1,0 +1,5 @@
+-- A program of tags.t with no list syntax: the lists are made by the function of ":" in the runtime
+
+var cons = infix :;
+
+printf ("%s %s\n", string (cons (1, cons (2, 0))), string (cons (Abcdefghijklmnop, 0)))

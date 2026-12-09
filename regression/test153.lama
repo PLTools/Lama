@@ -1,0 +1,20 @@
+-- The tag of an S-expression is the whole name of its constructor: names that share their first 10
+-- characters (5 on x86-32) are different tags for "=", compare and case, and string shows them whole
+
+var a = Abcdefghijk, b = Abcdefghijl, c = Abcde1 (1), d = Abcde2 (1);
+
+write (a = b);
+write (a = Abcdefghijk);
+write (c = d);
+write (c = Abcde1 (1));
+write (compare (a, b));
+write (compare (b, a));
+write (compare (c, d));
+write (compare (Abcdefghijklmnop (1, 2), Abcdefghijklmnop (1, 2)));
+write (case a of Abcdefghijl -> 1 | Abcdefghijk -> 2 | _ -> 3 esac);
+write (case b of Abcdefghijk -> 1 | Abcdefghijl -> 2 | _ -> 3 esac);
+write (case d of Abcde1 (x) -> x | Abcde2 (x) -> x + 10 | _ -> 0 esac);
+write (case Abcdefghijklmnopq (5) of Abcdefghijklmnopr (x) -> x | Abcdefghijklmnopq (x) -> x + 10 | _ -> 0 esac);
+write (string (Abcdefghijklmnop (1, Qrstuvwxyzabcdefg)) = "Abcdefghijklmnop (1, Qrstuvwxyzabcdefg)");
+write (length (string (Abcdefghijklmnopqrstuvwxyz)));
+write (string ({Abcdefghijklmnop, Abcde12345}) = "{Abcdefghijklmnop, Abcde12345}")
