@@ -130,8 +130,8 @@ let compile cmd env imports code =
   (* SM.print_prg code; *)
   flush stdout;
   (* -m32-legacy: the legacy runtime (runtime32) with its calling conventions; otherwise the shared
-     runtime (runtime/), called as from X86_64.ml (see safepoint_functions and vararg_functions
-     there), with every argument on the stack *)
+     runtime (runtime/), called as from X86_64.ml (see safepoint_functions there; the variadic
+     functions through their wrappers in printf.S), with every argument on the stack *)
   let legacy = cmd#is_legacy_x32_runtime in
   (* The shared runtime scans the stack for roots from __gc_stack_top. Before a runtime call, the
      code points it just below the stack in use, so that the GC scans the Lama frames and the

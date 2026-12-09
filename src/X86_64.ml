@@ -596,13 +596,6 @@ let closure_arity_check = function
         n,
         "ge" )
 
-(* For vararg functions where we pass them in the stdlib function using va_list,
-   we have to unbox values to print them correctly.
-   For this we have special assemply functions in `printf.S`.
-   They get the number of all the arguments in r11, as every function does. *)
-let vararg_functions =
-  List.map (fun (f, n) -> (labeled f, n)) SM.vararg_functions
-
 (* The layout of an object of the runtime, which the code checks before it calls a value: the header
    is the word header_offset bytes below the contents, its 3 low bits are the tag. The runtime asserts
    it at compile time, see __gc_heap_begin in runtime/gc.c *)
@@ -664,17 +657,13 @@ let compile_call env ?fname nargs tail =
     | Some fname -> List.mem fname safepoint_functions && is_runtime fname
     | None -> false
   in
+  (* A call of a variadic function of the runtime by its name is a tail call too: the C function
+     takes the variadic arguments unboxed, so it is called through a wrapper in printf.S, which
+     unboxes them; the wrapper takes the number of all the arguments in r11, as any function does,
+     and a tail call sets it as a call does *)
   let tail_call_optimization_applicable =
     let allowed_function =
-      match fname with
-      | Some fname ->
-          let is_vararg =
-            Option.is_some (List.assoc_opt fname vararg_functions)
-            && is_runtime fname
-          in
-          let is_internal = fname.[0] = 'B' in
-          (not is_internal) && not is_vararg
-      | None -> true
+      match fname with Some fname -> fname.[0] <> 'B' | None -> true
     in
     let same_arguments_count = env#nargs = nargs in
     tail && allowed_function && same_arguments_count
