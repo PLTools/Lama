@@ -140,13 +140,19 @@ void failure (char *s, ...) {
   vfailure (s, args);
 }
 
-void Lassert (void *f, char *s, ...) {
+static void fix_unboxed (char *s, va_list va);
+
+// the variadic arguments are unboxed as for failure; returns 0, as in the shared runtime
+int Lassert (void *f, char *s, ...) {
   if (!UNBOX(f)) {
     va_list args;
 
-    va_start (args, s);
-    vfailure (s, args);
+    va_start    (args, s);
+    fix_unboxed (s, args);
+    vfailure    (s, args);
   }
+
+  return BOX(0);
 }
 
 # define ASSERT_BOXED(memo, x)               \

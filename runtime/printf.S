@@ -16,6 +16,9 @@
         .global PREFIXED(Lfailure)
         .extern PREFIXED(Bfailure)
 
+        .global PREFIXED(Lassert)
+        .extern PREFIXED(Bassert)
+
         .text
 
 #if defined(__x86_64__)
@@ -171,6 +174,28 @@ PREFIXED(Lfailure):
         popq    %r9
         CALL_AND_RETURN PREFIXED(Bfailure)
 
+PREFIXED(Lassert):
+# save return address
+        popq    %r14
+        SET_GC_STACK_TOP
+
+        pushq   %r9
+        pushq   %r8
+        pushq   %rcx
+        pushq   %rdx
+        movq    %rsp, %rax
+# rdi --- the condition
+# rsi --- format string
+# r11 --- number of all the arguments, as for any call; the variadic ones follow the format string
+        subq    $2, %r11
+        UNBOX_ARGS %rax, %r11
+
+        popq    %rdx
+        popq    %rcx
+        popq    %r8
+        popq    %r9
+        CALL_AND_RETURN PREFIXED(Bassert)
+
 #elif defined(__i386__)
 
 # The x86-32 code passes every argument on the stack (cdecl) and the number of all the arguments in
@@ -216,6 +241,11 @@ PREFIXED(Lsprintf):
 PREFIXED(Lfailure):
         UNBOX_STACK_ARGS 1
         jmp     PREFIXED(Bfailure)
+
+# 4(%esp) --- the condition, 8(%esp) --- format string
+PREFIXED(Lassert):
+        UNBOX_STACK_ARGS 2
+        jmp     PREFIXED(Bassert)
 
 #else
 #error "printf.S supports x86-64 and x86-32 only"
