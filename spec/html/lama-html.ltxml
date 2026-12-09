@@ -10,6 +10,8 @@
 #   - renders \lama as text instead of a math-mode construction;
 #   - renders every \descr entry of the standard library as a definition list item with a stable
 #     anchor ("#fun-printf", "#infix-plus-plus", "#var-sysargs", ...) and a self-link;
+#   - makes the cross-references of lama-xrefs.tex, the links of the non-terminals of the grammars
+#     to their productions ("#nt-scopeExpression"), without the .aux file of the PDF;
 #   - gives the HTML page a title, a link to the PDF version, and the bibliography a place in the
 #     table of contents of the navigation bar.
 package LaTeXML::Package::Pool;
@@ -76,6 +78,17 @@ DefPrimitive('\lama@html@setup', sub {
       Let('\lama@html@orig@' . $cs, '\\' . $cs, 'global');
       DefMacro('\\' . $cs . '{}', '\lama@html@xmtext{\lama@html@orig@' . $cs . '{#1}}',
         scope => 'global'); }
+
+    # The cross-references of lama-xrefs.tex.  Its \defterm{x} is a target with the id "nt-x"
+    # (see the "html" target of spec/Makefile for its id in a formula), its \nonterm{x} a link to
+    # it; lamaCrossRefs finds the links which have no target.  In a formula, \lama@html@xmtext
+    # above does what \lama@text does in the PDF.
+    DefMacro('\lama@text{}',  '#1', scope => 'global');
+    DefMacro('\lama@ntdef{}', '\hypertarget{nt-#1}{\nontermstyle{#1}}', scope => 'global');
+    DefMacro('\lama@ntuse{}', '\lama@html@ref{nt-#1}{\nontermstyle{#1}}', scope => 'global');
+    DefConstructor('\lama@html@ref Semiverbatim {}',
+      "<ltx:ref idref='#idref' class='lama-ntref'>#2</ltx:ref>",
+      properties => sub { (idref => CleanID(ToString($_[1]))); }, scope => 'global');
 
     # \descr{head}{description}: an item of a definition list.  The head goes to \item[...]
     # through \lama@descr@head, as \item puts its label in a \def, where a "#" of the head
@@ -217,6 +230,40 @@ sub lamaBibliographyInTOC {
     $bibliography->setAttribute(inlist => 'toc') unless $bibliography->hasAttribute('inlist'); }
   return; }
 
+#======================================================================
+# Cross-references (lama-xrefs.tex)
+#======================================================================
+# A \nonterm{x} links to the \defterm{x}.  A link without a target is a warning, and its text is
+# left without a link, as in the PDF.
+sub lamaCrossRefs {
+  my ($document, $root) = @_;
+  my %ids    = map { ($_->getAttribute('xml:id') => 1) }
+    $document->findnodes('descendant::ltx:anchor[starts-with(@xml:id, "nt-")]', $root);
+  foreach my $ref ($document->findnodes(
+      'descendant::ltx:ref[contains(concat(" ", @class, " "), " lama-ntref ")]', $root)) {
+    my $id = $ref->getAttribute('idref');
+    next if $ids{$id};
+    Warn('expected', 'nonterminal', undef, 'Non-terminal `' . substr($id, 3) . "' undefined");
+    lamaUnlink($ref); }
+  return; }
+
+# Replaces a link by a text with its style (LaTeXML has given the link the font and the class of
+# the text inside it).
+sub lamaUnlink {
+  my ($ref) = @_;
+  my $text = $ref->ownerDocument->createElementNS($ref->namespaceURI,
+    ($ref->prefix ? $ref->prefix . ':' : '') . 'text');
+  foreach my $attribute ($ref->attributes) {
+    next unless $attribute->isa('XML::LibXML::Attr');
+    my $name = $attribute->nodeName;
+    next if $name =~ /^(?:idref|labelref|href)$|:/;
+    my $value = $attribute->value;
+    $value = join(' ', grep { !/^lama-ntref$/ } split(/\s+/, $value)) if $name eq 'class';
+    $text->setAttribute($name => $value) if $value ne ''; }
+  $text->appendChild($_) foreach $ref->childNodes;
+  $ref->replaceNode($text);
+  return; }
+
 # A space at an end of a formula in a listing ("lazy$\;e$" of mathescape) is lost in MathML: the
 # math parser makes it a padding of the only token, which MathML has no place for.  A text space
 # next to the formula does the same, unless there is one already.
@@ -251,6 +298,7 @@ sub lamaFrontMatter {
 Tag('ltx:document', afterClose => sub {
     lamaFrontMatter(@_);
     lamaDescrAnchors(@_);
+    lamaCrossRefs(@_);
     lamaBibliographyInTOC(@_);
     lamaListingMathSpaces(@_); });
 

@@ -30,8 +30,10 @@ html: metagen
 	rm -f $(HTML_DIR)/LaTeXML.cache
 # Browsers ignore the lspace of an invisible operator which is the only operator of a row of texts
 # (a MathML "embellished operator", as in "else" \s \nonterm{scopeExpression} of a grammar), an
-# mspace of the same width they do not.
-	perl -CSD -pi -e 's{<mo lspace="([^"]*)">\x{2062}</mo>}{<mspace width="$$1"/>}g' $(HTML_DIR)/index.html
+# mspace of the same width they do not.  The target of the links to a non-terminal, "nt-x", is in
+# a grammar, a formula, and latexmlpost appends "nest" to the ids of its MathML.
+	perl -CSD -pi -e 's{<mo lspace="([^"]*)">\x{2062}</mo>}{<mspace width="$$1"/>}g;' \
+	  -e 's{ (name|id)="(nt-[^"]*)nest"}{ $$1="$$2"}g' $(HTML_DIR)/index.html
 	@tail -n 1 $(XML_DIR)/latexml.log $(XML_DIR)/latexmlpost.log
 
 site: all html

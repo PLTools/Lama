@@ -1,0 +1,47 @@
+% !TEX root = lama-spec.tex
+% Cross-references of the specification: the links of the non-terminals of the grammars to their
+% productions.
+%
+% This is the implementation for the PDF.  html/lama-html.ltxml redefines the macros marked [HTML]
+% for the HTML version, which LaTeXML makes without the .aux file.  The names of the targets are
+% the same in both: "nt-scopeExpression" is an anchor of the HTML page and a named destination of
+% the PDF.
+\makeatletter
+
+% The links made here have no border in the PDF, so they do not change what is displayed.
+\newcommand\lama@quietlinks{\hypersetup{pdfborder={0 0 0}}}
+
+% \lama@label{name}: the label "name" of the target "name" made here, with the number of the
+% current section or figure.
+\newcommand\lama@label[1]{%
+  \protected@write\@auxout{}{\string\newlabel{#1}{{\@currentlabel}{\thepage}{}{#1}{}}}}
+
+% \lama@link{label}{text}{what}: the text, a link to the target of the label; if the label is not
+% defined, the text alone and the warning "<what> undefined", as for an undefined reference.
+\newcommand\lama@link[3]{%
+  \@ifundefined{r@#1}%
+    {\G@refundefinedtrue\@latex@warning{#3 undefined}#2}%
+    {{\lama@quietlinks\hyperref[#1]{#2}}}}
+
+% \lama@text{text}: the text; in math mode (the grammars are arrays in formulas) a box of it.  [HTML]
+\newcommand\lama@text[1]{\ifmmode\mbox{#1}\else#1\fi}
+
+%-------------------------------------------------------------------------------------------------
+% Non-terminals
+%-------------------------------------------------------------------------------------------------
+% \defterm{x}: the occurrence of the non-terminal x which defines it, the left-hand side of its
+% production.  It is the target "nt-x" of the links to x.
+% \nonterm{x}: a use of x, a link to its definition.  A non-terminal which is used but defined
+% nowhere gives the warning "Non-terminal `x' undefined".
+% \nontermstyle{x}: the style of a non-terminal alone, for a word which is not one.
+\newcommand{\nontermstyle}[1]{\textit{#1}}
+\newcommand{\defterm}[1]{\lama@text{\lama@ntdef{#1}}}
+\newcommand{\nonterm}[1]{\lama@text{\lama@ntuse{#1}}}
+% [HTML] The target is a line above the text, as those of hyperref are, so that a viewer shows the
+% line (in an array \baselineskip is 0).
+\newcommand\lama@ntdef[1]{%
+  {\def\HyperRaiseLinkDefault{\normalbaselineskip}\Hy@raisedlink{\hypertarget{nt-#1}{}}}%
+  \nontermstyle{#1}\lama@label{nt-#1}}
+\newcommand\lama@ntuse[1]{\lama@link{nt-#1}{\nontermstyle{#1}}{Non-terminal `#1'}}
+
+\makeatother

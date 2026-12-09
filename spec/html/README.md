@@ -25,13 +25,29 @@ an error into a warning of the run.
     the formula, so that each keeps its style;
   - the examples saved in an `lrbox` are blocks;
   - `\lama` is text, the page has a title and a link to the PDF;
-  - every `\descr` entry is an item of a definition list with a stable anchor.
+  - every `\descr` entry is an item of a definition list with a stable anchor;
+  - the cross-references of `../lama-xrefs.tex` (below) are made without the `.aux` file of the
+    PDF.
 - `lama-html.css` — the style of the page, on top of that of LaTeXML.
+
+## Cross-references
+
+`spec/lama-xrefs.tex` defines them for the PDF; the binding does the same in the HTML version.
+
+- `\defterm{x}` is the left-hand side of the production of a non-terminal, the target `#nt-x`;
+  `\nonterm{x}` is a use of it, a link to the production. `\nontermstyle{x}` has the style alone.
+- A non-terminal without a target is a warning of the build (in the log of LaTeX: "Non-terminal
+  `x' undefined"), and its text is not a link.
+
+The links keep the font and the colour of the text: in the PDF they have no border, in the HTML
+page a faint dotted underline. The anchor of a non-terminal is also a named destination of the PDF
+(`lama-spec.pdf#nt-scopeExpression`).
 
 ## Anchors
 
 Sections and figures with a `\label` have it as their anchor: `#sec:stdlib`, `#sec:std`,
-`#case_expression`. An entry of the standard library has an anchor made of its kind and name:
+`#case_expression`. The production of a non-terminal is `#nt-` and its name: `#nt-scopeExpression`.
+An entry of the standard library has an anchor made of its kind and name:
 
 | entry                        | anchor                   |
 |------------------------------|--------------------------|
