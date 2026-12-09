@@ -1,0 +1,11 @@
+-- A character literal has the escapes of a string literal, "\n", "\t" and "\r", besides a byte and
+-- a doubled quote, in expressions and in patterns
+
+write ('\n');
+write ('\t');
+write ('\r');
+write ('''');
+write ('\');
+write ('r');
+write (if "a\r\n"[1] == '\r' then 1 else 0 fi);
+write (case "\r"[0] of '\n' -> 10 | '\r' -> 13 | _ -> 0 esac)

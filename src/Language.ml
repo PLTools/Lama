@@ -206,6 +206,12 @@ let unescape_string s =
   iterate 0;
   Buffer.contents buf;;
 
+(* The character of a character literal, given without its quotes: a byte, a doubled quote, or one of
+   the escapes of a string literal, "\n", "\t" and "\r" *)
+let unescape_char = function
+  | "''" -> '\''
+  | s    -> (unescape_string s).[0];;
+
 @type k = Mut | FVal with show, html, foldl
 
 (* Values *)
@@ -1897,7 +1903,6 @@ let run_parser cmd =
     (object (self)
        inherit Matcher.t s
        inherit Util.Lexers.string s
-       inherit Util.Lexers.char   s
        inherit Util.Lexers.infix  s
        inherit Util.Lexers.lident kws s as lident
        inherit Util.Lexers.uident kws s
@@ -1921,6 +1926,11 @@ let run_parser cmd =
           the stream itself is the end of the previous token); consumes nothing *)
        method getPOS : 'b. ((int * int) -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
          fun k -> self#proceed (fun _ coord -> k coord self)
+
+       (* as Util.Lexers.char, but with the escapes of a string literal: "\r" too *)
+       method getCHAR : 'b. (Char.t -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
+         fun k -> self#regexp "character constant" "'\\([^']\\|''\\|\\\\[ntr]\\)'"
+                    (fun (m, _) s -> k (unescape_char (String.sub m 1 (String.length m - 2))) s)
 
        (* as Util.Lexers.decimal, but a constant outside the integer range is an error, not an exception *)
        method getDECIMAL : 'b. (int -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
