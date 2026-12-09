@@ -1,5 +1,5 @@
 % !TEX TS-program = pdflatex
-% !TeX spellcheck = en_US
+% !TeX spellcheck = en_GB
 % !TEX root = lama-spec.tex
 \section{Expressions}
 \label{sec:expressions}
@@ -18,7 +18,7 @@ in Fig.~\ref{builtin_infixes} with the precedence level increasing top-to-bottom
     \lstinline|:|                                                                                 & list constructor                   & right-associative \\
     \lstinline|!!|                                                                                & disjunction                        & left-associative  \\
     \lstinline|&&|                                                                                & conjunction                        & left-associative  \\
-    \lstinline|==|, \lstinline|!=|,  \lstinline|<=|, \lstinline|<|, \lstinline|>=|, \lstinline|>| & integer comparisons                & non-associative   \\
+    \begin{tabular}[t]{@{}l@{}}\lstinline|=|, \lstinline|==|, \lstinline|!=|,\\\lstinline|<=|, \lstinline|<|, \lstinline|>=|, \lstinline|>|\end{tabular} & comparisons & non-associative   \\
     \lstinline|+|, \lstinline|-|                                                                  & addition, subtraction              & left-associative  \\
     \lstinline|*|, \lstinline|/|, \lstinline|%|                                                   & multiplication, quotient, remainder & left-associative
   \end{tabular}
@@ -26,9 +26,21 @@ in Fig.~\ref{builtin_infixes} with the precedence level increasing top-to-bottom
 \label{builtin_infixes}
 \end{figure}
 
-Apart from assignment and list constructor all other built-in infix operators operate on signed integers; in conjunction and disjunction
-any non-zero value is treated as truth and zero as falsity, and the result respects this convention. Division and remainder by zero
-are run-time errors.
+Apart from assignment, list constructor and structural equality all other built-in infix operators operate on signed integers; in conjunction
+and disjunction any non-zero value is treated as truth and zero as falsity, and the result is 1 (truth) or 0 (falsity), as that of comparisons.
+Both operands of conjunction and disjunction are always evaluated: there is no short-circuit evaluation. Quotient "\lstinline|/|" is truncated
+towards zero, and remainder "\lstinline|%|" has the sign of the dividend, so that "\lstinline|(x / y) * y + x % y|" equals "\lstinline|x|"; for
+example, "\lstinline|-7 / 2|" is $-3$ and "\lstinline|-7 % 2|" is $-1$. Division and remainder by zero are run-time failures. The results of
+arithmetic operations which do not fit into the range of integers wrap around (see Chapter~\ref{sec:limitations}).
+
+The operator "\lstinline|=|" compares values of any kind structurally: "\lstinline|x = y|" is an abbreviation for "\lstinline|compare (x, y) == 0|",
+where "\lstinline|compare|" is the function of this name visible at this point, normally the generic comparison of the unit "\lstinline|Std|"
+(see Section~\ref{sec:std}). Unlike other built-in infix operators, "\lstinline|=|" has no functional value: "\lstinline|infix =|" can not be taken
+(see below).
+
+Subexpressions are evaluated from left to right: the operands of an infix operator, the elements of arrays, lists and S-expressions, and
+the arguments of a call. In a call the function is evaluated before its arguments, and all the arguments are evaluated before the body of the
+function. In an assignment "\lstinline|$e_1$ [$e_2$] := $e_3$|" the expressions $e_1$, $e_2$ and $e_3$ are evaluated in this order.
 
 The assignment operator is unique among all others in the sense that it requires its left operand to designate a \emph{reference}. This
 property is syntactically ensured using an inference system shown in Fig.~\ref{reference_inference}; here $\mathcal{R}\,(e)$ designates the
@@ -105,16 +117,25 @@ Multiple postfixes are allowed, for example
     x . string . length
 \end{lstlisting}
 
+An element selection "\lstinline|$e$ [$i$]|" is defined for arrays, strings, and S-expressions, whose elements are their arguments (in particular,
+the element 0 of a non-empty list is its head, and the element 1 is its tail, see Section~\ref{sec:composite}); the elements are numbered from 0.
+An index out of bounds, as well as an element selection on a value of other kind (for example, an integer), is a run-time failure. The
+elements of a string are bytes: an element is read as an integer from 0 to 255, and a value assigned to it is taken modulo 256. In the native and
+bytecode modes a closure can be indexed as well: its element 0 is the address of the code of the function, and the following elements are the
+captured values (see Section~\ref{sec:scope_expressions}) in an implementation-defined order.
+
 The basic form of expression is \nonterm{primary}. The simplest form of primary is an identifier or constant. Keywords \lstinline|true| and \lstinline|false|
-designate integer constants 1 and 0 respectively, character constant is implicitly converted into its \textsc{ASCII} code.  String constants designate arrays
-of one-byte characters. Infix constants allow to reference a functional value associated with corresponding infix operator (however, a value associated with
-builtin assignment operator "\lstinline|:=|" can not be taken), and functional constant (\emph{lambda-expression})
-designates an anonymous functional value in the form of a closure. 
+designate integer constants 1 and 0 respectively, character constant is implicitly converted into its code (an integer from 0 to 255). A string constant
+designates a string~--- a sequence of bytes which can be indexed like an array, but is a value of its own kind, distinct from arrays; each evaluation of a
+string constant creates a fresh string, which can be modified without affecting other evaluations. Infix constants allow to reference a functional value
+associated with corresponding infix operator (however, a value associated with builtin operators "\lstinline|:=|" and "\lstinline|=|" can not be taken), and
+functional constant (\emph{lambda-expression}) designates an anonymous functional value in the form of a closure (see Section~\ref{sec:scope_expressions}).
+The forms "\lstinline|$e$ . $f$|", "\lstinline|lazy|", "\lstinline|eta|" and \nonterm{syntaxExpression} are described in Chapter~\ref{sec:extensions}.
 
 \begin{figure}[h]
   \[
     \begin{array}{rcll}
-      \defterm{expression}        & : & \nonterm{basicExpression}\s(\s\term{;}\s\nonterm{expression}\s)&\\
+      \defterm{expression}        & : & \nonterm{basicExpression}\s[\s\term{;}\s\nonterm{expression}\s]&\\
       \defterm{basicExpression}   & : & \nonterm{binaryExpression}&\\
       \defterm{binaryExpression}  & : & \nonterm{binaryOperand}\s\token{INFIX}\s\nonterm{binaryOperand}&\alt\\
                                   &   & \nonterm{binaryOperand}&\\
@@ -123,6 +144,7 @@ designates an anonymous functional value in the form of a closure.
       \defterm{postfixExpression} & : & \nonterm{primary}&\alt\\
                                   &   & \nonterm{postfixExpression}\s\term{(}\s[\s\nonterm{expression}\s(\s\term{,}\s\nonterm{expression}\s)^\star\s]\s\term{)}&\alt\\
                                   &   & \nonterm{postfixExpression}\s\term{[}\s\nonterm{expression}\s\term{]}&\alt\\
+                                  &   & \nonterm{postfixExpression}\s\term{.}\s\token{LIDENT}&\\
       \defterm{primary}           & : & \token{DECIMAL}&\alt\\
                                   &   & \token{STRING}&\alt\\
                                   &   & \token{CHAR}&\alt\\
@@ -141,7 +163,10 @@ designates an anonymous functional value in the form of a closure.
                                   &   & \nonterm{doWhileExpression}&\alt\\
                                   &   & \nonterm{forExpression}&\alt\\
                                   &   & \nonterm{caseExpression}&\alt\\
-                                  &   & \nonterm{letExpression}&
+                                  &   & \nonterm{letExpression}&\alt\\
+                                  &   & \term{lazy}\s\nonterm{primary}&\alt\\
+                                  &   & \term{eta}\s\nonterm{primary}&\alt\\
+                                  &   & \nonterm{syntaxExpression}&
     \end{array}
   \]
   \caption{Expression concrete syntax}
@@ -154,6 +179,7 @@ designates an anonymous functional value in the form of a closure.
 Expression \lstinline|skip| can be used to designate a no-value when no action is needed (for example, in the body of unit which contains only declarations).
 
 \subsection{Arrays, Lists, and S-expressions}
+\label{sec:composite}
 
 \begin{figure}[h]
   \[
@@ -168,6 +194,16 @@ Expression \lstinline|skip| can be used to designate a no-value when no action i
 \end{figure}
 
 There are three forms of expressions to specify composite values: arrays, lists and S-expressions (see Fig.~\ref{composite_expressions}).
+Each evaluation of such an expression creates a fresh value. An array "\lstinline|[$e_1$, $\dots$, $e_k$]|" has $k$ elements. An
+S-expression "\lstinline|$C$ ($e_1$, $\dots$, $e_k$)|" has the tag $C$ and $k$ arguments; "\lstinline|$C$|" alone is an S-expression without
+arguments. The elements of arrays and the arguments of S-expressions can be assigned (see Section~\ref{sec:expressions}).
+
+Lists are represented by S-expressions: the empty list "\lstinline|{}|" is the integer 0, and a non-empty list is an S-expression with two
+arguments, the head and the tail, and with an internal tag which can not be written in a program. The built-in operator "\lstinline|$h$ : $t$|"
+(see Fig.~\ref{builtin_infixes}) creates a list with the head $h$ and the tail $t$, and "\lstinline|{$e_1$, $\dots$, $e_k$}|" is the same as
+"\lstinline|$e_1$ : $\dots$ : $e_k$ : {}|". This representation can be observed: for example, "\lstinline|{}|" is matched by the pattern
+"\lstinline|#val|", and a non-empty list by "\lstinline|#sexp|"; "\lstinline|{} == 0|" is 1, and the length of a non-empty list (as
+delivered by the function "\lstinline|length|", see Section~\ref{sec:std}) is 2.
 
 \FloatBarrier
 
@@ -217,11 +253,11 @@ the same nesting level associate to the right.
   \label{if_expression}
 \end{figure}
 
-Conditional expression branches the control depending in the value of a certain expression; the value zero is treated as falsity, nonzero as truth. An
+Conditional expression branches the control depending on the value of a certain expression; the value zero is treated as falsity, nonzero as truth. An
 extended form
 
 \begin{lstlisting}
-    if $\;c_1\;$ then $\;e1\;$
+    if $\;c_1\;$ then $\;e_1\;$
     elif $\;c_2\;$ then $\;e_2\;$
     ...
     else $\;e_{k+1}\;$
@@ -231,11 +267,11 @@ extended form
 is equivalent to a nested form
 
 \begin{lstlisting}
-    if $\;c_1\;$ then $\;e1\;$
+    if $\;c_1\;$ then $\;e_1\;$
     else if $\;c_2\;$ then $\;e_2\;$
     ...
     else $\;e_{k+1}\;$
-    fi
+    fi ... fi
 \end{lstlisting}
 
 \FloatBarrier
@@ -248,7 +284,7 @@ is equivalent to a nested form
       \defterm{whileDoExpression}  & : & \term{while}\s\nonterm{expression}\s\term{do}\s\nonterm{scopeExpression}\s\term{od}\\
       \defterm{doWhileExpression} & : & \term{do}\s\nonterm{scopeExpression}\s\term{while}\s\nonterm{expression}\s\term{od}\\
       \defterm{forExpression}    & : & \term{for}\s\nonterm{scopeExpression}\s\term{,}\s\nonterm{expression}\s\term{,}\s\nonterm{expression}\\
-                                 &   & \term{do}\nonterm{scopeExpresssion}\s\term{od}
+                                 &   & \term{do}\s\nonterm{scopeExpression}\s\term{od}
     \end{array}
   \]
   \caption{Loop expressions concrete syntax}
@@ -257,8 +293,7 @@ is equivalent to a nested form
 
 There are three forms of loop expressions~--- "\lstinline|while$\dots$do$\dots$od|", "\lstinline|do$\dots$while$\dots$od|", and "\lstinline|for$\dots$|", among
 which "\lstinline|while$\dots$do$\dots$od|" is the basic one (see Fig.~\ref{loop_expression}). In "\lstinline|while$\dots$do$\dots$od|" expression the evaluation
-of the body is repeated as long as the evaluation of condition provides a non-zero value. The condition is evaluated before the body on each iteration of the loop,
-and the body is evaluated in the context of condition evaluation results.
+of the body is repeated as long as the evaluation of condition provides a non-zero value. The condition is evaluated before the body on each iteration of the loop.
 
 The construct "\lstinline|do $\;e\;$ while $\;c\;$ od|" is derived and operationally equivalent to
 
@@ -269,7 +304,7 @@ The construct "\lstinline|do $\;e\;$ while $\;c\;$ od|" is derived and operation
 However, the top-level local declarations in the body of "\lstinline|do$\dots$while$\dots$od|"-loop are visible in the condition expression:
 
 \begin{lstlisting}
-    do var x = read () while x od
+    do var x = read (); while x od
 \end{lstlisting}
 
 
@@ -279,7 +314,7 @@ The construct "\lstinline|for $\;i\;$, $\;c\;$, $\;s\;$ do $\;e\;$ od|" is also 
     $i\;$; while $\;c\;$ do $\;e\;$; $\;s\;$ od
 \end{lstlisting}
 
-However, the top-level local definitions of the the first expression ("$i$") are visible in the rest of the construct:
+However, the top-level local definitions of the first expression ("$i$") are visible in the rest of the construct:
 
 \begin{lstlisting}
     for var i; i := 0, i < 10, i := i + 1 do write (i) od
@@ -319,7 +354,7 @@ However, the top-level local definitions of the the first expression ("$i$") are
   \label{pattern}
 \end{figure}
 
-Pattern matching is introduced into the language by the mean of \emph{case-expression} (see Fig.~\ref{case_expression}). A case-expression
+Pattern matching is introduced into the language by means of \emph{case-expression} (see Fig.~\ref{case_expression}). A case-expression
 evaluates an expression, called \emph{scrutinee}, and performs branching depending on its structure. This structure is specified by
 means of \emph{patterns} (see Fig.~\ref{pattern}). If succeeded, a matching against a pattern delivers a
 set of bindings~--- variables with their bindings to the (sub)values of the scrutinee.
@@ -336,16 +371,17 @@ The semantics of patterns is as follows:
 \item array and list patterns match arrays and lists of the specified length with each element matched with
   corresponding subpattern;
 \item an identifier matches every value and binds itself to that value in the corresponding branch of
-  case-expression (see below);
+  case-expression (see below); such an identifier is an ordinary variable of the branch: it can be assigned, which does not
+  affect the scrutinee;
 \item a "\lstinline|$x$@$p$|"-pattern matches what pattern $p$ matches, and additionally binds the
   matched value to the identifier $x$;
 \item constant patterns match corresponding constants;
 \item six "\lstinline|#|"-patterns match values of corresponding shapes (reference values (\lstinline|box|), primitive values (\lstinline|val|),
-  strings (\lstinline|str|), arrays, S-expressions or closures (\lstinline|fun|)) regardless their content;
+  strings (\lstinline|str|), arrays, S-expressions or closures (\lstinline|fun|)) regardless of their content;
   \item round brackets can be used for grouping.
 \end{itemize}
 
-All identifiers, occurred in a pattern, have to be pairwise distinct.
+All identifiers occurring in a pattern have to be pairwise distinct.
 
 The matching against patterns in case-expression is performed deterministically in a top-down manner: a pattern
 is matched against only if all previous matchings were unsuccessful. If no matching pattern is found, the execution
