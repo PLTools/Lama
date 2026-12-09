@@ -79,16 +79,11 @@ void __post_gc_subst () {}
 
 # define TO_DATA(x) ((data*)((char*)(x)-sizeof(int)))
 # define TO_SEXP(x) ((sexp*)((char*)(x)-2*sizeof(int)))
-# ifdef DEBUG_PRINT // GET_SEXP_TAG is necessary for printing from space
-# define GET_SEXP_TAG(x) (LEN(x))
-#endif
 
-// the tag of the S-expression x, the hash of its constructor name
-# ifndef DEBUG_PRINT
-# define SEXP_TAG_OF(x) (TO_SEXP(x)->tag)
-# else
-# define SEXP_TAG_OF(x) (GET_SEXP_TAG(TO_SEXP(x)->tag))
-# endif
+// the tag of the S-expression x, the word before its header: the address of the name of its
+// constructor, as in the shared runtime (see lama_tag in its runtime.h), at the same address for
+// the same name in the whole program
+# define SEXP_TAG_OF(x) ((const char *) TO_SEXP(x)->tag)
 
 # define UNBOXED(x)  (((int) (x)) &  0x0001)
 # define UNBOX(x)    (((int) (x)) >> 1)
@@ -209,7 +204,13 @@ extern void* alloc    (size_t);
 extern void* Bsexp    (int n, ...);
 extern int   LtagHash (char*);
 extern void* LmakeString (int length);
-static int   lama_tag_hash (const char *s);
+static int   compare_tags (const char *a, const char *b);
+
+// The tag of the lists: a weak and hidden definition of the symbol cons.tag, as each unit of the
+// program that makes or matches a list has; lama_cons_tag is the address of the one that the linker
+// keeps, which is also that of the lists of the program (as in the shared runtime)
+__attribute__((weak, visibility("hidden")))
+const char lama_cons_tag[] __asm__ ("cons.tag") = "cons";
 
 void *global_sysargs;
 
@@ -250,7 +251,7 @@ extern int LcompareTags (void *p, void *q) {
   qd = TO_DATA(q);
 
   if (TAG(pd->tag) == SEXP_TAG && TAG(qd->tag) == SEXP_TAG) {
-    return box_diff (SEXP_TAG_OF(p), SEXP_TAG_OF(q));
+    return BOX(compare_tags (SEXP_TAG_OF(p), SEXP_TAG_OF(q)));
   }
   else failure ("not a sexpr in compareTags: %d, %d\n", TAG(pd->tag), TAG(qd->tag));
 
@@ -274,11 +275,7 @@ void* Ls__Infix_58 (void *p, void *q) {
   pop_extra_root(&p);
 
   d = &(r->contents);
-#ifndef DEBUG_PRINT
-  r->tag = UNBOX(lama_tag_hash ("cons"));
-#else
-  r->tag = SEXP_TAG | (UNBOX(lama_tag_hash ("cons")) << 3);
-#endif
+  r->tag = (int) lama_cons_tag;
   d->tag = SEXP_TAG | (2 << 3);
   ((int*) d->contents)[0] = (int) p;
   ((int*) d->contents)[1] = (int) q;
@@ -408,69 +405,33 @@ extern int Llength (void *p) {
   return BOX(LEN(a->tag));
 }
 
-static char* chars = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'";
+// The characters of the names of the tags, those of the identifiers of Lama, in the order in which
+// compare orders the names of the same length (see compare_tags)
+static const char tag_chars[] = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'";
 
-extern char* de_hash (int);
+// the place of the character c in tag_chars; another character comes after them, by its code
+static int tag_char_rank (char c) {
+  const char *p = c ? strchr (tag_chars, c) : NULL;
 
-// the tag hash of a C string
-static int lama_tag_hash (const char *s) {
-  const char *p;
-  int         h = 0, limit = 0;
-
-  p = s;
-
-  while (*p && limit++ <= 4) {
-    char *q = chars;
-    int pos = 0;
-
-    for (; *q && *q != *p; q++, pos++);
-
-    if (*q) h = (h << 6) | pos;
-    else failure ("tagHash: character not found: %c\n", *p);
-
-    p++;
-  }
-
-  if (strncmp (s, de_hash (h), 5) != 0) {
-    failure ("%s <-> %s\n", s, de_hash(h));
-  }
-
-  return BOX(h);
+  return p ? p - tag_chars : (int) (sizeof (tag_chars) - 1) + (unsigned char) c;
 }
 
-extern int LtagHash (char *s) {
-  ASSERT_STRING("tagHash", s);
+// The order of the tags a and b, which compare and compareTags give, as in the shared runtime: 0
+// for the same tag; otherwise the shorter name comes first, and of two names of the same length the
+// one with the lesser character at the first place where they differ, in the order of tag_chars.
+// The result is the difference of the lengths or of the places of the characters. Two tags are
+// equal only at the same address: two strings with the same name, which the program does not have,
+// would be ordered by their addresses
+static int compare_tags (const char *a, const char *b) {
+  if (a == b) return 0;
 
-  return lama_tag_hash (s);
-}
+  int la = strlen (a), lb = strlen (b), i;
 
-char* de_hash (int n) {
-  //  static char *chars = (char*) BOX (NULL);
-  static char buf[6] = {0,0,0,0,0,0};
-  char *p = (char *) BOX (NULL);
-  p = &buf[5];
-
-#ifdef DEBUG_PRINT
-  indent++; print_indent ();
-  printf ("de_hash: tag: %d\n", n); fflush (stdout);
-#endif
-
-  *p-- = 0;
-
-  while (n != 0) {
-#ifdef DEBUG_PRINT
-    print_indent ();
-    printf ("char: %c\n", chars [n & 0x003F]); fflush (stdout);
-#endif
-    *p-- = chars [n & 0x003F];
-    n = n >> 6;
-  }
-
-#ifdef DEBUG_PRINT
-  indent--;
-#endif
-
-  return ++p;
+  if (la != lb) return la - lb;
+  for (i = 0; i < la && a[i] == b[i]; i++)
+    ;
+  if (i == la) return a < b ? -1 : 1;
+  return tag_char_rank (a[i]) - tag_char_rank (b[i]);
 }
 
 typedef struct {
@@ -556,14 +517,8 @@ static void *stringBufToLama (void) {
 
 int is_valid_heap_pointer (void *p);
 
-// The lists, as in the shared runtime: S-expressions tagged "cons" with two fields, the head and the
-// tail, which end with the empty list, the integer 0
-static int cons_tag_cache;
-
-static int cons_tag (void) {
-  if (cons_tag_cache == 0) cons_tag_cache = UNBOX(lama_tag_hash ("cons"));
-  return cons_tag_cache;
-}
+// The lists, as in the shared runtime: S-expressions tagged "cons" (lama_cons_tag) with two fields,
+// the head and the tail, which end with the empty list, the integer 0
 
 // the number of fields of p if p is an S-expression tagged "cons", -1 otherwise
 static int cons_fields (void *p) {
@@ -571,7 +526,7 @@ static int cons_fields (void *p) {
 
   sexp *s = TO_SEXP(p);
 
-  if (TAG(s->contents.tag) != SEXP_TAG || SEXP_TAG_OF(p) != cons_tag ()) return -1;
+  if (TAG(s->contents.tag) != SEXP_TAG || SEXP_TAG_OF(p) != lama_cons_tag) return -1;
 
   return LEN(s->contents.tag);
 }
@@ -695,7 +650,7 @@ static void printValue (void *p) {
         }
         if (fields == NULL) printStringBuf ("}");
       } else {
-        printStringBuf ("%s", de_hash (SEXP_TAG_OF(p)));
+        appendStringBuf (SEXP_TAG_OF(p), strlen (SEXP_TAG_OF(p)));
         if (n) {
           printStringBuf (" (");
           fields = (int*) p;
@@ -740,7 +695,7 @@ static void stringcat (void *p) {
       if (is_proper_list (p)) {
         for (void *cell = p; cons_fields (cell) == 2; cell = cons_tail (cell)) stringcat (cons_head (cell));
       }
-      else printStringBuf ("*** non-list data_header: %s ***", de_hash (SEXP_TAG_OF(p)));
+      else printStringBuf ("*** non-list data_header: %s ***", SEXP_TAG_OF(p));
       break;
 
     default:
@@ -1020,6 +975,23 @@ static unsigned hash_finish (unsigned h) {
   return h;
 }
 
+// The hash of the name of a tag, of its n bytes, appended one at a time, and finished, as in the
+// shared runtime: it depends on the name only, not on the address of the tag
+static unsigned tag_name_hash (const char *name, size_t n) {
+  unsigned h = 0;
+
+  for (size_t i = 0; i < n; i++) h = HASH_APPEND(h, (unsigned char) name[i]);
+  return hash_finish (h);
+}
+
+// tagHash (s): the hash of the name s of a tag, of all its bytes, which hash takes into that of an
+// S-expression with this tag (here in 22 bits, as hash gives its result)
+extern int LtagHash (char *s) {
+  ASSERT_STRING("tagHash", s);
+
+  return BOX(0x3fffff & tag_name_hash (s, LEN(TO_DATA(s)->tag)));
+}
+
 static unsigned inner_hash (int depth, unsigned acc, void *p) {
   if (depth > HASH_DEPTH) return acc;
 
@@ -1053,7 +1025,8 @@ static unsigned inner_hash (int depth, unsigned acc, void *p) {
       break;
 
     case SEXP_TAG:
-      acc = HASH_APPEND(acc, SEXP_TAG_OF(p));
+      // the name of the tag, not its address
+      acc = HASH_APPEND(acc, tag_name_hash (SEXP_TAG_OF(p), strlen (SEXP_TAG_OF(p))));
       i = 0;
       break;
 
@@ -1183,7 +1156,9 @@ extern int Lcompare (void *p, void *q) {
       break;
 
     case SEXP_TAG:
-      COMPARE_AND_RETURN (SEXP_TAG_OF(p), SEXP_TAG_OF(q));
+      // the names are compared only for different tags: the same tag costs one comparison
+      if (SEXP_TAG_OF(p) != SEXP_TAG_OF(q))
+        return BOX(compare_tags (SEXP_TAG_OF(p), SEXP_TAG_OF(q)));
       COMPARE_AND_RETURN (la, lb);
       i = 0;
       break;
@@ -1454,10 +1429,10 @@ extern void* Bsexp (int bn, ...) {
     ((int*)d->contents)[i] = ai;
   }
 
-  r->tag = UNBOX(va_arg(args, int));
+  // the tag, the address of its name, is not a value of Lama
+  r->tag = va_arg(args, int);
 
 #ifdef DEBUG_PRINT
-  r->tag = SEXP_TAG | ((r->tag) << 3);
   print_indent ();
   printf("Bsexp: ends\n"); fflush (stdout);
   indent--;
@@ -1476,12 +1451,7 @@ extern int Btag (void *d, int t, int n) {
   if (UNBOXED(d)) return BOX(0);
   else {
     r = TO_DATA(d);
-#ifndef DEBUG_PRINT
-    return BOX(TAG(r->tag) == SEXP_TAG && TO_SEXP(d)->tag == UNBOX(t) && LEN(r->tag) == UNBOX(n));
-#else
-    return BOX(TAG(r->tag) == SEXP_TAG &&
-               GET_SEXP_TAG(TO_SEXP(d)->tag) == UNBOX(t) && LEN(r->tag) == UNBOX(n));
-#endif
+    return BOX(TAG(r->tag) == SEXP_TAG && TO_SEXP(d)->tag == t && LEN(r->tag) == UNBOX(n));
   }
 }
 
@@ -2299,6 +2269,7 @@ extern size_t * gc_copy (size_t *obj) {
 #endif
       i = LEN(s->contents.tag);
       current += i + 2;
+      // the tag, the address of the name of the constructor, out of the heap, as it is
       *copy = s->tag;
       copy++;
       *copy = d->tag;
@@ -2563,7 +2534,7 @@ static void printFromSpace (void) {
     case SEXP_TAG:
       s = (sexp *) d;
       d = (data *) &(s->contents);
-      char * tag = de_hash (GET_SEXP_TAG(s->tag));
+      const char * tag = (const char *) s->tag;
       printf ("(=>%p): SEXP\n\ttag(%s) ", s->contents.contents, tag);
       len = LEN(d->tag);
       tmp = (s->contents.contents);

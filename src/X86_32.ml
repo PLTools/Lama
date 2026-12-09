@@ -215,9 +215,6 @@ let compile cmd env imports code =
   | _    -> failwith "unknown operator"
   in
   let box n = (n lsl 1) lor 1 in
-  (* the tag of the S-expressions with the constructor name t: the address of its symbol (see
-     X86_64.tag_symbol); the legacy runtime still takes the hash of its first 5 characters *)
-  let tag env t = if legacy then L (box (env#hash t)), env else env#tag t in
   let rec compile' env scode =
     let on_stack = function S _ -> true | _ -> false in
     let mov x s = if on_stack x && on_stack s then [Mov (x, eax); Mov (eax, s)] else [Mov (x, s)]  in
@@ -681,7 +678,7 @@ let compile cmd env imports code =
           | CALLC (n, tail) -> callc env n tail
 
           | SEXP (t, n) ->
-             let tag, env = tag env t in
+             let tag, env = env#tag t in
              let s, env = env#allocate in
              let env, code = call env ".sexp" (n+1) false in
              env, [Mov (tag, s)] @ code
@@ -699,7 +696,7 @@ let compile cmd env imports code =
              env, [Push x; Push y; Pop x; Pop y]
 
           | TAG (t, n) ->
-             let tag, env = tag env t in
+             let tag, env = env#tag t in
              let s1, env = env#allocate in
              let s2, env = env#allocate in
              let env, code = call env ".tag" 3 false in
@@ -747,7 +744,6 @@ module M = Map.Make (String)
 
 (* Environment implementation *)
 class env prg topname debug =
-  let chars          = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'" in
   (* let make_assoc l i = List.combine l (List.init (List.length l) (fun x -> x + i)) in *)
   (* let rec assoc  x   = function [] -> raise Not_found | l :: ls -> try List.assoc x l with Not_found -> assoc x ls in *)
   object (self)
@@ -944,14 +940,6 @@ class env prg topname debug =
 
     (* peeks two topmost values from the stack (the stack itself does not change) *)
     method peek2 = let x::y::_ = stack in x, y
-
-    (* tag hash: gets a hash for a string tag *)
-    method hash tag =
-      let h = Stdlib.ref 0 in
-      for i = 0 to min (String.length tag - 1) 4 do
-        h := (!h lsl 6) lor (String.index chars tag.[i])
-      done;
-      !h
 
     (* registers a variable in the environment *)
     method variable x =
