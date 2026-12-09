@@ -161,8 +161,6 @@ void failure (char *s, ...) {
   vfailure (s, args);
 }
 
-static void fix_unboxed (char *s, va_list va);
-
 # define ASSERT_BOXED(memo, x)               \
   do if (UNBOXED(x)) failure ("boxed value expected in %s\n", memo); while (0)
 # define ASSERT_UNBOXED(memo, x)             \
@@ -187,15 +185,15 @@ typedef struct {
   data contents;
 } sexp;
 
-// the variadic arguments are unboxed as for failure; returns 0, as in the shared runtime
-int Lassert (void *f, char *s, ...) {
+// assert (n, fmt, ...): called through Lassert in gc_runtime.s, which untags the variadic arguments,
+// as for printf; returns 0, as in the shared runtime
+extern int Bassert (void *f, char *s, ...) {
   if (!UNBOX(f)) {
     va_list args;
 
     ASSERT_STRING("assert:2", s);
-    va_start    (args, s);
-    fix_unboxed (s, args);
-    vfailure    (s, args);
+    va_start (args, s);
+    vfailure (s, args);
   }
 
   return BOX(0);
@@ -1515,42 +1513,16 @@ extern void* Bsta (void *v, int i, void *x) {
   return v;
 }
 
-static void fix_unboxed (char *s, va_list va) {
-  size_t *p = (size_t*)va;
-  int i = 0;
+// The variadic functions printf, fprintf, sprintf, failure and assert are called through the wrappers
+// Lprintf, ... in gc_runtime.s, which pass them a copy of their arguments with the integers among the
+// variadic ones untagged
 
-  while (*s) {
-    if (*s == '%') {
-      /* "%%" prints a '%' and takes no argument: the words after the arguments are the caller's */
-      if (s[1] == '%') {
-        s += 2;
-        continue;
-      }
-      /* a '*' width or precision takes an argument, before that of the conversion; the
-         conversion ends with its letter */
-      for (s++; *s && !((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')); s++)
-        if (*s == '*') {
-          if (UNBOXED (p[i])) p[i] = UNBOX(p[i]);
-          i++;
-        }
-      size_t n = p [i];
-      if (UNBOXED (n)) {
-	p[i] = UNBOX(n);
-      }
-      i++;
-      if (!*s) break;
-    }
-    s++;
-  }
-}
-
-extern void Lfailure (char *s, ...) {
+extern void Bfailure (char *s, ...) {
   va_list args;
 
   ASSERT_STRING("failure:1", s);
-  va_start    (args, s);
-  fix_unboxed (s, args);
-  vfailure    (s, args);
+  va_start (args, s);
+  vfailure (s, args);
 }
 
 extern void Bmatch_failure (void *v, char *fname, int line, int col) {
@@ -1612,24 +1584,24 @@ extern void* /*Lstrcat*/ Li__Infix_4343 (void *a, void *b) {
   return d->contents;
 }
 
-extern void* Lsprintf (char * fmt, ...) {
+// the arguments are used before the result is allocated
+extern void* Bsprintf (char * fmt, ...) {
   va_list args;
   void *s;
 
   ASSERT_STRING("sprintf:1", fmt);
 
   va_start (args, fmt);
-  fix_unboxed (fmt, args);
 
   createStringBuf ();
 
   vprintStringBuf (fmt, args);
 
+  va_end (args);
+
   __pre_gc ();
 
-  push_extra_root ((void**)&fmt);
   s = stringBufToLama ();
-  pop_extra_root ((void**)&fmt);
 
   __post_gc ();
 
@@ -1664,33 +1636,35 @@ extern int Lsystem (char *cmd) {
 
 // printf, fprintf, fclose and fwrite return 0, as write does, and as in the shared runtime: every
 // call in Lama has a value
-extern int Lfprintf (FILE *f, char *s, ...) {
-  va_list args = (va_list) BOX (NULL);
+extern int Bfprintf (FILE *f, char *s, ...) {
+  va_list args;
 
   ASSERT_BOXED("fprintf:1", f);
   ASSERT_STRING("fprintf:2", s);
 
-  va_start    (args, s);
-  fix_unboxed (s, args);
+  va_start (args, s);
 
   if (vfprintf (f, s, args) < 0) {
     failure ("fprintf (...): %s\n", strerror (errno));
   }
 
+  va_end (args);
+
   return BOX(0);
 }
 
-extern int Lprintf (char *s, ...) {
-  va_list args = (va_list) BOX (NULL);
+extern int Bprintf (char *s, ...) {
+  va_list args;
 
   ASSERT_STRING("printf:1", s);
 
-  va_start    (args, s);
-  fix_unboxed (s, args);
+  va_start (args, s);
 
   if (vprintf (s, args) < 0) {
     failure ("printf (...): %s\n", strerror (errno));
   }
+
+  va_end (args);
 
   fflush (stdout);
 
@@ -2265,7 +2239,7 @@ extern void __init (void) {
 
 static void* gc (size_t size) {
   if (! enable_GC) {
-    Lfailure ("GC disabled");
+    failure ("GC disabled\n");
   }
 
   current = to_space.begin;
