@@ -1,0 +1,3 @@
+var f = length;
+write (f ("ab"));
+write (f ("ab", 1))

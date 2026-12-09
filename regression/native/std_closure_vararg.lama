@@ -1,0 +1,4 @@
+var p = printf, f = failure;
+p ("%d %s\n", 1, "two");
+p ("three\n");
+f ("%d %s\n", 4, "five")

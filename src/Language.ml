@@ -213,6 +213,14 @@ module Builtin =
     let bindings () = List.map (fun name -> name, Value.Builtin name) list
     let names       = List.map (fun name -> name, FVal) list
 
+    (* The numbers of the arguments of the functions of Std that the interpreters implement, as the
+       interface of the runtime (Std.i) gives them: a call with another number fails, as in the
+       compiled program *)
+    let arity = function
+    | "read"                       -> Some 0
+    | "write" | "length" | "string" -> Some 1
+    | _                            -> None
+
     (* A line of the input as an integer, as the runtime reads it: an optional sign and digits, in the
        range of the integers (that of OCaml, as on x86-64) *)
     let read_int o line =
@@ -320,6 +328,14 @@ module State =
       | I                       -> report_error "uninitialized state"
       | G (_, s)                -> s x
       | L (scope, s, enclosing) -> if in_scope x scope then s x else eval enclosing x
+
+    (* Whether a name designates a function (a function of the program or a builtin), not a variable
+       which may hold one *)
+    let rec is_function s x =
+      match s with
+      | I                       -> false
+      | G (scope, _)            -> (try FVal = List.assoc x scope with Not_found -> false)
+      | L (scope, _, enclosing) -> if in_scope x scope then FVal = List.assoc x scope else is_function enclosing x
 
     (* Drops a scope *)
     let leave st st' =
@@ -611,6 +627,8 @@ module Expr =
           | Var name ->
              (match State.eval st name with
               | Value.FunRef (_, fargs, _, _) -> check_call_arity name ~expected:(List.length fargs) ~actual:(List.length args)
+              | Value.Builtin b when State.is_function st name ->
+                 Option.iter (fun expected -> check_call_arity name ~expected ~actual:(List.length args)) (Builtin.arity b)
               | _ -> ())
           | _ -> ());
          eval conf k (schedule_list (f :: args @ [Intrinsic (fun (st, i, o, vs) ->
@@ -619,6 +637,9 @@ module Expr =
             | f :: es ->
               (match f with
               | Value.Builtin name ->
+                  (match Builtin.arity name with
+                   | Some n when n <> List.length es -> Fail.arity o (Some name) ~expected:n ~actual:(List.length es)
+                   | _ -> ());
                   Builtin.eval (st, i, o, vs') es name
               | Value.Closure (name, args, body, closure) ->
                   if List.length args <> List.length es then
@@ -1343,10 +1364,14 @@ module Interface =
         ) ifxs;
       Buffer.contents buf
 
-    (* Read an interface file *)
+    (* Read an interface file. A function may have the number of its arguments after its name
+       (F,length,1;), as the interface of the runtime, Std.i, gives them for its functions that
+       are not variadic; the compiler checks the calls of such a function as those of a function of
+       the unit. The interfaces of the units of Lama, which gen writes, do not give them: a call of
+       a function of another unit is checked when it runs *)
     let [@ocaml.warning "-26"] read fname =
       let ostap (
-              funspec: "F" "," i:IDENT ";" {`Fun i};
+              funspec: "F" "," i:IDENT n:(-"," ARITY)? ";" {`Fun (i, n)};
               varspec: "V" "," i:IDENT ";" {`Variable i};
               import : "I" "," i:IDENT ";" {`Import i};
               infix  : a:ass "," op:STRING "," l:loc ";" {`Infix (a, op, l)};
@@ -1358,13 +1383,16 @@ module Interface =
       in
       try
         let s = Util.read fname in
-        (match Util.parse (object
+        (match Util.parse (object (self)
                              inherit Matcher.t s
                              (* the names as gen writes them: a quote in an identifier is a dollar
                                 sign in the name of its definition, as in the assembly code and in
                                 the bytecode (see run_parser); the name of a unit is kept as it is *)
                              inherit Util.Lexers.genericIdent "[a-zA-Z][a-zA-Z_0-9$']*" "identifier" [] s as ident
                              method getIDENT : 'b. (String.t -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result = ident#getIdent
+                             method getARITY : 'b. (int -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
+                               fun k -> self#regexp "number of arguments" "[0-9][0-9]?[0-9]?"
+                                          (fun (m, _) s -> k (int_of_string m) s)
                              inherit Util.Lexers.string s
                              inherit Util.Lexers.skip  [Matcher.Skip.whitespaces " \t\n"] s
                            end)
@@ -1402,7 +1430,7 @@ let check_public_definitions cmd imports defs =
     List.concat_map
       (fun import ->
         List.filter_map
-          (function `Fun name | `Variable name -> Some (name, import) | _ -> None)
+          (function `Fun (name, _) | `Variable name -> Some (name, import) | _ -> None)
           (snd (Interface.find import cmd#get_include_paths)))
       imports
   in
