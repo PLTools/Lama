@@ -2,7 +2,8 @@ The interpreters, -i (of the source) and -s (the stack machine), behave as the c
 
 The interpreter of the source checks a program as the compiler does before it runs it: a name
 defined twice in a scope (variables, functions, parameters, the names of a pattern) is an error in
-every mode, reported before linking (so the x86-32 targets need no runtime of their own here):
+every mode, reported at the second definition, before linking (so the x86-32 targets need no runtime
+of their own here):
 
   $ compile () {
   >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime $1.lama -o $1; echo "x64: $?"
@@ -19,17 +20,17 @@ every mode, reported before linking (so the x86-32 targets need no runtime of th
   > write (1)
   > EOF
   $ compile dup_var_fun
-  Error: name "x" is already defined in the scope at dup_var_fun.lama:1:5
+  Error: name "x" is already defined in the scope at dup_var_fun.lama:2:5
   x64: 255
-  Error: name "x" is already defined in the scope at dup_var_fun.lama:1:5
+  Error: name "x" is already defined in the scope at dup_var_fun.lama:2:5
   x32: 255
-  Error: name "x" is already defined in the scope at dup_var_fun.lama:1:5
+  Error: name "x" is already defined in the scope at dup_var_fun.lama:2:5
   x32-legacy: 255
-  Error: name "x" is already defined in the scope at dup_var_fun.lama:1:5
+  Error: name "x" is already defined in the scope at dup_var_fun.lama:2:5
   -b: 255
-  Error: name "x" is already defined in the scope at dup_var_fun.lama:1:5
+  Error: name "x" is already defined in the scope at dup_var_fun.lama:2:5
   -s: 255
-  Error: name "x" is already defined in the scope at dup_var_fun.lama:1:5
+  Error: name "x" is already defined in the scope at dup_var_fun.lama:2:5
   -i: 255
   $ cat > dup_vars.lama <<'EOF'
   > var x = 1;
@@ -37,17 +38,17 @@ every mode, reported before linking (so the x86-32 targets need no runtime of th
   > write (x)
   > EOF
   $ compile dup_vars
-  Error: name "x" is already defined in the scope at dup_vars.lama:1:5
+  Error: name "x" is already defined in the scope at dup_vars.lama:2:5
   x64: 255
-  Error: name "x" is already defined in the scope at dup_vars.lama:1:5
+  Error: name "x" is already defined in the scope at dup_vars.lama:2:5
   x32: 255
-  Error: name "x" is already defined in the scope at dup_vars.lama:1:5
+  Error: name "x" is already defined in the scope at dup_vars.lama:2:5
   x32-legacy: 255
-  Error: name "x" is already defined in the scope at dup_vars.lama:1:5
+  Error: name "x" is already defined in the scope at dup_vars.lama:2:5
   -b: 255
-  Error: name "x" is already defined in the scope at dup_vars.lama:1:5
+  Error: name "x" is already defined in the scope at dup_vars.lama:2:5
   -s: 255
-  Error: name "x" is already defined in the scope at dup_vars.lama:1:5
+  Error: name "x" is already defined in the scope at dup_vars.lama:2:5
   -i: 255
   $ cat > dup_funs.lama <<'EOF'
   > fun f () { 1 }
@@ -55,17 +56,17 @@ every mode, reported before linking (so the x86-32 targets need no runtime of th
   > write (f ())
   > EOF
   $ compile dup_funs
-  Error: name "f" is already defined in the scope at dup_funs.lama:1:5
+  Error: name "f" is already defined in the scope at dup_funs.lama:2:5
   x64: 255
-  Error: name "f" is already defined in the scope at dup_funs.lama:1:5
+  Error: name "f" is already defined in the scope at dup_funs.lama:2:5
   x32: 255
-  Error: name "f" is already defined in the scope at dup_funs.lama:1:5
+  Error: name "f" is already defined in the scope at dup_funs.lama:2:5
   x32-legacy: 255
-  Error: name "f" is already defined in the scope at dup_funs.lama:1:5
+  Error: name "f" is already defined in the scope at dup_funs.lama:2:5
   -b: 255
-  Error: name "f" is already defined in the scope at dup_funs.lama:1:5
+  Error: name "f" is already defined in the scope at dup_funs.lama:2:5
   -s: 255
-  Error: name "f" is already defined in the scope at dup_funs.lama:1:5
+  Error: name "f" is already defined in the scope at dup_funs.lama:2:5
   -i: 255
   $ cat > dup_params.lama <<'EOF'
   > fun f (x, x) { x }
@@ -84,21 +85,42 @@ every mode, reported before linking (so the x86-32 targets need no runtime of th
   -s: 255
   Error: name "x" is already defined in the scope at dup_params.lama:1:11
   -i: 255
+  $ cat > dup_local.lama <<'EOF'
+  > fun f () {
+  >   var y = 1;
+  >   fun y () { 2 }
+  >   y
+  > }
+  > write (1)
+  > EOF
+  $ compile dup_local
+  Error: name "y" is already defined in the scope at dup_local.lama:3:7
+  x64: 255
+  Error: name "y" is already defined in the scope at dup_local.lama:3:7
+  x32: 255
+  Error: name "y" is already defined in the scope at dup_local.lama:3:7
+  x32-legacy: 255
+  Error: name "y" is already defined in the scope at dup_local.lama:3:7
+  -b: 255
+  Error: name "y" is already defined in the scope at dup_local.lama:3:7
+  -s: 255
+  Error: name "y" is already defined in the scope at dup_local.lama:3:7
+  -i: 255
   $ cat > dup_pattern.lama <<'EOF'
   > write (case [1, 2] of [x, x] -> x esac)
   > EOF
   $ compile dup_pattern
-  Error: name "x" is already defined in the scope at dup_pattern.lama:1:24
+  Error: name "x" is already defined in the scope at dup_pattern.lama:1:27
   x64: 255
-  Error: name "x" is already defined in the scope at dup_pattern.lama:1:24
+  Error: name "x" is already defined in the scope at dup_pattern.lama:1:27
   x32: 255
-  Error: name "x" is already defined in the scope at dup_pattern.lama:1:24
+  Error: name "x" is already defined in the scope at dup_pattern.lama:1:27
   x32-legacy: 255
-  Error: name "x" is already defined in the scope at dup_pattern.lama:1:24
+  Error: name "x" is already defined in the scope at dup_pattern.lama:1:27
   -b: 255
-  Error: name "x" is already defined in the scope at dup_pattern.lama:1:24
+  Error: name "x" is already defined in the scope at dup_pattern.lama:1:27
   -s: 255
-  Error: name "x" is already defined in the scope at dup_pattern.lama:1:24
+  Error: name "x" is already defined in the scope at dup_pattern.lama:1:27
   -i: 255
 
 The compile-time errors in code that never runs are reported too, before the program runs: a call

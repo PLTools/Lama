@@ -48,13 +48,13 @@ mode:
   > write (1)
   > EOF
   $ all twice
-  Error: name "a'" is already defined in the scope at twice.lama:1:5
+  Error: name "a'" is already defined in the scope at twice.lama:1:9
   -i: 255
-  Error: name "a'" is already defined in the scope at twice.lama:1:5
+  Error: name "a'" is already defined in the scope at twice.lama:1:9
   -s: 255
-  Error: name "a'" is already defined in the scope at twice.lama:1:5
+  Error: name "a'" is already defined in the scope at twice.lama:1:9
   -b: 255
-  Error: name "a'" is already defined in the scope at twice.lama:1:5
+  Error: name "a'" is already defined in the scope at twice.lama:1:9
   -c: 255
   $ cat > extinit.lama <<'EOF'
   > external x' = 1;
