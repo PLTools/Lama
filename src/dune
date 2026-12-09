@@ -45,7 +45,7 @@
 
 (library
  (name liba)
- (modules Language Pprinter stdpath version X86_32 X86_64 SM Options)
+ (modules Language stdpath version X86_32 X86_64 SM Options)
  (libraries GT ostap posix-uname)
  (flags
   (:standard
@@ -63,7 +63,6 @@
    ((action
      (run %{project_root}/src/pp5+gt+plugins+ostap+dump.exe %{input-file}))
     Language
-    Pprinter
     X86_32
     stdpath
     version)))
