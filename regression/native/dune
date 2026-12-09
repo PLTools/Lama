@@ -235,3 +235,13 @@
   ../../stdlib/x32/List.o
   ../../stdlib/x32-legacy/List.i
   ../../stdlib/x32-legacy/List.o))
+
+(cram
+ (applies_to vararg_closures_linux)
+ (enabled_if (= %{system} "linux"))
+ (deps
+  ../../virtual_machine/lama.exe
+  ../../runtime/x32/runtime.a
+  ../../runtime/x32/Std.i
+  ../../runtime32/runtime.a
+  ../../runtime32/Std.i))

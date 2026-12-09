@@ -16,6 +16,9 @@ typedef struct {
   // the number of the arguments of the function, as the interface of the
   // runtime (Std.i) gives it; -1 if it gives none (a variadic function)
   int arity;
+  // the name of a variadic function, for the failure of a call with fewer
+  // arguments than fixed_args; NULL for the others
+  const char *variadic_name;
 } ffi_resolved;
 
 typedef struct ffi_call_table ffi_call_table;

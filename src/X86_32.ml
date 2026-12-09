@@ -359,8 +359,8 @@ let compile cmd env imports code =
              let asm_name, env =
                let asm_name = env#asm_name name in
                match List.assoc_opt name runtime_arities with
-               | Some n when env#is_external asm_name && closure = [] ->
-                   X86_64.closure_stub_label asm_name, env#closure_stub asm_name name n
+               | Some arity when env#is_external asm_name && closure = [] ->
+                   X86_64.closure_stub_label asm_name, env#closure_stub asm_name name arity
                | _ ->
                    if legacy then asm_name, env
                    else X86_64.closure_entry ~is_extern:(env#is_external asm_name) asm_name, env
@@ -777,7 +777,7 @@ class env prg topname =
     method is_external name = S.mem name externs
 
     (* the functions of the runtime whose closures the unit makes, see X86_64.closure_stubs *)
-    val closure_stubs : (string * string * int) list = []
+    val closure_stubs : (string * string * [ `Exactly of int | `At_least of int ]) list = []
 
     method closure_stub asm_name name n =
       if List.exists (fun (f, _, _) -> f = asm_name) closure_stubs then self
@@ -965,8 +965,9 @@ class env prg topname =
    runtime takes the arguments of its functions one by one in every call *)
 let closure_stubs cmd env =
   List.fold_left
-    (fun (env, code) (asm_name, name, n) ->
-      let pattern, env = env#string X86_64.arity_failure_format in
+    (fun (env, code) (asm_name, name, arity) ->
+      let format, n, cond = X86_64.closure_arity_check arity in
+      let pattern, env = env#string format in
       let fname, env = env#string name in
       let stub = X86_64.closure_stub_label asm_name in
       let entry =
@@ -977,7 +978,7 @@ let closure_stubs cmd env =
       List.map (fun d -> Meta d) (X86_64.shared_symbol_directives Options.Linux stub) @
       [Label stub;
        Binop ("cmp", L n, ecx);
-       CJmp  ("e", entry);
+       CJmp  (cond, entry);
        Push  ecx;
        Push  (L n);
        Push  fname;

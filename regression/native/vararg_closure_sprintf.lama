@@ -1,0 +1,3 @@
+var s = sprintf;
+printf ("%s\n", s ("%d", 1));
+s ()

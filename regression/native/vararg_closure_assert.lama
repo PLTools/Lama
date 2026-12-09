@@ -1,0 +1,4 @@
+var a = assert;
+a (true, "never");
+printf ("one\n");
+a (false)

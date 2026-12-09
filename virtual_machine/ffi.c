@@ -156,6 +156,8 @@ size_t ffi_call_table_intern(ffi_call_table *table, const char *name) {
       .kind = kind,
       .fixed_args = fixed_args,
       .arity = lookup_arity(name),
+      // that of func_table, which lives as long as the program
+      .variadic_name = kind == FFI_VARIADIC ? meta->name : NULL,
   };
 
   da_append(*table, entry);
