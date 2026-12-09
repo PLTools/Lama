@@ -118,6 +118,24 @@ Operands: strings, tags, globals, external functions.
   Error: extfun.bc: at 0x0000000e: undefined function 'hello'
   [1]
 
+A call of a function of the runtime passes as many arguments as the interface of the runtime gives,
+or for a variadic function at least those before the variadic ones (the compiler checks a call
+against the interface it is given: a file compiled against another one, or written by hand, may
+have other calls, which crashed the function or read arguments that are not there):
+
+  $ mk ffi_more.bc 'write\0' 0 '' '' "$(BEGIN 2 0)$(CONST 1)$(CONST 2)$(CALL -1 2)$END$EOF"
+  $ $VM ffi_more.bc
+  Error: ffi_more.bc: at 0x00000013: CALL passes 2 arguments to the function 'write' of the runtime, which takes 1
+  [1]
+  $ mk ffi_fewer.bc 'length\0' 0 '' '' "$(BEGIN 2 0)$(CALL -1 0)$END$EOF"
+  $ $VM ffi_fewer.bc
+  Error: ffi_fewer.bc: at 0x00000009: CALL passes 0 arguments to the function 'length' of the runtime, which takes 1
+  [1]
+  $ mk ffi_variadic.bc 'printf\0' 0 '' '' "$(BEGIN 2 0)$(CALL -1 0)$END$EOF"
+  $ $VM ffi_variadic.bc
+  Error: ffi_variadic.bc: at 0x00000009: CALL passes 0 arguments to the function 'printf' of the runtime, which takes at least 1
+  [1]
+
 Jumps must land on an instruction, and the operand stack must not underflow.
 
   $ mk forward.bc "$STR" 0 '' '' "$(BEGIN 2 0)$(JMP 15)$(CONST 0x15151515)$END$EOF"

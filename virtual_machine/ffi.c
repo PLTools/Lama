@@ -171,6 +171,11 @@ size_t ffi_call_table_intern(ffi_call_table *table, const char *name) {
 
 size_t ffi_call_table_len(ffi_call_table *table) { return table->len; }
 
+const ffi_resolved *ffi_call_table_get(const ffi_call_table *table,
+                                       size_t idx) {
+  return &table->data[idx];
+}
+
 const char *ffi_source_name(const char *name, char *buf, size_t size) {
   static const char *const prefixes[] = {"s__Infix_", "i__Infix_"};
   for (size_t p = 0; p < sizeof(prefixes) / sizeof(prefixes[0]); p++) {

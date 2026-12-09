@@ -42,6 +42,11 @@ size_t ffi_call_table_intern(ffi_call_table *table, const char *name);
 bool ffi_function_defined(const char *name);
 size_t ffi_call_table_len(ffi_call_table *table);
 
+/*
+ * The entry number idx of the table, as ffi_call_table_intern returns it
+ */
+const ffi_resolved *ffi_call_table_get(const ffi_call_table *table, size_t idx);
+
 ffi_resolved *ffi_call_table_release(ffi_call_table *table);
 
 typedef struct {

@@ -386,12 +386,38 @@ static bool check_closure_captures(const bytecode *bc, int32_t target_off,
 }
 
 /*
+ * A CALL of the function name of the runtime with n_args arguments: as many as
+ * the interface of the runtime gives, or for a variadic function at least the
+ * arguments before the variadic ones
+ */
+static bool check_ffi_call_arity(const ffi_resolved *res, const char *name,
+                                 int32_t n_args, const bytecode *bc,
+                                 size_t current_bc_off) {
+  if (res->arity >= 0 && n_args != res->arity) {
+    BC_ERROR(bc, current_bc_off,
+             "CALL passes %d arguments to the function '%s' of the runtime, "
+             "which takes %d",
+             n_args, name, res->arity);
+    return false;
+  }
+  if (res->kind == FFI_VARIADIC && n_args < res->fixed_args) {
+    BC_ERROR(bc, current_bc_off,
+             "CALL passes %d arguments to the function '%s' of the runtime, "
+             "which takes at least %d",
+             n_args, name, res->fixed_args);
+    return false;
+  }
+  return true;
+}
+
+/*
  * Emit target slot for CALL/CLOSURE, handles external and internal targets.
- * n_captured is the number of captured variables of a CLOSURE.
+ * n is the number of captured variables of a CLOSURE, or of the arguments of a
+ * CALL, which a function of the runtime is checked against here (a function of
+ * the bytecode is checked by validate_call_arity, or when it runs, by its BEGIN)
  */
 static bool emit_target(decode_ctx *ctx, meta_info *meta, int32_t target_off,
-                        size_t current_bc_off, target_kind kind,
-                        int32_t n_captured) {
+                        size_t current_bc_off, target_kind kind, int32_t n) {
   const bytecode *bc = ctx->bc;
   size_t target_slot = ctx->code.len;
 
@@ -420,7 +446,7 @@ static bool emit_target(decode_ctx *ctx, meta_info *meta, int32_t target_off,
         return false;
       }
       if (kind == TARGET_CLOSURE &&
-          !check_closure_captures(sym->unit, sym->offset, n_captured, bc,
+          !check_closure_captures(sym->unit, sym->offset, n, bc,
                                   current_bc_off)) {
         return false;
       }
@@ -431,6 +457,14 @@ static bool emit_target(decode_ctx *ctx, meta_info *meta, int32_t target_off,
       size_t idx = ffi_call_table_intern(ctx->ffi, name);
       if (idx == FFI_UNDEFINED) {
         BC_ERROR(bc, current_bc_off, "undefined function '%s'", name);
+        return false;
+      }
+      // the compiler checks a direct call of a function of the runtime against
+      // its interface; a file compiled against another one, or written by hand,
+      // would crash the function or read arguments that are not there
+      if (kind == TARGET_CALL &&
+          !check_ffi_call_arity(ffi_call_table_get(ctx->ffi, idx), name, n,
+                                bc, current_bc_off)) {
         return false;
       }
       add_reloc(ctx, target_slot, name, FFI);
@@ -540,7 +574,8 @@ static bool validate_closure_captures(const bytecode *bc, meta_info *meta,
 
 /*
  * A CALL within the unit passes as many arguments as its target BEGIN takes: the compiler rejects
- * other calls. A call to another unit is checked when it runs, by the BEGIN, as a call of a closure.
+ * other calls. A call to another unit is checked when it runs, by the BEGIN, as a call of a closure;
+ * a call of a function of the runtime, by emit_target.
  */
 static bool validate_call_arity(const bytecode *bc, int32_t target_off,
                                 int32_t n_args, size_t current_bc_off) {
@@ -1241,7 +1276,8 @@ static bool decode_internal(decode_ctx *ctx) {
                target_off, n_args, current_bc_off, ctx->code.len);
 
       EMIT_FUNC(op_call);
-      if (!emit_target(ctx, meta, target_off, current_bc_off, TARGET_CALL, 0))
+      if (!emit_target(ctx, meta, target_off, current_bc_off, TARGET_CALL,
+                       n_args))
         goto cleanup;
       EMIT_NUM(n_args);
       break;
