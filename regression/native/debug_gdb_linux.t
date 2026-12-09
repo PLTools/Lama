@@ -1,5 +1,135 @@
-Debugging native programs with GDB (Linux, if GDB is installed), on x86-64, x86-32 (-32) and x86-32
-with the legacy runtime (-m32-legacy), see debug_linux.t.
+Debugging native programs compiled with -g with GDB (Linux, if GDB is installed), on x86-64, x86-32
+(-32) and x86-32 with the legacy runtime (-m32-legacy), see debug_linux.t: breakpoints at functions,
+by their source names, and at lines; backtraces with the lines.
+
+  $ cat > dbg.lama <<'EOF'
+  > var counter = 0;
+  > 
+  > fun add (x, y) {
+  >   var s = x + y;
+  >   counter := counter + 1;
+  >   s
+  > }
+  > 
+  > fun walk (l) {
+  >   case l of
+  >     {}    -> 0
+  >   | h : t -> var v = add (h, 1); v + walk (t)
+  >   esac
+  > }
+  > 
+  > fun adder (k) {
+  >   fun (z) { add (z, k) }
+  > }
+  > 
+  > write (walk ({10, 20}));
+  > write (adder (5) (7));
+  > write (counter)
+  > EOF
+  $ cat > session <<'EOF'
+  > break add
+  > run
+  > bt
+  > delete
+  > break dbg.lama:12
+  > continue
+  > bt
+  > delete
+  > break lambda
+  > continue
+  > bt
+  > delete
+  > continue
+  > EOF
+  $ debug () {
+  >   gdb -nx -batch -iex 'set debuginfod enabled off' -iex 'set disable-randomization off' \
+  >     -ex 'set filename-display basename' -ex 'set print address off' \
+  >     -x session "$@" 2>&1 | grep -v -e '^\[' -e '^Using host libthread_db'
+  > }
+
+x86-64:
+
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -g dbg.lama -o dbg
+  $ debug ./dbg
+  Breakpoint 1: file dbg.lama, line 4.
+  
+  Breakpoint 1, add () at dbg.lama:4
+  4	  var s = x + y;
+  #0  add () at dbg.lama:4
+  #1  walk () at dbg.lama:12
+  #2  main () at dbg.lama:20
+  Breakpoint 2: file dbg.lama, line 12.
+  
+  Breakpoint 2, walk () at dbg.lama:12
+  12	  | h : t -> var v = add (h, 1); v + walk (t)
+  #0  walk () at dbg.lama:12
+  #1  walk () at dbg.lama:12
+  #2  main () at dbg.lama:20
+  Breakpoint 3: file dbg.lama, line 17.
+  32
+  
+  Breakpoint 3, lambda () at dbg.lama:17
+  17	  fun (z) { add (z, k) }
+  #0  lambda () at dbg.lama:17
+  #1  main () at dbg.lama:21
+  12
+  3
+
+x86-32:
+
+  $ ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 -g dbg.lama -o dbg
+  $ debug ./dbg
+  Breakpoint 1: file dbg.lama, line 4.
+  
+  Breakpoint 1, add () at dbg.lama:4
+  4	  var s = x + y;
+  #0  add () at dbg.lama:4
+  #1  walk () at dbg.lama:12
+  #2  main () at dbg.lama:20
+  Breakpoint 2: file dbg.lama, line 12.
+  
+  Breakpoint 2, walk () at dbg.lama:12
+  12	  | h : t -> var v = add (h, 1); v + walk (t)
+  #0  walk () at dbg.lama:12
+  #1  walk () at dbg.lama:12
+  #2  main () at dbg.lama:20
+  Breakpoint 3: file dbg.lama, line 17.
+  32
+  
+  Breakpoint 3, lambda () at dbg.lama:17
+  17	  fun (z) { add (z, k) }
+  #0  lambda () at dbg.lama:17
+  #1  main () at dbg.lama:21
+  12
+  3
+
+x86-32 with the legacy runtime:
+
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 -g dbg.lama -o dbg
+  $ debug ./dbg
+  Breakpoint 1: file dbg.lama, line 4.
+  
+  Breakpoint 1, add () at dbg.lama:4
+  4	  var s = x + y;
+  #0  add () at dbg.lama:4
+  #1  walk () at dbg.lama:12
+  #2  main () at dbg.lama:20
+  Breakpoint 2: file dbg.lama, line 12.
+  
+  Breakpoint 2, walk () at dbg.lama:12
+  12	  | h : t -> var v = add (h, 1); v + walk (t)
+  #0  walk () at dbg.lama:12
+  #1  walk () at dbg.lama:12
+  #2  main () at dbg.lama:20
+  Breakpoint 3: file dbg.lama, line 17.
+  32
+  
+  Breakpoint 3, lambda () at dbg.lama:17
+  17	  fun (z) { add (z, k) }
+  #0  lambda () at dbg.lama:17
+  #1  main () at dbg.lama:21
+  12
+  3
 
 The call frame information is right at every instruction of the code of the program, which is not
 in C: GDB steps through the program one instruction at a time (and leaves the functions written in C

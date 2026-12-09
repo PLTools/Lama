@@ -1,5 +1,6 @@
 The compiler passes the names of files to the assembler and the linker as they are, whatever
-characters they contain, and writes them correctly into the assembly code (.file and .stabs).
+characters they contain, and writes them correctly into the assembly code (.file, and the debug
+information with -g).
 
 A runtime and a library module in directories with spaces in their names:
 
@@ -28,5 +29,8 @@ Quotes, a backslash and a dollar sign in the name of the program and of the exec
   > write (43)
   > END
   $ cd "src dir" && ../../../src/Driver.exe -runtime "../rt dir" -I "../rt dir" "it's \"a\" \\ \$HOME.lama" -o "out \$HOME" && cd ..
+  $ "src dir/out \$HOME"
+  43
+  $ cd "src dir" && ../../../src/Driver.exe -runtime "../rt dir" -I "../rt dir" -g "it's \"a\" \\ \$HOME.lama" -o "out \$HOME" && cd ..
   $ "src dir/out \$HOME"
   43
