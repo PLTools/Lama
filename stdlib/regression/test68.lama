@@ -1,0 +1,16 @@
+-- "%%" in the format of printf or sprintf prints a '%' and takes no argument. The legacy x86-32
+-- runtime took each of its two '%' for a conversion with an argument, and untagged (halved) every
+-- odd word of the stack after the arguments: the variables of the caller, in its frame there, and,
+-- at the top level, the return address of main into the C library, odd on Ubuntu 24.04 (i386
+-- glibc 2.39), where the program crashed when main returned
+
+fun f () {
+  var a = 11, b = 22, c = 33, d = 44, e = 55, g = 66;
+  printf ("100%%\n");
+  printf ("%%%% %d%% %s %%%%\n", 7, "x");
+  printf ("%s\n", sprintf ("%d%%%%%%", 8));
+  printf ("%d %d %d %d %d %d\n", a, b, c, d, e, g)
+}
+
+f ();
+printf ("%%%% %d %s %%%%\n", 9, "y")
