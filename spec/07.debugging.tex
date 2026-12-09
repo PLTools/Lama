@@ -63,9 +63,8 @@ with "\texttt{source}~$path$\texttt{/gdb/.gdbinit}"; consult \textsc{GDB} docume
 
 \section{Run-time Errors}
 
-The runtime library catches the segmentation faults of a native program. A stack overflow, a segmentation fault at an address near the
-top of the stack, is a run-time failure: the program prints ``\texttt{*** FAILURE: stack overflow}'' on the standard error stream and
-exits with the code 255, as the virtual machine does (the handler runs on a stack of its own). Any other segmentation fault prints
-``\texttt{Segmentation fault in a Lama program, backtrace:}'' followed by the addresses of the frames on the stack, and the program is
-killed by the signal \texttt{SIGSEGV}. The legacy runtime library ("\texttt{-m32-legacy}") does not catch the segmentation faults: a
-stack overflow kills the program by the signal \texttt{SIGSEGV} without a message.
+Both runtime libraries, the shared one and the legacy one ("\texttt{-m32-legacy}"), catch the segmentation faults of a native
+program. A stack overflow, a segmentation fault at an address near the top of the stack, is a run-time failure: the program prints
+``\texttt{*** FAILURE: stack overflow}'' on the standard error stream and exits with the code 255, as the virtual machine does (the
+handler runs on a stack of its own). Any other segmentation fault prints ``\texttt{Segmentation fault in a Lama program, backtrace:}''
+followed by the addresses of the frames on the stack, and the program is killed by the signal \texttt{SIGSEGV}.

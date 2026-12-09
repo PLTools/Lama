@@ -220,9 +220,16 @@ backtrace shows only exported ones, "./segv(+0x1234) [...]" or "./segv[0x8049123
   Segmentation fault in a Lama program, backtrace:
   $ test $(grep -c '^\./segv[[(]' err) -ge 5 && echo "5 frames in the program or more"
   5 frames in the program or more
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 segv.lama -o segv
+  $ sh -c './segv 2> err' 2> /dev/null; echo $?
+  139
+  $ head -1 err
+  Segmentation fault in a Lama program, backtrace:
+  $ test $(grep -c '^\./segv[[(]' err) -ge 5 && echo "5 frames in the program or more"
+  5 frames in the program or more
 
 A stack overflow is a failure, as in the VM (see interpreters_linux.t): the handler runs on a stack
-of its own. The legacy runtime has no handler:
+of its own.
 
   $ cat > deep.lama <<'EOF'
   > fun f (n) { 1 + f (n + 1) }
@@ -235,6 +242,11 @@ of its own. The legacy runtime has no handler:
   *** FAILURE: stack overflow
   255
   $ ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 deep.lama -o deep
+  $ (ulimit -s 4096 && ./deep); echo $?
+  1
+  *** FAILURE: stack overflow
+  255
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 deep.lama -o deep
   $ (ulimit -s 4096 && ./deep); echo $?
   1
   *** FAILURE: stack overflow
@@ -252,6 +264,16 @@ A deep recursion in the runtime, the printing of a deeply nested value, is a sta
   1
   *** FAILURE: stack overflow
   255
+  $ ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 nested.lama -o nested
+  $ (ulimit -s 4096 && ./nested); echo $?
+  1
+  *** FAILURE: stack overflow
+  255
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 nested.lama -o nested
+  $ (ulimit -s 4096 && ./nested); echo $?
+  1
+  *** FAILURE: stack overflow
+  255
 
 Another segmentation fault is not a stack overflow, also when the stack is deep: a fault at an
 address far from the top of the stack.
@@ -261,6 +283,11 @@ address far from the top of the stack.
   > f (100000)
   > EOF
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime deepsegv.lama -o deepsegv
+  $ sh -c './deepsegv 2> err' 2> /dev/null; echo $?
+  139
+  $ head -1 err
+  Segmentation fault in a Lama program, backtrace:
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 deepsegv.lama -o deepsegv
   $ sh -c './deepsegv 2> err' 2> /dev/null; echo $?
   139
   $ head -1 err
