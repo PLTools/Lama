@@ -2055,6 +2055,43 @@ int is_valid_heap_pointer (void *p)  {
 
 extern size_t * gc_copy (size_t *obj);
 
+// The fields of the objects copied which are still to be copied themselves: gc_copy does not copy
+// them at once, by a recursive call, which overflowed the C stack on a long list, but leaves them
+// here, and gc_test_and_copy_root copies them in a loop (each copy may leave more)
+typedef struct {
+  size_t *where, *from;
+  int     len;
+} pending_fields;
+
+static pending_fields *pending;
+static size_t          npending, cpending;
+
+static void push_pending (size_t *where, size_t *from, int len) {
+  if (len == 0) return;
+  if (npending == cpending) {
+    cpending = cpending ? 2 * cpending : 1024;
+    pending  = (pending_fields*) realloc (pending, cpending * sizeof (pending_fields));
+    if (pending == NULL) {
+      perror ("ERROR: gc: out of memory\n");
+      exit (1);
+    }
+  }
+  pending[npending].where = where;
+  pending[npending].from  = from;
+  pending[npending].len   = len;
+  npending++;
+}
+
+static void copy_elements (size_t *where, size_t *from, int len);
+
+static void copy_pending (void) {
+  while (npending) {
+    pending_fields f = pending[--npending];
+
+    copy_elements (f.where, f.from, f.len);
+  }
+}
+
 static void copy_elements (size_t *where, size_t *from, int len) {
   int    i = 0;
   void * p = NULL;
@@ -2185,7 +2222,7 @@ extern size_t * gc_copy (size_t *obj) {
       *copy = d->tag;
       copy++;
       d->tag = (int) copy;
-      copy_elements (copy, obj, i);
+      push_pending (copy, obj, i);
       break;
 
     case ARRAY_TAG:
@@ -2198,7 +2235,7 @@ extern size_t * gc_copy (size_t *obj) {
       copy++;
       i = LEN(d->tag);
       d->tag = (int) copy;
-      copy_elements (copy, obj, i);
+      push_pending (copy, obj, i);
       break;
 
     case STRING_TAG:
@@ -2233,7 +2270,7 @@ extern size_t * gc_copy (size_t *obj) {
       *copy = d->tag;
       copy++;
       d->tag = (int) copy;
-      copy_elements (copy, obj, i);
+      push_pending (copy, obj, i);
       break;
 
   default:
@@ -2267,6 +2304,7 @@ extern void gc_test_and_copy_root (size_t ** root) {
     fflush (stdout);
 #endif
     *root = gc_copy (*root);
+    copy_pending ();
   }
 #ifdef DEBUG_PRINT
   else {
