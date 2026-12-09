@@ -110,6 +110,10 @@ The x86-32 targets (`-32`, `-m32-legacy`) and the virtual machine are built on L
     opam asks before it runs the package manager of the system (for example, `sudo apt-get install
     gcc-multilib libffi-dev`).
 
+    Until the parser library ostap releases the changes that make Lama parse faster, opam pins
+    `ostap` in the switch to a fork that has them (`pin-depends` in `Lama.opam`), and installs that
+    fork in place of any other ostap.
+
     To install Lama from a clone of the repository or from a source archive instead, run
     `opam install .` in its directory.
 
