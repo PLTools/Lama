@@ -1,9 +1,9 @@
-The x86-32 targets and the VM of an installation (see install.t): the compiler finds the runtime and
+The x86-32 targets and the VM of an installation (see installed.t): the compiler finds the runtime and
 the standard library of each target in share/Lama/x32 and share/Lama/x32-legacy, without LAMA or
 -runtime; the VM finds the units of the standard library in share/Lama/x64, without LAMA or -I.
 
   $ unset LAMA
-  $ sh installation.sh ../../Lama.install ../../../install/default inst
+  $ sh installation.sh ../../Lama.install inst
   $ LC_ALL=C ls inst/bin inst/share/Lama
   inst/bin:
   lamac

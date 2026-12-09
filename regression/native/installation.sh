@@ -1,7 +1,10 @@
 #!/bin/sh
-# installation.sh <Lama.install> <dir> <prefix>: installs Lama into <prefix> as dune install does:
-# copies there the files that <Lama.install> lists, as they are in <dir> (where dune has them,
-# _build/install/default), with their paths under the prefix (bin/lamac, share/Lama/x64/...)
-mkdir -p "$3" &&
-  sed -n 's|^ *"_build/install/default/\([^"]*\)".*|\1|p' "$1" | (cd "$2" && tar -chf - -T -) |
-  tar -xf - -C "$3"
+# installation.sh <Lama.install> <prefix>: installs Lama into <prefix> as dune install does: copies
+# there the files that <Lama.install> lists, with their paths under the prefix (bin/lamac,
+# share/Lama/x64/...). It takes them from the installation that dune makes in the build for a test
+# that depends on (package Lama): the lamac in PATH is its bin/lamac
+lamac=$(command -v lamac) || { echo "installation.sh: no lamac in PATH" >&2; exit 1; }
+mkdir -p "$2" &&
+  sed -n 's|^ *"_build/install/default/\([^"]*\)".*|\1|p' "$1" |
+  (cd "${lamac%/bin/lamac}" && tar -chf - -T -) |
+  tar -xf - -C "$2"

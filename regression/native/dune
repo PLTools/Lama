@@ -254,20 +254,22 @@
  (applies_to warnings_order)
  (deps ../../stdlib/x64/Lazy.i ../../stdlib/x64/Lazy.o))
 
-; install.t and install_linux.t install Lama as dune install does, with installation.sh: from the
-; files of the package, which their sandbox has under ../../../install/default as the build has them
-; under _build/install/default (see expand_aliases_in_sandbox in dune-project), and their list,
-; ../../Lama.install. Only the tests copy the files: an archive of them made by a rule here would be
-; built by dune build too, which builds every target of a rule (the alias all)
+; installed.t and installed_linux.t install Lama as dune install does, with installation.sh: the
+; files that ../../Lama.install lists, from the installation that dune makes in the build for an
+; action that depends on (package Lama), and whose bin it puts in PATH (where that installation is
+; depends on the version of dune). Only the tests copy the files: an archive of them made by a rule
+; here would be built by dune build too, which builds every target of a rule (the alias all). A test
+; is also an alias of its name, so no test is named after an alias of dune: install.t would run in
+; dune build @install
 
 (cram
- (applies_to install install_linux)
+ (applies_to installed installed_linux)
  (deps
   (package Lama)
   ../../Lama.install
   installation.sh))
 
 (cram
- (applies_to install_linux)
+ (applies_to installed_linux)
  (enabled_if (= %{system} "linux"))
  (deps ../../virtual_machine/lama.exe))
