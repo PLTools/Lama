@@ -122,9 +122,9 @@ The x86-32 targets (`-32`, `-m32-legacy`) and the virtual machine are built on L
     and `lamac -v` prints the version. The installation contains the compiler `lamac` and the
     virtual machine `lamavm` (Linux only) in `bin`, and the runtime and the standard library of
     each target in `share/Lama` (in `x64`, `x32` and `x32-legacy`), here
-    `$(opam var share)/Lama`. `lamac` finds them next to its own `bin` directory, so an
-    installation can be moved, and `lamac` can be run through a symbolic link; the environment
-    variable `LAMA` or the option `-runtime` names another place.
+    `$(opam var share)/Lama`. `lamac` and `lamavm` find them next to their own `bin` directory, so
+    an installation can be moved, and they can be run through a symbolic link; the environment
+    variable `LAMA` (or the option `-runtime` of `lamac`) names another place.
 
 ### The first program
 
@@ -155,11 +155,11 @@ compiles the program to bytecode, `hello.bc`, which the virtual machine runs:
 
 ```bash
 lamac -b hello.lama
-lamavm -I $(opam var share)/Lama/x64 hello.bc
+lamavm hello.bc
 ```
 
-The virtual machine finds the units of the standard library only through `-I`: for an
-installation elsewhere, give `-I <prefix>/share/Lama/x64`.
+The virtual machine finds the units of the standard library as `lamac` does, in `share/Lama/x64`
+of its installation (or in `$LAMA/x64`), after the directories given with `-I`.
 
 `lamac -i` interprets the program and `lamac -s` its stack machine code. The interpreters have only
 a few builtins (`read`, `write`, `length`, `string` and `compare`), and no imports:

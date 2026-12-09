@@ -277,4 +277,5 @@
 
 (cram
  (applies_to install_linux)
- (enabled_if (= %{system} "linux")))
+ (enabled_if (= %{system} "linux"))
+ (deps ../../virtual_machine/lama.exe))
