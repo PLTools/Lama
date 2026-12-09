@@ -3,7 +3,12 @@
 // that their standard output, standard error and exit code are the same. It also compiles each
 // program into the stack machine code with spans, as the page shows it (lama.sm), and checks that
 // the code is the dump of the native driver (lamac -s -dsl, program.sml), with its warnings, or that
-// both give the same error.
+// both give the same error. And it runs each program with the debugger of the page (lama.debug, in
+// both interpreters: modes "di" and "ds"), and checks that it runs as the native interpreter does:
+// the output of its last step, its failure (or error) and its exit code are those of the native run,
+// and a run again to the last step is the same run (the debugger checks its steps); a program that
+// runs longer than the limit of the debugger (lama.DEBUG_LIMIT steps) must write the start of the
+// native output.
 //
 //   node compare.js --lamac FILE --lama FILE --driver FILE --runtime DIR --stdlib DIR [--jobs N] [--all]
 //                   FILE.lama...
@@ -29,8 +34,8 @@ const { Worker, isMainThread, parentPort, workerData } = require("node:worker_th
 // The programs whose output in the sandbox differs from that of the native interpreters, and in
 // which modes: the integers of js_of_ocaml have 32 bits, those of OCaml on a 64-bit machine 63
 const DIFFERENT = {
-  test115: { reason: "integer constants of more than 32 bits", modes: ["i", "s", "sm"] },
-  test135: { reason: "integers of more than 32 bits in the input", modes: ["i", "s"] },
+  test115: { reason: "integer constants of more than 32 bits", modes: ["i", "s", "sm", "di", "ds"] },
+  test135: { reason: "integers of more than 32 bits in the input", modes: ["i", "s", "di", "ds"] },
 };
 
 // The programs that take seconds in the native interpreters, and minutes in JavaScript
@@ -39,15 +44,16 @@ const SLOW = {
   test084: "4-5 s in the native interpreters, 2 min in JavaScript",
 };
 
-// the runs of the interpreters, and the stack machine code ("sm")
-const MODES = ["i", "s", "sm"];
+// the runs of the interpreters, the stack machine code ("sm"), and the runs of the debugger ("di",
+// "ds", compared with the runs of -i and -s)
+const MODES = ["i", "s", "sm", "di", "ds"];
 
-// mode "sm": lamac -s -dsl, and the dump it writes (null if it writes none)
+// mode "sm": lamac -s -dsl, and the dump it writes (null if it writes none); "di", "ds": -i, -s
 function runNative(options, source, input, mode) {
   const dir = fs.mkdtempSync(path.join(options.tmp, "run-"));
   try {
     fs.writeFileSync(path.join(dir, "program.lama"), source);
-    const flags = mode === "sm" ? ["-s", "-dsl"] : ["-" + mode];
+    const flags = mode === "sm" ? ["-s", "-dsl"] : ["-" + mode.slice(-1)];
     const args = ["-runtime", options.runtime, "-I", options.stdlib, ...flags, "program.lama"];
     const r = spawnSync(options.driver, args, {
       cwd: dir,
@@ -203,6 +209,7 @@ if (isMainThread) {
     let failures = 0;
     results.sort((a, b) => (a.name + a.mode).localeCompare(b.name + b.mode));
     let codes = 0;
+    const limited = [];
     for (const r of results) {
       const different = DIFFERENT[r.name];
       const reason = different && different.modes.includes(r.mode) ? different.reason : null;
@@ -210,9 +217,11 @@ if (isMainThread) {
         r.mode === "sm"
           ? compareSm(r.native, r.js)
           : ["stdout", "stderr", "exitCode"]
-              .filter((k) => r.native[k] !== r.js[k])
+              .filter((k) => (r.js.limited ? k === "stdout" && !r.native.stdout.startsWith(r.js.stdout) : r.native[k] !== r.js[k]))
               .map((k) => `${k}, native:     ${JSON.stringify(r.native[k])}\n  ${k}, JavaScript: ${JSON.stringify(r.js[k])}`);
+      if (r.js.replayed === false) differences.push("the run again to the last step is not the same");
       if (r.mode === "sm" && r.native.sml !== null) codes++;
+      if (r.js.limited) limited.push(`${r.name} -${r.mode}`);
       if (differences.length === 0 && !reason) continue;
       if (differences.length > 0 && reason) {
         console.log(`different, as expected (${reason}): ${r.file} -${r.mode}`);
@@ -228,20 +237,38 @@ if (isMainThread) {
     }
     const slowest = [...results].sort((a, b) => b.time - a.time).slice(0, 5);
     console.log("slowest in JavaScript: " + slowest.map((r) => `${r.name} -${r.mode} ${(r.time / 1000).toFixed(1)} s`).join(", "));
+    if (limited.length > 0) console.log(`longer than the limit of the debugger: ${limited.join(", ")}`);
     const programs = new Set(results.map((r) => r.file)).size;
     console.log(
-      `${programs} programs, ${results.length} runs (-i, -s, and the stack machine code: ${codes} compiled): ` +
+      `${programs} programs, ${results.length} runs (-i, -s, the stack machine code: ${codes} compiled, the debugger in -i and -s): ` +
         `${results.length - failures} as expected, ${failures} failed (${((Date.now() - start) / 1000).toFixed(1)} s)`,
     );
     process.exit(failures === 0 ? 0 : 1);
   });
 } else {
   const lama = require(workerData.lama)(require(workerData.lamac));
+  // the debugger: the output of the last step, the warnings and the failure as the driver writes them
+  const debug = (source, input, mode) => {
+    const s = lama.debug(source, input, mode);
+    if (!s.ok) return s;
+    return {
+      stdout: s.output(s.total),
+      stderr: s.stderr + (s.failure ? s.failure + "\n" : ""),
+      exitCode: s.exitCode,
+      limited: s.limited,
+      replayed: s.snapshot(s.total).step === s.total,
+    };
+  };
   parentPort.on("message", (job) => {
     const native = runNative(workerData, job.source, job.input, job.mode);
     const t0 = performance.now();
-    const r = job.mode === "sm" ? lama.sm(job.source) : lama.run(job.source, job.input, job.mode);
-    const js = { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode, sm: r.sm };
+    const r =
+      job.mode === "sm"
+        ? lama.sm(job.source)
+        : job.mode.length === 2
+          ? debug(job.source, job.input, job.mode.slice(-1))
+          : lama.run(job.source, job.input, job.mode);
+    const js = { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode, sm: r.sm, limited: r.limited, replayed: r.replayed };
     parentPort.postMessage({ name: job.name, file: job.file, mode: job.mode, native, js, time: performance.now() - t0 });
   });
 }
