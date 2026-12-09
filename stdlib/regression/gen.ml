@@ -81,8 +81,8 @@ let () =
               output_string ch (Buffer.contents cram_buf)))
       done);
   (* x86-32 with the shared runtime (-32) and with the legacy one (-m32-legacy), built on Linux
-     only; but not the programs in skip *)
-  let x32 dir option runtime ~skip =
+     only *)
+  let x32 dir option runtime =
     ignore (Sys.command ("mkdir -p " ^ dir));
     Out_channel.with_open_text (dir ^ "/dune") (fun dunech ->
         let dprintfn fmt = Format.kasprintf (Printf.fprintf dunech "%s\n") fmt in
@@ -104,7 +104,7 @@ let () =
           let cram_file = Printf.sprintf "%s/test%02d.t" dir i in
           let lama_file = Printf.sprintf "test%02d.lama" i in
 
-          if Sys.file_exists lama_file && not (List.mem i skip) then (
+          if Sys.file_exists lama_file then (
             cram_printfn
               "  $ ../../../src/Driver.exe %s -runtime ../../../%s -I ../../../%s -I ../../%s ../test%02d.lama -o test"
               option runtime runtime dir i;
@@ -117,7 +117,5 @@ let () =
                 output_string ch (Buffer.contents cram_buf)))
         done)
   in
-  x32 "x32" "-32" "runtime/x32" ~skip:[];
-  (* the legacy runtime keeps its old behaviour: it returns no value from printf, fprintf, fclose and
-     fwrite (61) *)
-  x32 "x32-legacy" "-m32-legacy" "runtime32" ~skip:[61]
+  x32 "x32" "-32" "runtime/x32";
+  x32 "x32-legacy" "-m32-legacy" "runtime32"

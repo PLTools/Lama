@@ -88,3 +88,14 @@ test56):
   $ run minus
   *** FAILURE: boxed value expected in captured -:2
   exit 255
+
+write, enableGC and disableGC return 0, as printf, fprintf, fclose and fwrite do (see
+stdlib/regression/test61):
+
+  $ cat > zeros.lama <<'END'
+  > printf ("%s\n", [write (1), enableGC (), disableGC (), enableGC ()].string)
+  > END
+  $ run zeros
+  1
+  [0, 0, 0, 0]
+  exit 0
