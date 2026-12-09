@@ -1,0 +1,7 @@
+-- A lazy value which needs itself while it is computed is a failure: the inner force returned the
+-- value before it was computed (0), so this printed 1
+
+var l = lazy (force (l) + 1);
+
+printf ("before\n");
+printf ("%d\n", force (l))

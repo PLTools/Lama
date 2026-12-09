@@ -4,17 +4,24 @@
 -- Deferred computations.
 
 public fun makeLazy (f) {
-  var value, set = false;
+  -- the state of the value: 0 before it is forced, 1 while f computes it, 2 when it is computed. A
+  -- force while f computes it, from f itself or from another lazy value that f forces, would need
+  -- the value before it exists: it is a failure. A failure in f ends the program, so f is never
+  -- called again
+  var value, state = 0;
   
   fun () {
-    if set
+    if state == 2
     then value
+    elif state == 1
+    then failure ("lazy value depends on itself\n")
     else
       var c; -- need this temporary since in value := f () value would
                -- create an intermediate managed pointer
-      set   := true;
+      state := 1;
       c     := f ();
       value := c;
+      state := 2;
       c
     fi
   } 

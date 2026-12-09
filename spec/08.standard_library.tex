@@ -392,7 +392,12 @@ The unit provides primitives for lazy evaluation.
 
 \descr{\lstinline|fun makeLazy (f)|}{Creates a lazy value from a function "\lstinline|f|". The function must not require any arguments.}
 
-\descr{\lstinline|fun force (f)|}{Returns a suspended value, forcing its evaluation if needed.}
+\descr{\lstinline|fun force (f)|}{Returns a suspended value, forcing its evaluation if needed. The value is computed once, by the first
+  "\lstinline|force|"; the later ones return it. A value which is forced while it is being computed, by its own computation, directly
+  or through other lazy values, does not exist yet: this is a run-time failure ``\texttt{lazy value depends on itself}''. A value
+  can still refer to itself where the reference is forced only after the value is computed, as in
+  "\lstinline|var ones = \{1, lazy (ones)\}|", an infinite list of ones. A failure in the computation ends the program, as every
+  run-time failure does, so the computation is never repeated.}
 
 \section{Unit \texttt{List}}
 \label{sec:std:list}

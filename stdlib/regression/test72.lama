@@ -1,0 +1,5 @@
+-- A cycle through other lazy values is a failure too: x is computed, it forces y, which forces x
+
+var x = lazy (force (y) + 1), y = lazy (force (x) + 1);
+
+printf ("%d\n", force (y))
