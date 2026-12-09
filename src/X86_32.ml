@@ -215,6 +215,9 @@ let compile cmd env imports code =
   | _    -> failwith "unknown operator"
   in
   let box n = (n lsl 1) lor 1 in
+  (* the tag of the S-expressions with the constructor name t: the address of its symbol (see
+     X86_64.tag_symbol); the legacy runtime still takes the hash of its first 5 characters *)
+  let tag env t = if legacy then L (box (env#hash t)), env else env#tag t in
   let rec compile' env scode =
     let on_stack = function S _ -> true | _ -> false in
     let mov x s = if on_stack x && on_stack s then [Mov (x, eax); Mov (eax, s)] else [Mov (x, s)]  in
@@ -678,9 +681,10 @@ let compile cmd env imports code =
           | CALLC (n, tail) -> callc env n tail
 
           | SEXP (t, n) ->
+             let tag, env = tag env t in
              let s, env = env#allocate in
              let env, code = call env ".sexp" (n+1) false in
-             env, [Mov (L (box (env#hash t)), s)] @ code
+             env, [Mov (tag, s)] @ code
 
           | DROP ->
              snd env#pop, []
@@ -695,10 +699,11 @@ let compile cmd env imports code =
              env, [Push x; Push y; Pop x; Pop y]
 
           | TAG (t, n) ->
+             let tag, env = tag env t in
              let s1, env = env#allocate in
              let s2, env = env#allocate in
              let env, code = call env ".tag" 3 false in
-             env, [Mov (L (box (env#hash t)), s1); Mov (L (box n), s2)] @ code
+             env, [Mov (tag, s1); Mov (L (box n), s2)] @ code
 
           | ARRAY n ->
              let s, env    = env#allocate in
@@ -822,6 +827,16 @@ class env prg topname debug =
       else {< closure_stubs = (asm_name, name, n) :: closure_stubs >}
 
     method closure_stubs = List.rev closure_stubs
+
+    (* the names of the tags of the S-expressions that the unit makes or matches (see
+       X86_64.tag_symbol) *)
+    val tags = S.empty
+
+    (* registers the tag of an S-expression with the constructor name: the operand is its address *)
+    method tag name = M ("$" ^ X86_64.tag_symbol name), {< tags = S.add name tags >}
+
+    (* gets the names of all the tags *)
+    method tags = S.elements tags
 
     method max_locals_size = max_locals_size
 
@@ -1037,7 +1052,9 @@ let genasm cmd prog =
               Meta "\t.section custom_data,\"aw\",@progbits";
               Meta (Printf.sprintf "\t.balign\t%d" word_size);
               Meta (Printf.sprintf "filler:\t.fill\t%d, 4, 1" env#max_locals_size)] @
-              List.map (fun s -> Meta (Printf.sprintf "%s:\t.int\t1" s)) env#globals
+              List.map (fun s -> Meta (Printf.sprintf "%s:\t.int\t1" s)) env#globals @
+              List.map (fun d -> Meta d)
+                (X86_64.tag_definitions Options.Linux ~prefixed:Fun.id env#tags)
   in
   let source = cmd#get_absolute_infile in
   let quote = X86_64.asm_string in

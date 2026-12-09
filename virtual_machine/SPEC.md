@@ -108,7 +108,7 @@ The VM loads the main unit and, recursively, the units it imports (except `Std`,
 The checks:
 
 * __Header__: the magic number and the version; the sizes are not negative, the sections fit in the file, the code ends with `EOF`. A unit has at most 2<sup>24</sup> global variables, and so has the whole program.
-* __Strings__: the string table ends with a NUL byte; every string offset (of an import, a public symbol, `STRING`, `SEXP`, `TAG`, an external reference) is in the table. The tags of `SEXP` and `TAG` are valid tags: made of letters, digits, `_` and `'`, not starting with `_` (the runtime hashes their first 10 characters).
+* __Strings__: the string table ends with a NUL byte; every string offset (of an import, a public symbol, `STRING`, `SEXP`, `TAG`, an external reference) is in the table. The tags of `SEXP` and `TAG` are valid tags: made of letters, digits, `_` and `'`, of any length.
 * __Public symbols__: the flag is `0` or `1`; the offset of a function is the start of a `BEGIN` or `BEGIN_CLOSURE`, the index of a global is less than `globals_count`.
 * __Code__: it is decoded instruction by instruction from offset 0, which is a `BEGIN` (the VM enters a unit by a call of its first function, with no closure). Every opcode is known and the operands of an instruction are in the code. The code is a sequence of functions, from `BEGIN` or `BEGIN_CLOSURE` to `END`, not nested, and then `EOF`: there are no instructions outside the functions.
 * __Operands__: counts (of arguments, locals, captured variables, fields, elements) are not negative; local, argument and closure indices are in the range that the enclosing `BEGIN` or `BEGIN_CLOSURE` declares, global indices less than `globals_count`.
@@ -299,10 +299,10 @@ The fields are taken from the stack and used as the contents of the constructed 
 ### Implementation notes
 
 ```text
-[op_sexp][tag_hash][n_fields]
+[op_sexp][tag][n_fields]
 ```
 
-`tag_offset` is resolved beforehand during decoding to `tag_hash` (using the runtime's `lama_tag_hash`, which hashes a C string).
+`tag_offset` is resolved beforehand during decoding to `tag`, the tag that the runtime's `lama_tag` gives for the name: the address of a string holding it, the same for the same name in every unit of the program, and the same as the tag of the lists that the runtime makes (`cons`). Two tags are equal if and only if they are at the same address.
 
 `<ip, sp, bp>` → `<ip + 3, sp + n_fields - 1, bp>`
 
@@ -955,10 +955,10 @@ TAG = 0x57
 ### Implementation notes
 
 ```text
-[op_tag][tag_hash][n_fields]
+[op_tag][tag][n_fields]
 ```
 
-`tag_offset` is resolved during decoding to `tag_hash` (using the runtime's `lama_tag_hash`, which hashes a C string).
+`tag_offset` is resolved during decoding to `tag`, as for `SEXP` (using the runtime's `lama_tag`).
 
 `<ip, sp, bp>` → `<ip + 3, sp, bp>`
 

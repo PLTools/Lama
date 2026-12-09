@@ -68,8 +68,10 @@ typedef struct {
   // last bit is used as MARK-BIT, the rest are used to store address where object should move
   // last bit can be used because due to alignment we can assume that last two bits are always 0's
   uintptr_t forward_address;
-  uintptr_t tag;
-  char      contents[];
+  // the tag: the name of the constructor, a C string out of the heap, at the same address for the
+  // same name in the whole program (see lama_tag in runtime.h); the collector does not follow it
+  const char *tag;
+  char        contents[];
 } sexp;
 
 #endif

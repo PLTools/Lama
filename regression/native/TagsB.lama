@@ -1,0 +1,6 @@
+-- A unit of tags.t, as TagsA, with other constructors
+
+public fun makeB (n) { Abcdefghijk2 (n) }
+public fun makeBB (n) { Abcdefghijk3 (n) }
+public fun whichB (x) { case x of Abcdefghijk3 (_) -> 3 | Abcdefghijk2 (_) -> 2 | Abcdefghijk1 (_) -> 1 | _ -> 0 esac }
+public fun isListB (x) { case x of {_, _} -> 1 | _ -> 0 esac }

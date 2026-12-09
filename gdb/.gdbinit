@@ -19,8 +19,10 @@ import gdb
 class LamaValues:
     """Reads Lama values from the memory of the program, as the runtime it is linked with lays them
     out: the header of an object (its length << 3 | its kind) is one word (the legacy runtime) or two
-    words (the shared one) below the address of its contents; an S-expression keeps the hash of its
-    tag before its fields (the legacy runtime) or as its first word (the shared one)."""
+    words (the shared one) below the address of its contents; an S-expression keeps its tag before
+    its fields (the legacy runtime) or as its first word (the shared one): the hash of the first 5
+    characters of the name of its constructor (the legacy runtime) or the address of the name (the
+    shared one)."""
 
     STRING, ARRAY, SEXP, CLOSURE = 1, 3, 5, 7
     CHARS = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'"
@@ -35,8 +37,9 @@ class LamaValues:
             legacy = True
         except gdb.error:
             legacy = False
+        self.legacy = legacy
         self.header = self.word if legacy else 2 * self.word
-        # the hash of the tag and the first field of an S-expression, relative to its address
+        # the tag and the first field of an S-expression, relative to its address
         self.sexp_tag = -2 * self.word if legacy else 0
         self.sexp_fields = 0 if legacy else self.word
         self.inferior = gdb.selected_inferior()
@@ -59,6 +62,23 @@ class LamaValues:
             name = self.CHARS[n & 63] + name
             n >>= 6
         return name
+
+    def string(self, address, limit=4096):
+        """the C string at the address, at most limit bytes of it; it is read in pieces that do not
+        cross a boundary of 64 bytes, so that no piece crosses the end of the memory it is in"""
+        text = b""
+        while len(text) < limit:
+            at = address + len(text)
+            chunk = self.inferior.read_memory(at, 64 - at % 64).tobytes()
+            if b"\0" in chunk:
+                return (text + chunk[:chunk.index(b"\0")]).decode("latin-1")
+            text += chunk
+        return text.decode("latin-1") + "..."
+
+    def tag(self, v):
+        """the name of the constructor of the S-expression v"""
+        word = self.read(v + self.sexp_tag) & ((1 << (8 * self.word)) - 1)
+        return self.de_hash(word) if self.legacy else self.string(word)
 
     def show(self, v, depth=0):
         mask = (1 << (8 * self.word)) - 1
@@ -85,7 +105,7 @@ class LamaValues:
                 rest = self.fields(v + self.word, n - 1, depth)
                 return "<closure %s%s>" % (hex(code), ", " + rest if n > 1 else "")
             if kind == self.SEXP:
-                tag = self.de_hash(self.read(v + self.sexp_tag) & mask)
+                tag = self.tag(v)
                 fields = v + self.sexp_fields
                 if tag == "cons" and n in (0, 2):
                     return self.show_list(v, depth)
@@ -110,7 +130,7 @@ class LamaValues:
         header = self.read(v - self.header)
         if header & 7 != self.SEXP or header >> 3 not in (0, 2):
             return None
-        if self.de_hash(self.read(v + self.sexp_tag)) != "cons":
+        if self.tag(v) != "cons":
             return None
         if header >> 3 == 0:
             return ()

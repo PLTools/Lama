@@ -86,6 +86,16 @@ static inline intptr_t box_diff (intptr_t x, intptr_t y) {
 
 extern void *Bsexp (intptr_t* args, intptr_t bn);
 extern intptr_t LtagHash (char *);
+static intptr_t compare_tags (const char *a, const char *b);
+
+#define LAMA_STRINGIFY_(x) #x
+#define LAMA_STRINGIFY(x) LAMA_STRINGIFY_(x)
+
+// The tag of the lists (see runtime.h): a weak and hidden definition of the symbol cons.tag, as
+// each unit of the program that makes or matches a list has; lama_cons_tag is the address of the
+// one that the linker keeps, which is also that of the lists of the program
+__attribute__((weak, visibility("hidden"))) const char lama_cons_tag[] __asm__(
+    LAMA_STRINGIFY(__USER_LABEL_PREFIX__) "cons.tag") = "cons";
 
 void *global_sysargs;
 
@@ -107,7 +117,7 @@ extern intptr_t LcompareTags (void *p, void *q) {
   qd = TO_DATA(q);
 
   if (TAG(pd->data_header) == SEXP_TAG && TAG(qd->data_header) == SEXP_TAG) {
-    return box_diff((intptr_t)TO_SEXP(p)->tag, (intptr_t)TO_SEXP(q)->tag);
+    return BOX(compare_tags(TO_SEXP(p)->tag, TO_SEXP(q)->tag));
   } else {
     failure("not a sexpr in compareTags: %" PRIuPTR ", %" PRIuPTR "\n",
             TAG(pd->data_header),
@@ -121,7 +131,7 @@ void *Ls__Infix_58 (void** args) {
 
   PRE_GC();
 
-  intptr_t bsexp_args[] = {(intptr_t)args[0], (intptr_t)args[1], lama_tag_hash("cons")};
+  intptr_t bsexp_args[] = {(intptr_t)args[0], (intptr_t)args[1], (intptr_t)lama_cons_tag};
   res = Bsexp(bsexp_args, BOX(3));
 
   POST_GC();
@@ -250,69 +260,93 @@ extern intptr_t Llength (void *p) {
   return BOX(LEN(TO_DATA(p)->data_header));
 }
 
-static char *chars = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'";
-#define MAX_SEXP_TAGLEN ((WORD_SIZE - 1) / 6)
+// The characters of the names of the tags, those of the identifiers of Lama, in the order in which
+// compare orders the names of the same length (see compare_tags)
+static const char tag_chars[] = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'";
 
-// Only the first MAX_SEXP_TAGLEN (10) characters of a tag are hashed, 6 bits each, so that the
-// boxed hash fits into a word: tags that share them collide. The compiler (method hash in
-// src/X86_64.ml) uses the same scheme; see "Implementation-dependent Limitations" in the spec.
-intptr_t lama_tag_hash (const char *s) {
-  const char *p;
-  intptr_t h     = 0;
-  size_t   limit = 0;
+static uintptr_t tag_name_hash (const char *name, size_t n);
 
-  p = s;
-  while (*p && limit++ < MAX_SEXP_TAGLEN) {
-    char *q   = chars;
-    intptr_t pos = 0;
+// The tags that lama_tag has given, in an open-addressing hash table of a size that is a power of
+// 2, at most half full
+static const char **tag_table;
+static size_t       tag_table_size, tag_table_count;
 
-    for (; *q && *q != *p; q++, pos++)
-      ;
+// the slot of the tag with the name in the table, or the empty slot where it is to go
+static size_t tag_table_slot (const char **table, size_t size, const char *name) {
+  size_t i = (size_t)tag_name_hash(name, strlen(name)) & (size - 1);
 
-    if (*q) h = (h << 6) | pos;
-    else failure("tagHash: character not found: %c\n", *p);
-
-    p++;
-  }
-
-  if (strncmp(s, de_hash(h), MAX_SEXP_TAGLEN) != 0) { failure("%s <-> %s\n", s, de_hash(h)); }
-
-  return BOX(h);
+  while (table[i] != NULL && strcmp(table[i], name) != 0) i = (i + 1) & (size - 1);
+  return i;
 }
 
-// Whether lama_tag_hash accepts the tag s rather than failing: the VM checks the tags in the
-// bytecode with it when it loads a program
-bool lama_tag_valid (const char *s) {
-  intptr_t h = 0;
+static void tag_table_resize (size_t size) {
+  const char **table = (const char **)calloc(size, sizeof(const char *));
 
-  for (size_t n = 0; s[n] && n < MAX_SEXP_TAGLEN; n++) {
-    const char *q = strchr(chars, s[n]);
-
-    if (q == NULL) { return false; }
-    h = (h << 6) | (q - chars);
-  }
-
-  return strncmp(s, de_hash(h), MAX_SEXP_TAGLEN) == 0;
+  if (table == NULL) failure("tags: out of memory\n");
+  for (size_t i = 0; i < tag_table_size; i++)
+    if (tag_table[i] != NULL) table[tag_table_slot(table, size, tag_table[i])] = tag_table[i];
+  free(tag_table);
+  tag_table      = table;
+  tag_table_size = size;
 }
 
+const char *lama_tag (const char *name) {
+  if (tag_table == NULL) {
+    tag_table_resize(64);
+    tag_table[tag_table_slot(tag_table, tag_table_size, lama_cons_tag)] = lama_cons_tag;
+    tag_table_count = 1;
+  }
+
+  size_t i = tag_table_slot(tag_table, tag_table_size, name);
+
+  if (tag_table[i] == NULL) {
+    char *tag = strdup(name);
+
+    if (tag == NULL) failure("tags: out of memory\n");
+    tag_table[i] = tag;
+    if (2 * ++tag_table_count > tag_table_size) tag_table_resize(2 * tag_table_size);
+    return tag;
+  }
+  return tag_table[i];
+}
+
+bool lama_tag_valid (const char *name) {
+  for (; *name; name++)
+    if (strchr(tag_chars, *name) == NULL) return false;
+  return true;
+}
+
+// the place of the character c in tag_chars; another character comes after them, by its code
+static intptr_t tag_char_rank (char c) {
+  const char *p = c ? strchr(tag_chars, c) : NULL;
+
+  return p ? p - tag_chars : (intptr_t)(sizeof(tag_chars) - 1) + (unsigned char)c;
+}
+
+// The order of the tags a and b, which compare and compareTags give: 0 for the same tag; otherwise
+// the shorter name comes first, and of two names of the same length the one with the lesser
+// character at the first place where they differ, in the order of tag_chars. The result is the
+// difference of the lengths or of the places of the characters. The interpreters order the tags
+// so too (Value.compare_tags in src/Language.ml). Two tags are equal only at the same address: two
+// strings with the same name, which the program does not have, would be ordered by their addresses
+static intptr_t compare_tags (const char *a, const char *b) {
+  if (a == b) return 0;
+
+  size_t la = strlen(a), lb = strlen(b), i;
+
+  if (la != lb) return (intptr_t)la - (intptr_t)lb;
+  for (i = 0; i < la && a[i] == b[i]; i++)
+    ;
+  if (i == la) return a < b ? -1 : 1;
+  return tag_char_rank(a[i]) - tag_char_rank(b[i]);
+}
+
+// tagHash (s): the hash of the name s of a tag, of all its bytes, which hash takes into that of an
+// S-expression with this tag (here in 22 bits, as hash gives its result)
 extern intptr_t LtagHash (char *s) {
   ASSERT_STRING("tagHash", s);
 
-  return lama_tag_hash(s);
-}
-
-char *de_hash (intptr_t n) {
-  static char buf[MAX_SEXP_TAGLEN + 1] = {0};
-  char       *p                        = &buf[MAX_SEXP_TAGLEN];
-
-  *p-- = 0;
-
-  while (n != 0) {
-    *p-- = chars[n & 0b111111];
-    n    = n >> 6;
-  }
-
-  return ++p;
+  return BOX(0x3fffff & tag_name_hash(s, LEN(TO_DATA(s)->data_header)));
 }
 
 typedef struct {
@@ -393,21 +427,13 @@ static void printStringBuf (char *fmt, ...) {
   va_end(args);
 }
 
-// zero-initialised so that it lives in .bss: see gc_disabled in gc.c
-static uintptr_t cons_tag_cache;
-
-static uintptr_t cons_tag (void) {
-  if (cons_tag_cache == 0) cons_tag_cache = (uintptr_t)UNBOX(lama_tag_hash("cons"));
-  return cons_tag_cache;
-}
-
 // the number of fields of p if p is an S-expression tagged "cons", -1 otherwise
 static intptr_t cons_fields (void *p) {
   if (UNBOXED(p) || !is_valid_heap_pointer(p)) return -1;
 
   sexp *s = TO_SEXP(p);
 
-  if (TAG(s->data_header) != SEXP_TAG || s->tag != cons_tag()) return -1;
+  if (TAG(s->data_header) != SEXP_TAG || s->tag != lama_cons_tag) return -1;
 
   return (intptr_t)LEN(s->data_header);
 }
@@ -531,7 +557,7 @@ static void printValue (void *p) {
           }
           if (fields == NULL) printStringBuf("}");
         } else {
-          printStringBuf("%s", de_hash((intptr_t)TO_SEXP(p)->tag));
+          appendStringBuf(TO_SEXP(p)->tag, strlen(TO_SEXP(p)->tag));
           if (n) {
             printStringBuf(" (");
             fields = (intptr_t *)TO_SEXP(p)->contents;
@@ -576,7 +602,7 @@ static void stringcat (void *p) {
           for (void *cell = p; cons_fields(cell) == 2; cell = cons_tail(cell)) {
             stringcat(cons_head(cell));
           }
-        } else printStringBuf("*** non-list data_header: %s ***", de_hash(TO_SEXP(p)->tag));
+        } else printStringBuf("*** non-list data_header: %s ***", TO_SEXP(p)->tag);
       } break;
 
       default: printStringBuf("*** invalid data_header: 0x%" PRIxPTR " ***", TAG(a->data_header));
@@ -845,6 +871,16 @@ static inline uintptr_t hash_finish (uintptr_t h) {
   return h;
 }
 
+// The hash of the name of a tag, of its n bytes, appended one at a time, and finished: it depends
+// on the name only, not on the address of the tag, which may differ from one run of the program to
+// another
+static uintptr_t tag_name_hash (const char *name, size_t n) {
+  uintptr_t h = 0;
+
+  for (size_t i = 0; i < n; i++) h = HASH_APPEND(h, (unsigned char)name[i]);
+  return hash_finish(h);
+}
+
 static intptr_t inner_hash (intptr_t depth, uintptr_t acc, void *p) {
   if (depth > HASH_DEPTH) return acc;
 
@@ -876,9 +912,10 @@ static intptr_t inner_hash (intptr_t depth, uintptr_t acc, void *p) {
       case ARRAY_TAG: i = 0; break;
 
       case SEXP_TAG: {
-        intptr_t ta = TO_SEXP(p)->tag;
-        acc    = HASH_APPEND(acc, ta);
-        i      = 1;
+        // the name of the tag, not its address, which may change from one run to another
+        const char *ta = TO_SEXP(p)->tag;
+        acc            = HASH_APPEND(acc, tag_name_hash(ta, strlen(ta)));
+        i              = 1;
         ++l;
         break;
       }
@@ -1005,8 +1042,9 @@ extern intptr_t Lcompare (void *p, void *q) {
         break;
 
       case SEXP_TAG: {
-        intptr_t tag_a = TO_SEXP(p)->tag, tag_b = TO_SEXP(q)->tag;
-        COMPARE_AND_RETURN(tag_a, tag_b);
+        const char *tag_a = TO_SEXP(p)->tag, *tag_b = TO_SEXP(q)->tag;
+        // the names are compared only for different tags: the same tag costs one comparison
+        if (tag_a != tag_b) return BOX(compare_tags(tag_a, tag_b));
         COMPARE_AND_RETURN(la, lb);
         i     = 0;
         shift = 1;
@@ -1211,7 +1249,8 @@ extern void *Bsexp (intptr_t* args, intptr_t bn) {
     ((uintptr_t *)r->contents)[i] = args[i];
   }
 
-  r->tag = UNBOX(args[fields_cnt]);
+  // the tag, the address of its name, is not a value of Lama
+  r->tag = (const char *)args[fields_cnt];
 
   pop_roots(rooted, args, fields_cnt);
 
@@ -1225,7 +1264,7 @@ extern intptr_t Btag (void *d, intptr_t t, intptr_t n) {
   if (UNBOXED(d)) return BOX(0);
   else {
     r = TO_DATA(d);
-    return (intptr_t)BOX(TAG(r->data_header) == SEXP_TAG && TO_SEXP(d)->tag == (uintptr_t)UNBOX(t)
+    return (intptr_t)BOX(TAG(r->data_header) == SEXP_TAG && TO_SEXP(d)->tag == (const char *)t
                          && (intptr_t)LEN(r->data_header) == UNBOX(n));
   }
 }

@@ -1,0 +1,24 @@
+-- hash and tagHash take the whole name of a constructor: S-expressions whose constructors share their
+-- first 10 characters (5 on x86-32) have different hashes, and the hash tables, maps and sets of
+-- Collection tell them apart; compare orders them by their names, so a set lists them in that order
+
+import Collection;
+import List;
+
+fun differ (x, y) { hash (x) != hash (y) }
+
+var keys = {Abcdefghijk, Abcdefghijl, Abcde1, Abcde2, Abcdefghijklmnopqrstuvwxyz1, Abcdefghijklmnopqrstuvwxyz2},
+    t = emptyHashTab (16, hash, compare), m = emptyMap (compare), s = emptySet (compare), i = 0;
+
+printf ("%d %d %d\n", differ (Abcdefghijk, Abcdefghijl), differ (Abcde1 (1), Abcde2 (1)), differ (Abcdefghijklmnop, Abcdefghijklmnoq));
+printf ("%d %d\n", hash (Abcdefghijklmnop (1, "x")) == hash (Abcdefghijklmnop (1, "x")), differ (A, B));
+printf ("%d %d\n", tagHash ("Abcdefghijk") != tagHash ("Abcdefghijl"), tagHash ("Abcde1") != tagHash ("Abcde2"));
+printf ("%d %d\n", tagHash ("Cons") == tagHash ("Cons"), tagHash ("Cons") != tagHash ("cons"));
+
+-- the hash of a name is the same in every run
+printf ("%d %d %d\n", tagHash ("A"), tagHash ("cons"), tagHash ("Abcdefghijklmnopqrstuvwxyz"));
+
+iter (fun (k) { t := addHashTab (t, k, i); m := addMap (m, k, i); s := addSet (s, k); i := i + 1 }, keys);
+printf ("%s\n", map (fun (k) { findHashTab (t, k) }, keys).string);
+printf ("%s\n", map (fun (k) { findMap (m, k) }, keys).string);
+printf ("%s\n", elements (s).string)
