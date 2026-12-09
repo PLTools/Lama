@@ -29,11 +29,12 @@ class LamaValues:
 
     def __init__(self):
         self.word = gdb.lookup_type("long").sizeof
+        # gc_copy, the copying collector, is a function of the legacy runtime only
         try:
-            gdb.parse_and_eval("&lama_tag_hash")
-            legacy = False
-        except gdb.error:
+            gdb.parse_and_eval("&gc_copy")
             legacy = True
+        except gdb.error:
+            legacy = False
         self.header = self.word if legacy else 2 * self.word
         # the hash of the tag and the first field of an S-expression, relative to its address
         self.sexp_tag = -2 * self.word if legacy else 0
