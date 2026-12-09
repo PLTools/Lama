@@ -55,6 +55,13 @@ jobs:
             esac
           done
 
+      # undefined references, citations and non-terminals of the grammars (spec/lama-xrefs.tex), in
+      # the log of the last run of pdflatex
+      - name: Report the undefined references of the PDF
+        run: |
+          grep -E "^(LaTeX|Package hyperref) Warning: .*undefined" spec/lama-spec.log |
+            while IFS= read -r line; do echo "::warning file=spec/lama-spec.log::$line"; done || true
+
       - name: Upload the site
         uses: actions/upload-artifact@v7
         with:
