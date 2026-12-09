@@ -1,6 +1,8 @@
 Debugging native programs compiled with -g with GDB (Linux, if GDB is installed), on x86-64, x86-32
 (-32) and x86-32 with the legacy runtime (-m32-legacy), see debug_linux.t: breakpoints at functions,
-by their source names, and at lines; backtraces with the lines.
+by their source names, and at lines; backtraces with the lines; the local variables and the
+parameters, in the innermost frame and in the frames of the callers. A value is a tagged word: the
+integer n is 2n+1 (the arguments in a backtrace, which may be pointers, are not shown here).
 
   $ cat > dbg.lama <<'EOF'
   > var counter = 0;
@@ -27,9 +29,13 @@ by their source names, and at lines; backtraces with the lines.
   > write (counter)
   > EOF
   $ cat > session <<'EOF'
+  > set print frame-arguments none
   > break add
   > run
   > bt
+  > info args
+  > info locals
+  > p counter
   > delete
   > break dbg.lama:12
   > continue
@@ -38,6 +44,8 @@ by their source names, and at lines; backtraces with the lines.
   > break lambda
   > continue
   > bt
+  > info args
+  > info locals
   > delete
   > continue
   > EOF
@@ -53,25 +61,31 @@ x86-64:
   $ debug ./dbg
   Breakpoint 1: file dbg.lama, line 4.
   
-  Breakpoint 1, add () at dbg.lama:4
+  Breakpoint 1, add (x=..., y=...) at dbg.lama:4
   4	  var s = x + y;
-  #0  add () at dbg.lama:4
-  #1  walk () at dbg.lama:12
+  #0  add (x=..., y=...) at dbg.lama:4
+  #1  walk (l=...) at dbg.lama:12
   #2  main () at dbg.lama:20
+  x = 21
+  y = 3
+  s = 1
+  $1 = 1
   Breakpoint 2: file dbg.lama, line 12.
   
-  Breakpoint 2, walk () at dbg.lama:12
+  Breakpoint 2, walk (l=...) at dbg.lama:12
   12	  | h : t -> var v = add (h, 1); v + walk (t)
-  #0  walk () at dbg.lama:12
-  #1  walk () at dbg.lama:12
+  #0  walk (l=...) at dbg.lama:12
+  #1  walk (l=...) at dbg.lama:12
   #2  main () at dbg.lama:20
   Breakpoint 3: file dbg.lama, line 17.
   32
   
-  Breakpoint 3, lambda () at dbg.lama:17
+  Breakpoint 3, lambda (z=...) at dbg.lama:17
   17	  fun (z) { add (z, k) }
-  #0  lambda () at dbg.lama:17
+  #0  lambda (z=...) at dbg.lama:17
   #1  main () at dbg.lama:21
+  z = 15
+  k = 11
   12
   3
 
@@ -81,25 +95,31 @@ x86-32:
   $ debug ./dbg
   Breakpoint 1: file dbg.lama, line 4.
   
-  Breakpoint 1, add () at dbg.lama:4
+  Breakpoint 1, add (x=..., y=...) at dbg.lama:4
   4	  var s = x + y;
-  #0  add () at dbg.lama:4
-  #1  walk () at dbg.lama:12
+  #0  add (x=..., y=...) at dbg.lama:4
+  #1  walk (l=...) at dbg.lama:12
   #2  main () at dbg.lama:20
+  x = 21
+  y = 3
+  s = 1
+  $1 = 1
   Breakpoint 2: file dbg.lama, line 12.
   
-  Breakpoint 2, walk () at dbg.lama:12
+  Breakpoint 2, walk (l=...) at dbg.lama:12
   12	  | h : t -> var v = add (h, 1); v + walk (t)
-  #0  walk () at dbg.lama:12
-  #1  walk () at dbg.lama:12
+  #0  walk (l=...) at dbg.lama:12
+  #1  walk (l=...) at dbg.lama:12
   #2  main () at dbg.lama:20
   Breakpoint 3: file dbg.lama, line 17.
   32
   
-  Breakpoint 3, lambda () at dbg.lama:17
+  Breakpoint 3, lambda (z=...) at dbg.lama:17
   17	  fun (z) { add (z, k) }
-  #0  lambda () at dbg.lama:17
+  #0  lambda (z=...) at dbg.lama:17
   #1  main () at dbg.lama:21
+  z = 15
+  k = 11
   12
   3
 
@@ -109,25 +129,31 @@ x86-32 with the legacy runtime:
   $ debug ./dbg
   Breakpoint 1: file dbg.lama, line 4.
   
-  Breakpoint 1, add () at dbg.lama:4
+  Breakpoint 1, add (x=..., y=...) at dbg.lama:4
   4	  var s = x + y;
-  #0  add () at dbg.lama:4
-  #1  walk () at dbg.lama:12
+  #0  add (x=..., y=...) at dbg.lama:4
+  #1  walk (l=...) at dbg.lama:12
   #2  main () at dbg.lama:20
+  x = 21
+  y = 3
+  s = 1
+  $1 = 1
   Breakpoint 2: file dbg.lama, line 12.
   
-  Breakpoint 2, walk () at dbg.lama:12
+  Breakpoint 2, walk (l=...) at dbg.lama:12
   12	  | h : t -> var v = add (h, 1); v + walk (t)
-  #0  walk () at dbg.lama:12
-  #1  walk () at dbg.lama:12
+  #0  walk (l=...) at dbg.lama:12
+  #1  walk (l=...) at dbg.lama:12
   #2  main () at dbg.lama:20
   Breakpoint 3: file dbg.lama, line 17.
   32
   
-  Breakpoint 3, lambda () at dbg.lama:17
+  Breakpoint 3, lambda (z=...) at dbg.lama:17
   17	  fun (z) { add (z, k) }
-  #0  lambda () at dbg.lama:17
+  #0  lambda (z=...) at dbg.lama:17
   #1  main () at dbg.lama:21
+  z = 15
+  k = 11
   12
   3
 

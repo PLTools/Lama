@@ -571,7 +571,7 @@ let compile cmd env imports code =
               let x, env = env#pop in
               env#set_stack l, [Mov (x, eax); Sar1 eax; Binop ("cmp", L 0, eax); CJmp  (s, env#asm_name l)]
 
-          | BEGIN (f, nargs, nlocals, closure, _args, _scopes) ->
+          | BEGIN (f, nargs, nlocals, closure, args, scopes) ->
              let asm_f = env#asm_name f in
              env#assert_empty_stack;
              (* the source line of the function: its first one *)
@@ -605,7 +605,7 @@ let compile cmd env imports code =
              in
              let has_closure = closure <> [] in
              let env         = env#enter asm_f nargs nlocals has_closure in
-             let env         = env#dbg_enter f in
+             let env         = env#dbg_enter f args scopes in
              env, [Meta (Printf.sprintf "\t.type %s, @function" asm_f)] @
                   env#dbg_line (Option.value line ~default:0) @
                   [Meta "\t.cfi_startproc"] @
@@ -765,17 +765,20 @@ class env prg topname debug =
     val externs         = S.empty
     val nchecks         = 0       (* the number of labels after run-time checks *)
 
-    (* the debug information (-g): the functions compiled so far, the name of the current function *)
+    (* the debug information (-g): the functions compiled so far; the name, the arguments and the
+       tree of the scopes of the current function *)
     val dbg_functions : Dwarf.func list = []
     val dbg_name        = ""
+    val dbg_args        = ([] : string list)
+    val dbg_scopes      = ([] : SM.scope list)
 
     method is_debug = debug
     method dbg_functions = List.rev dbg_functions
 
-    (* starts the debug information of the function f *)
-    method dbg_enter f =
+    (* starts the debug information of the function f, with the arguments args and the scopes *)
+    method dbg_enter f args scopes =
       let name = if f = SM.main_name || f = topname then self#asm_name f else Dwarf.source_name f in
-      {< dbg_name = name >}
+      {< dbg_name = name; dbg_args = args; dbg_scopes = scopes >}
 
     (* the line of the next instruction, and the end of the prologue of a function with the line *)
     method dbg_line n = if debug then [Meta (Dwarf.line n)] else []
@@ -784,9 +787,26 @@ class env prg topname debug =
     | Some n when debug -> [Meta (Dwarf.prologue_end n)]
     | _ -> []
 
-    (* records the debug information of the function at its end *)
+    (* Records the debug information of the function at its end. The CFA is %ebp + 8 in its body, or
+       + 12 if the prologue has pushed the closure, at %ebp + 4; the arguments are above the CFA. A
+       captured variable is at the address of the closure plus its offset there *)
     method dbg_leave =
-      {< dbg_functions = {Dwarf.name = dbg_name; entry = fname; finish = X86_64.end_label fname} :: dbg_functions >}
+      let cfa = if has_closure then 12 else 8 in
+      let parameters = List.mapi (fun i name -> {Dwarf.name; place = Dwarf.Fixed (Dwarf.Frame (word_size * i))}) dbg_args in
+      let captured =
+        match dbg_scopes with
+        | [s] ->
+           List.map
+             (fun (name, j) -> {Dwarf.name; place = Dwarf.Fixed (Dwarf.Indirect (4 - cfa, word_size * (j + 1)))})
+             (List.sort (fun (_, i) (_, j) -> Int.compare i j) s.captured)
+        | _ -> []
+      in
+      let locals, inner =
+        Dwarf.scopes ~label:self#asm_name ~slot:(fun i -> Dwarf.Frame (- (cfa + word_size * (i + 1)))) dbg_scopes
+      in
+      {< dbg_functions =
+           {Dwarf.name = dbg_name; entry = fname; finish = X86_64.end_label fname; parameters;
+            locals = captured @ locals; inner} :: dbg_functions >}
 
     method publics = S.elements publics
 
@@ -1026,6 +1046,10 @@ let genasm cmd prog =
     if cmd#is_debug then
       Dwarf.unit_directives ~os:Options.Linux ~quote ~word_size ~source ~text_first:".Ltext"
         ~text_last:".Letext" ~functions:env#dbg_functions
+        ~globals:
+          (List.map
+             (fun s -> (String.sub s (String.length global_label) (String.length s - String.length global_label), s))
+             env#globals)
     else ""
   in
   let asm = Buffer.create 1024 in

@@ -1,5 +1,6 @@
 Debug information and run-time failures of the native code (Linux; the tools of binutils). With -g
-the compiler describes the program in DWARF: a line table and the functions by their source names.
+the compiler describes the program in DWARF: a line table, the functions by their source names, with
+their parameters, local variables and the lexical blocks of their scopes, and the global variables.
 Without -g there is no debug information. Every function has call frame information (CFI), with
 which a debugger and the runtime find the frames of the callers. The tests with GDB are in
 debug_gdb_linux.t.
@@ -39,13 +40,18 @@ The x86-64 object. readelf reads its debug information without a complaint, and 
 it is installed, verifies it:
 
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -g -c dbg.lama
-  $ readelf --debug-dump=info,abbrev,line,frames dbg.o 2>&1 | grep -i -e warning -e error || echo "no complaints"
+  $ readelf --debug-dump=info,abbrev,line,loc,frames dbg.o 2>&1 | grep -i -e warning -e error || echo "no complaints"
   no complaints
   $ if command -v llvm-dwarfdump > /dev/null; then llvm-dwarfdump --verify dbg.o | tail -1; else echo "No errors."; fi
   No errors.
 
-The entries of the description, by depth: the functions (the top-level code of a unit is
-Init<unit>; a nested function and a lambda have their source names):
+The entries of the description, by depth: the type of the variables (a word: a Lama value is a
+tagged word), the global variable, the functions (the top-level code of a unit is
+Init<unit>; a nested function and a lambda have their source names), their parameters and variables
+with their locations. The variables of a scope are in a lexical block. The arguments of a function in
+registers are in a list of locations: the registers, or the words where the code saves them around a
+call. The arguments after the sixth are in the frame of the caller, the variables of the scopes in
+the frame (relative to the canonical frame address), a captured variable in the closure in r15:
 
   $ entries () {
   >   readelf --debug-dump=info $1 | awk '
@@ -57,13 +63,36 @@ Init<unit>; a nested function and a lambda have their source names):
   >       printf "%*s%s %s %s\n", 2 * depth, "", tag, name, location }'
   > }
   $ entries dbg.o
+    (DW_TAG_base_type) long
+    (DW_TAG_typedef) lama_value
+    (DW_TAG_variable) counter (DW_OP_addr)
     (DW_TAG_subprogram) Initdbg
     (DW_TAG_subprogram) many
+      (DW_TAG_formal_parameter) a (location list)
+      (DW_TAG_formal_parameter) b (location list)
+      (DW_TAG_formal_parameter) c (location list)
+      (DW_TAG_formal_parameter) d (location list)
+      (DW_TAG_formal_parameter) e (location list)
+      (DW_TAG_formal_parameter) f (location list)
+      (DW_TAG_formal_parameter) g (DW_OP_fbreg: 0)
+      (DW_TAG_formal_parameter) h (DW_OP_fbreg: 8)
     (DW_TAG_subprogram) inner
+      (DW_TAG_formal_parameter) x (location list)
+      (DW_TAG_variable) h (location list)
     (DW_TAG_subprogram) adder
+      (DW_TAG_formal_parameter) k (location list)
     (DW_TAG_subprogram) lambda
+      (DW_TAG_formal_parameter) z (location list)
+      (DW_TAG_variable) k (location list)
     (DW_TAG_subprogram) walk
+      (DW_TAG_formal_parameter) l (location list)
+        (DW_TAG_variable) t (DW_OP_fbreg: -24)
+        (DW_TAG_variable) h (DW_OP_fbreg: -32)
+          (DW_TAG_variable) v (DW_OP_fbreg: -40)
     (DW_TAG_subprogram) add
+      (DW_TAG_formal_parameter) x (location list)
+      (DW_TAG_formal_parameter) y (location list)
+        (DW_TAG_variable) s (DW_OP_fbreg: -24)
 
 The lines of the code, in the order of the code (a line is known where an identifier is):
 
@@ -95,25 +124,49 @@ No STABS any more, in the x86-64 and the x86-32 code:
   $ readelf -S dbg.o | grep stab || echo "no stabs"
   no stabs
 
-The x86-32 objects, with the shared and the legacy runtime:
+The x86-32 objects, with the shared and the legacy runtime: the variables are in the frame, the
+captured ones in the closure, which the function keeps in its frame:
 
   $ ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 -g -c dbg.lama
-  $ readelf --debug-dump=info,abbrev,line,frames dbg.o 2>&1 | grep -i -e warning -e error || echo "no complaints"
+  $ readelf --debug-dump=info,abbrev,line,loc,frames dbg.o 2>&1 | grep -i -e warning -e error || echo "no complaints"
   no complaints
   $ if command -v llvm-dwarfdump > /dev/null; then llvm-dwarfdump --verify dbg.o | tail -1; else echo "No errors."; fi
   No errors.
   $ readelf -S dbg.o | grep stab || echo "no stabs"
   no stabs
   $ entries dbg.o
+    (DW_TAG_base_type) int
+    (DW_TAG_typedef) lama_value
+    (DW_TAG_variable) counter (DW_OP_addr)
     (DW_TAG_subprogram) Initdbg
     (DW_TAG_subprogram) many
+      (DW_TAG_formal_parameter) a (DW_OP_fbreg: 0)
+      (DW_TAG_formal_parameter) b (DW_OP_fbreg: 4)
+      (DW_TAG_formal_parameter) c (DW_OP_fbreg: 8)
+      (DW_TAG_formal_parameter) d (DW_OP_fbreg: 12)
+      (DW_TAG_formal_parameter) e (DW_OP_fbreg: 16)
+      (DW_TAG_formal_parameter) f (DW_OP_fbreg: 20)
+      (DW_TAG_formal_parameter) g (DW_OP_fbreg: 24)
+      (DW_TAG_formal_parameter) h (DW_OP_fbreg: 28)
     (DW_TAG_subprogram) inner
+      (DW_TAG_formal_parameter) x (DW_OP_fbreg: 0)
+      (DW_TAG_variable) h (DW_OP_fbreg: -8; DW_OP_deref; DW_OP_plus_uconst: 4)
     (DW_TAG_subprogram) adder
+      (DW_TAG_formal_parameter) k (DW_OP_fbreg: 0)
     (DW_TAG_subprogram) lambda
+      (DW_TAG_formal_parameter) z (DW_OP_fbreg: 0)
+      (DW_TAG_variable) k (DW_OP_fbreg: -8; DW_OP_deref; DW_OP_plus_uconst: 4)
     (DW_TAG_subprogram) walk
+      (DW_TAG_formal_parameter) l (DW_OP_fbreg: 0)
+        (DW_TAG_variable) t (DW_OP_fbreg: -12)
+        (DW_TAG_variable) h (DW_OP_fbreg: -16)
+          (DW_TAG_variable) v (DW_OP_fbreg: -20)
     (DW_TAG_subprogram) add
+      (DW_TAG_formal_parameter) x (DW_OP_fbreg: 0)
+      (DW_TAG_formal_parameter) y (DW_OP_fbreg: 4)
+        (DW_TAG_variable) s (DW_OP_fbreg: -12)
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 -g -c dbg.lama
-  $ readelf --debug-dump=info,abbrev,line,frames dbg.o 2>&1 | grep -i -e warning -e error || echo "no complaints"
+  $ readelf --debug-dump=info,abbrev,line,loc,frames dbg.o 2>&1 | grep -i -e warning -e error || echo "no complaints"
   no complaints
 
 Without -g, no debug information, but a frame description for each function:

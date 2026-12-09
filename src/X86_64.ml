@@ -306,6 +306,26 @@ let mov x s =
   then [ Mov (x, rax); Mov (rax, s) ]
   else [ Mov (x, s) ]
 
+(* The DWARF numbers of the registers *)
+let dwarf_register r =
+  match Register.show r with
+  | "%rax" -> 0
+  | "%rdx" -> 1
+  | "%rcx" -> 2
+  | "%rbx" -> 3
+  | "%rsi" -> 4
+  | "%rdi" -> 5
+  | "%rbp" -> 6
+  | "%rsp" -> 7
+  | r -> Scanf.sscanf r "%%r%d" Fun.id
+
+(* For the debug information (-g): a range of the code of a function, between two labels, where the
+   code takes registers that hold variables (the arguments of the function in the argument registers
+   and its closure in r15) for something else, and where the values of the variables are then: in the
+   word number k pushed below the frame, in another register or slot, or nowhere *)
+type dbg_place = Pushed of int | Moved of opnd | Lost
+type dbg_region = { first : string; last : string; moved : (opnd * dbg_place) list }
+
 (*
   Compile binary operation
 
@@ -350,9 +370,13 @@ let compile_binop env op =
     in
     let env = List.fold_left (fun env _ -> snd env#pop) env saved in
     let _x, env = env#pop in
+    (* rdx, which may hold an argument, is in its slot for the time of the division *)
+    let env, division =
+      env#dbg_region (List.map2 (fun r slot -> (r, Moved slot)) saved slots) (op divisor)
+    in
     ( env,
       List.map2 (fun r slot -> Mov (r, slot)) saved slots
-      @ op divisor
+      @ division
       @ List.map2 (fun r slot -> Mov (slot, r)) saved slots )
   in
   (* For binary operations requiring any extra register: rdx if all the registers of the symbolic
@@ -364,7 +388,8 @@ let compile_binop env op =
     let _x, env = env#pop in
     if in_memory extra then
       if env#rdx_in_use then
-        (env, [ Mov (rdx, extra) ] @ op rdx @ [ Mov (extra, rdx) ])
+        let env, code = env#dbg_region [ (rdx, Moved extra) ] (op rdx) in
+        (env, [ Mov (rdx, extra) ] @ code @ [ Mov (extra, rdx) ])
       else (env, op rdx)
     else (env, op extra)
   in
@@ -374,17 +399,17 @@ let compile_binop env op =
   let unbox_divisor env =
     let message, env = env#string "division by zero\n" in
     let nonzero, env = env#check_label in
+    (* the failure takes rdi, which may hold an argument *)
+    let env, failure =
+      env#dbg_region [ (rdi, Lost) ]
+        [ Mov (message, rdi); Binop ("^", rax, rax); Call "failure" ]
+    in
     ( env,
       fun divisor ->
         mov x divisor
-        @ [
-            Sar1 divisor;
-            CJmp ("nz", nonzero);
-            Mov (message, rdi);
-            Binop ("^", rax, rax);
-            Call "failure";
-            Label nonzero;
-          ] )
+        @ [ Sar1 divisor; CJmp ("nz", nonzero) ]
+        @ failure
+        @ [ Label nonzero ] )
   in
   match op with
   | "/" ->
@@ -678,15 +703,18 @@ let compile_call env ?fname nargs tail =
     in
     let _, env = env#allocate in
     (* the frame is left before the jump: the CFA is %rsp + 8 there, and %rbp + 16 again in the code
-       after the jump *)
-    ( env,
-      pushs @ setup_closure
-      @ [ Mov (rbp, rsp) ]
-      @ opt_cfi env [ ".cfi_remember_state" ]
-      @ [ Pop rbp ]
-      @ opt_cfi env [ ".cfi_def_cfa %rsp, 8" ]
-      @ add_argc_counter @ jump
-      @ opt_cfi env [ ".cfi_restore_state" ] )
+       after the jump. The arguments of the call replace those of the function *)
+    let env, code =
+      env#dbg_region
+        (List.map (fun r -> (r, Lost)) env#variable_registers)
+        (pushs @ setup_closure
+        @ [ Mov (rbp, rsp) ]
+        @ opt_cfi env [ ".cfi_remember_state" ]
+        @ [ Pop rbp ]
+        @ opt_cfi env [ ".cfi_def_cfa %rsp, 8" ]
+        @ add_argc_counter @ jump)
+    in
+    (env, code @ opt_cfi env [ ".cfi_restore_state" ])
   in
   let compile_common_call env fname nargs =
     let setup_arguments env nargs =
@@ -753,10 +781,12 @@ let compile_call env ?fname nargs tail =
     let env, setup_closure = setup_closure env in
     let env, call = call env fname in
     let env, move_result = move_result env in
-    ( env,
-      push_registers @ align_prologue @ setup_args_code @ setup_closure
-      @ add_argc_counter @ call @ align_epilogue @ List.rev pop_registers
-      @ move_result )
+    let env, saved =
+      env#dbg_saved push_registers
+        (align_prologue @ setup_args_code @ setup_closure @ add_argc_counter @ call
+       @ align_epilogue @ List.rev pop_registers)
+    in
+    (env, push_registers @ saved @ move_result)
   in
   let compile_safe_point_call env fname nargs =
     let setup_arguments env nargs =
@@ -807,9 +837,11 @@ let compile_call env ?fname nargs tail =
     in
     let env, call = call env fname in
     let env, move_result = move_result env in
-    ( env,
-      push_registers @ align_prologue @ setup_args_code @ call @ align_epilogue
-      @ List.rev pop_registers @ move_result )
+    let env, saved =
+      env#dbg_saved push_registers
+        (align_prologue @ setup_args_code @ call @ align_epilogue @ List.rev pop_registers)
+    in
+    (env, push_registers @ saved @ move_result)
   in
   if safepoint_call then compile_safe_point_call env (Option.get fname) nargs
   else if tail_call_optimization_applicable then
@@ -951,8 +983,12 @@ let compile cmd env imports code =
                     Binop ("cmp", L 0, rax);
                     CJmp (s, env#asm_name l);
                   ] )
-            | BEGIN (f, nargs, nlocals, closure, _args, _scopes) ->
+            | BEGIN (f, nargs, nlocals, closure, args, scopes) ->
                 let asm_f = env#asm_name f in
+                env#assert_empty_stack;
+                let has_closure = closure <> [] in
+                let env = env#enter asm_f nargs nlocals has_closure in
+                let env = env#dbg_enter f args scopes in
                 (* the source line of the function: its first one *)
                 let line =
                   let rec first = function
@@ -962,37 +998,50 @@ let compile cmd env imports code =
                   in
                   first scode'
                 in
+                (* the failure does not return: it saves no register, the arguments are lost there;
+                   the stack is aligned for the call, as everywhere in the body of a function *)
                 let env, check_argc =
                   if f = cmd#topname then (env, [])
                   else
                     let argc_correct_label = argc_correct_label asm_f in
                     let pat_addr, env = env#string arity_failure_format in
                     let name_addr, env = env#string (Subst.subst f) in
-                    let pat_loc, env = env#allocate in
-                    let name_loc, env = env#allocate in
-                    let expected_loc, env = env#allocate in
-                    let actual_loc, env = env#allocate in
                     let env, fail_call =
-                      compile_call env ~fname:"failure" 4 false
+                      env#dbg_region
+                        (List.map (fun r -> (r, Lost)) env#variable_registers)
+                        [
+                          Mov (r11, rcx);
+                          Mov (L nargs, rdx);
+                          Mov (name_addr, rsi);
+                          Mov (pat_addr, rdi);
+                          Binop ("^", rax, rax);
+                          Call "failure";
+                        ]
                     in
-                    let _, env = env#pop in
                     ( env,
                       [
                         Meta "# Check arguments count";
                         Binop ("cmp", L nargs, r11);
                         CJmp ("e", argc_correct_label);
-                        Mov (r11, actual_loc);
-                        Mov (L nargs, expected_loc);
-                        Mov (name_addr, name_loc);
-                        Mov (pat_addr, pat_loc);
                       ]
                       @ fail_call
                       @ [ Label argc_correct_label ] )
                 in
-                env#assert_empty_stack;
-                let has_closure = closure <> [] in
-                let env = env#enter asm_f nargs nlocals has_closure in
-                let env = env#dbg_enter f in
+                (* the frame is filled with rep movs, which takes rdi, rsi and rcx: the arguments
+                   there are kept in r12, r13 and r14 *)
+                let env, fill =
+                  env#dbg_region
+                    [ (rdi, Moved r12); (rsi, Moved r13); (rcx, Moved r14) ]
+                    [
+                      Mov (rsp, rdi);
+                      Lea (filler, rsi);
+                      Mov (C env#allocated_size, rcx);
+                      Repmovsl;
+                      Mov (r12, rdi);
+                      Mov (r13, rsi);
+                      Mov (r14, rcx);
+                    ]
+                in
                 ( env,
                   opt_elf env [ Meta (Printf.sprintf "\t.type %s, @function" asm_f) ]
                   @ env#dbg_line (Option.value line ~default:0)
@@ -1022,14 +1071,8 @@ let compile cmd env imports code =
                       Mov (rdi, r12);
                       Mov (rsi, r13);
                       Mov (rcx, r14);
-                      Mov (rsp, rdi);
-                      Lea (filler, rsi);
-                      Mov (C env#allocated_size, rcx);
-                      Repmovsl;
-                      Mov (r12, rdi);
-                      Mov (r13, rsi);
-                      Mov (r14, rcx);
                     ]
+                  @ fill
                   @ (if f = SM.main_name then
                        [
                          (* Align stack as `main` function could be called misaligned *)
@@ -1322,9 +1365,15 @@ class env prg mode topname =
     val closure_stubs : (string * string * [ `Exactly of int | `At_least of int ]) list = []
     val nchecks = 0 (* the number of labels after run-time checks *)
 
-    (* the debug information (-g): the functions compiled so far, the name of the current function *)
-    val dbg_functions : Dwarf.func list = []
+    (* the debug information (-g): the functions compiled so far; the name, the arguments, the tree of
+       the scopes and the regions (see dbg_region) of the current function; the number of the labels
+       of the regions *)
+    val dbg_functions : ((string -> int) -> Dwarf.func) list = []
     val dbg_name = ""
+    val dbg_args : string list = []
+    val dbg_scopes : SM.scope list = []
+    val dbg_regions : dbg_region list = []
+    val ndbg = 0
     method mode = mode
     method publics = S.elements publics
     method register_public name = {<publics = S.add name publics>}
@@ -1349,12 +1398,40 @@ class env prg mode topname =
 
     method dbg_functions = List.rev dbg_functions
 
-    (* starts the debug information of the function f *)
-    method dbg_enter f =
+    (* starts the debug information of the function f, with the arguments args and the scopes *)
+    method dbg_enter f args scopes =
       let name =
         if f = SM.main_name || f = topname then self#asm_name f else Dwarf.source_name f
       in
-      {<dbg_name = name>}
+      {<dbg_name = name; dbg_args = args; dbg_scopes = scopes; dbg_regions = []>}
+
+    method private dbg_captured =
+      match dbg_scopes with [ s ] -> s.captured | _ -> []
+
+    (* the registers which hold variables of the function: its first arguments, and its closure if it
+       captures variables *)
+    method variable_registers =
+      (if self#dbg_captured <> [] then [ r15 ] else [])
+      @ Array.to_list
+          (Array.sub argument_registers 0 (min (List.length dbg_args) argument_registers_size))
+
+    method holds_variable r = mode.is_debug && List.mem r self#variable_registers
+
+    (* Marks code as a region of the function where the variables in the registers of moved are
+       elsewhere, for the debug information; the other registers are ignored *)
+    method dbg_region moved code =
+      match List.filter (fun (r, _) -> self#holds_variable r) moved with
+      | [] -> (self, code)
+      | moved ->
+          let first = Printf.sprintf ".Ldbg%d" ndbg and last = Printf.sprintf ".Ldbg%d" (ndbg + 1) in
+          ( {<ndbg = ndbg + 2; dbg_regions = { first; last; moved } :: dbg_regions>},
+            (Label first :: code) @ [ Label last ] )
+
+    (* Marks code as a region where the registers are in the words that pushes push below the frame *)
+    method dbg_saved pushes code =
+      self#dbg_region
+        (List.concat (List.mapi (fun k -> function Push r -> [ (r, Pushed k) ] | _ -> []) pushes))
+        code
 
     (* the line of the next instruction, and the end of the prologue of a function with the line *)
     method dbg_line n = if mode.is_debug then [ Meta (Dwarf.line n) ] else []
@@ -1362,10 +1439,78 @@ class env prg mode topname =
     method dbg_prologue_end =
       function Some n when mode.is_debug -> [ Meta (Dwarf.prologue_end n) ] | _ -> []
 
-    (* records the debug information of the function at its end *)
+    (* Records the debug information of the function at its end, as a function of the positions of the
+       labels in the code (the regions are in the order of the code). The CFA is rbp + 16 in its body,
+       the words pushed below the frame for a call are below rbp - frame size. A variable in a
+       register is there out of the regions where the code takes the register; a captured variable
+       is at the address in r15 plus its offset in the closure *)
     method dbg_leave =
-      let func =
-        { Dwarf.name = dbg_name; entry = self#prefixed fname; finish = self#prefixed (end_label fname) }
+      let entry = self#prefixed fname and finish = self#prefixed (end_label fname) in
+      let frame_words = self#frame_words in
+      let slot i = Dwarf.Frame (-(16 + (word_size * (i + 1)))) in
+      let place = function
+        | Pushed k -> Some (Dwarf.Frame (-(16 + (word_size * (frame_words + k + 1)))))
+        | Moved (R r) -> Some (Dwarf.Register (dwarf_register r))
+        | Moved (S i) when i >= 0 -> Some (slot i)
+        | Moved _ | Lost -> None
+      in
+      let in_register position ?offset r =
+        let at loc =
+          match (offset, loc) with
+          | Some n, Dwarf.Register r -> Dwarf.Based (r, n)
+          | Some n, Dwarf.Frame m -> Dwarf.Indirect (m, n)
+          | _ -> loc
+        in
+        let home = at (Dwarf.Register (dwarf_register (as_register r))) in
+        let regions =
+          List.filter_map
+            (fun { first; last; moved } ->
+              Option.map
+                (fun p -> (self#prefixed first, self#prefixed last, Option.map at (place p)))
+                (List.assoc_opt r moved))
+            (List.sort
+               (fun a b -> Int.compare (position a.first) (position b.first))
+               dbg_regions)
+        in
+        if regions = [] then Dwarf.Fixed home
+        else
+          let rec ranges previous = function
+            | [] -> [ (previous, finish, Some home) ]
+            | ((first, last, _) as region) :: regions ->
+                (previous, first, Some home) :: region :: ranges last regions
+          in
+          Dwarf.Ranges (ranges entry regions)
+      in
+      let parameters position =
+        List.mapi
+          (fun i name ->
+            {
+              Dwarf.name;
+              place =
+                (if i < argument_registers_size then in_register position argument_registers.(i)
+                 else Dwarf.Fixed (Dwarf.Frame (word_size * (i - argument_registers_size))));
+            })
+          dbg_args
+      in
+      let captured position =
+        List.map
+          (fun (name, j) ->
+            { Dwarf.name; place = in_register position ~offset:(word_size * (j + 1)) r15 })
+          (List.sort (fun (_, i) (_, j) -> Int.compare i j) self#dbg_captured)
+      in
+      let locals, inner =
+        Dwarf.scopes ~label:(fun l -> self#prefixed (self#asm_name l)) ~slot dbg_scopes
+      in
+      let name = dbg_name in
+      let func position =
+        {
+          Dwarf.name;
+          entry;
+          finish;
+          parameters = parameters position;
+          locals = captured position @ locals;
+          inner;
+        }
       in
       {<dbg_functions = func :: dbg_functions>}
 
@@ -1626,13 +1771,23 @@ let genasm cmd prog =
         env#globals
   in
   let source = cmd#get_absolute_infile in
+  (* the positions of the labels in the code *)
+  let positions = Hashtbl.create 1024 in
+  List.iteri (fun i -> function Label l -> Hashtbl.replace positions l i | _ -> ()) code;
   (* the debug information: the line table names the source, the code of the unit is [.Ltext,
      .Letext); the code of the entries of the closures has no line *)
   let debug_info =
     if cmd#is_debug then
       Dwarf.unit_directives ~os:cmd#target_os ~quote:asm_string ~word_size ~source
         ~text_first:(env#prefixed ".Ltext") ~text_last:(env#prefixed ".Letext")
-        ~functions:env#dbg_functions
+        ~functions:(List.map (fun f -> f (Hashtbl.find positions)) env#dbg_functions)
+        ~globals:
+          (List.map
+             (fun s ->
+               ( String.sub s (String.length global_label)
+                   (String.length s - String.length global_label),
+                 env#prefixed s ))
+             env#globals)
     else ""
   in
   let asm = Buffer.create 1024 in
