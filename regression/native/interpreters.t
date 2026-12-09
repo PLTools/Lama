@@ -253,6 +253,18 @@ The compiled program has them:
   3
   [1, "a"]
 
+The builtins of the interpreters take the numbers of the arguments that the interface of the runtime
+gives (a call of a closure of one with another number fails, as in the compiled program), so the
+interface has to give them, for each builtin:
+
+  $ mkdir old && sed 's/^F,write,1;$/F,write;/' ../../runtime/Std.i > old/Std.i
+  $ echo 'write (1)' > one.lama
+  $ for m in -s -i; do ../../src/Driver.exe -runtime old $m one.lama; echo "$m: $?"; done
+  Error: the interface of the runtime "old/Std.i" gives no number of arguments of "write", which the interpreters need
+  -s: 255
+  Error: the interface of the runtime "old/Std.i" gives no number of arguments of "write", which the interpreters need
+  -i: 255
+
 A failure of the program is reported as the runtime reports it, with its message, after the output
 so far, exit code 255 (the interpreters failed with an OCaml exception, exit code 2, or reported an
 error and lost the output). Here: the x86-64 code and the interpreters; see interpreters_linux.t for

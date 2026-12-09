@@ -138,6 +138,28 @@ let runtime_arities cmd =
       | _ -> None)
     (snd (Interface.find "Std" (cmd#get_search_path "Std")))
 
+(* The numbers of the arguments of the builtins of the interpreters (Language.Builtin.call), as the
+   interface of the runtime gives them, as for the functions of the runtime in the compiled program.
+   The interface has to give the number for each of them (but for those that only the compiler calls,
+   whose names start with "."): the interpreters need it to call the builtins *)
+let builtin_arity cmd =
+  let arities = runtime_arities cmd in
+  let arity f =
+    match List.assoc_opt f arities with Some (`Exactly n) -> Some n | _ -> None
+  in
+  List.iter
+    (fun f ->
+      if f.[0] <> '.' && arity f = None then
+        report_error
+          (Printf.sprintf
+             "the interface of the runtime \"%s\" gives no number of arguments of \"%s\", which the interpreters need"
+             (Filename.concat
+                (fst (Interface.find "Std" (cmd#get_search_path "Std")))
+                "Std.i")
+             (Subst.subst f)))
+    Builtin.list;
+  arity
+
 module ByteCode = struct
   module M = Map.Make (String)
   module S = Set.Make (String)
@@ -839,7 +861,7 @@ class indexer prg =
     method labeled l = M.find l m
   end
 
-let run ~file p =
+let run ~file ~arity p =
   let module M = Map.Make (String) in
   (* a global variable holds 0 until it is assigned, as in the compiled program (a name that the
      program does not define is a compile-time error) *)
@@ -852,7 +874,7 @@ let run ~file p =
           method file = file
 
           (* the builtin f applied to the arguments args, the last one first (as on the stack) *)
-          method builtin f args = Language.Builtin.eval closures (List.rev args) f
+          method builtin f args = Language.Builtin.call ~arity closures (List.rev args) f
        end)
        (* the globals are those of the program: a builtin is called by its name (CALL, or CALLC of
           a closure of it), and a global variable of the program may have the name of one *)

@@ -342,15 +342,6 @@ module Builtin =
                       @ List.map fst infixes
     let bindings () = List.map (fun name -> name, Value.Builtin name) list
 
-    (* The numbers of the arguments of the functions of Std that the interpreters implement (those of
-       the built-in infix operators too), as the interface of the runtime (Std.i) gives them: a call
-       with another number fails, as in the compiled program *)
-    let arity = function
-    | "read"                        -> Some 0
-    | "write" | "length" | "string" -> Some 1
-    | "compare"                     -> Some 2
-    | f                             -> if List.mem_assoc f infixes then Some 2 else None
-
     (* An integer read from the standard input, as the runtime reads it (Lread): the blanks before it,
        line breaks included, are skipped, then an optional sign and the digits after it are taken,
        and the rest of the input, the rest of the line too, is left for the next read. There have to
@@ -515,15 +506,10 @@ module Builtin =
          | _    -> failwith (Printf.sprintf "Unknown binary operator %s" op)
 
     (* The result of the builtin name applied to the arguments args, which are checked as the runtime
-       checks them. A call with a wrong number of arguments fails, as that of a closure of the
-       function in the compiled program (the compiler rejects such a direct call). As in the runtime,
-       read prompts when it is called and reads the standard input then, and write writes its line at
-       once, so that the prompts and the output come in the order of the program *)
+       checks them. As in the runtime, read prompts when it is called and reads the standard input
+       then, and write writes its line at once, so that the prompts and the output come in the order
+       of the program *)
     let eval closures args name =
-      (match arity name with
-       | Some expected when expected <> List.length args ->
-          Fail.arity (Some name) ~expected ~actual:(List.length args)
-       | _ -> ());
       match name, args with
       | "read"  , []     -> print_string " > ";
                             flush stdout;
@@ -545,6 +531,17 @@ module Builtin =
          | Some ":", [x; y] -> Value.sexp "cons" [x; y]
          | Some op , [x; y] -> binop closures op x y
          | _                -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+
+    (* A call of the builtin name (not ".elem" or ".array", which the compiler calls) with the
+       arguments args by a program: a call with a number of arguments other than that arity gives,
+       that of the interface of the runtime (Std.i, see SM.builtin_arity), fails, as that of a closure
+       of the function in the compiled program (the compiler rejects such a direct call) *)
+    let call ~arity closures args name =
+      (match arity name with
+       | Some expected when expected <> List.length args ->
+          Fail.arity (Some name) ~expected ~actual:(List.length args)
+       | _ -> ());
+      eval closures args name
   end
 
 (* States *)
@@ -932,8 +929,9 @@ module Expr =
                     | _ -> [])}
 
     (* file: the name of the source file, for the messages of the failures *)
-    let rec eval file ((st, vs) as conf) k expr =
-      let eval = eval file in
+    (* arity: the numbers of the arguments of the builtins (see Builtin.call) *)
+    let rec eval file arity ((st, vs) as conf) k expr =
+      let eval = eval file arity in
       (* let print_values vs =
         Printf.eprintf "Values:\n%!";
         List.iter (fun v -> Printf.eprintf "%s\n%!" @@ show(Value.t) (fun _ -> "<expr>") (fun _ -> "<state>") v) vs;
@@ -996,7 +994,7 @@ module Expr =
             | f :: es ->
               (match f with
               | Value.Builtin name ->
-                  (st, Builtin.eval closures es name :: vs')
+                  (st, Builtin.call ~arity closures es name :: vs')
               | Value.Closure (name, args, body, closure) ->
                   if List.length args <> List.length es then
                     Fail.arity name ~expected:(List.length args) ~actual:(List.length es);
@@ -1824,8 +1822,8 @@ let check_public_definitions cmd imports defs =
    program, which reads the standard input and writes the standard output. A recursion too deep for
    the stack of the interpreter is a failure, as in the virtual machine
 *)
-let eval ~file (_, expr) =
-  try ignore (Expr.eval file (State.empty, []) Skip expr)
+let eval ~file ~arity (_, expr) =
+  try ignore (Expr.eval file arity (State.empty, []) Skip expr)
   with Stack_overflow -> Fail.fail "stack overflow"
 
 (* Top-level parser *)
