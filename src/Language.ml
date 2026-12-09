@@ -294,15 +294,25 @@ module Value =
       inner v;
       Bytes.of_string @@ Buffer.contents buf
 
-    (* The hash of the tag of an S-expression in the runtime of x86-64: its first 10 characters,
-       6 bits each (see X86_64) *)
-    let tag_hash tag =
-      let chars = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'" in
-      let h = Stdlib.ref 0 in
-      for i = 0 to min (String.length tag) 10 - 1 do
-        h := (!h lsl 6) lor String.index chars tag.[i]
-      done;
-      !h
+    (* The order of the tags of S-expressions, the names of their constructors: 0 for the same name;
+       otherwise the shorter name comes first, and of two names of the same length the one with the
+       lesser character at the first place where they differ, in the order of tag_chars (the
+       characters of the names; another character would come after them, by its code) *)
+    let tag_chars = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'"
+
+    let compare_tags s t =
+      let rank c =
+        match String.index_opt tag_chars c with
+        | Some i -> i
+        | None   -> String.length tag_chars + Char.code c
+      in
+      let n = String.length s in
+      if n <> String.length t then n - String.length t
+      else
+        let rec first i =
+          if i = n then 0 else if s.[i] = t.[i] then first (i + 1) else rank s.[i] - rank t.[i]
+        in
+        first 0
 
   end
 
@@ -425,7 +435,7 @@ module Builtin =
        integers are compared by their difference (bounded by the range of the integers), and are
        less than the other values; these are ordered by their kinds (string, array, S-expression,
        closure), then strings by their bytes (as by strcmp), arrays by their lengths and then their
-       elements, S-expressions by the hashes of their tags, their lengths and their elements, and
+       elements, S-expressions by their tags (Value.compare_tags), their lengths and their elements, and
        closures by their functions and the values they capture (see closures) *)
     let compare closures x y =
       let diff a b =
@@ -457,7 +467,7 @@ module Builtin =
         | Value.String a, Value.String b -> strings a b
         | Value.Array a, Value.Array b -> fields a b
         | Value.Sexp (s, a), Value.Sexp (t, b) ->
-           (match diff (Value.tag_hash s) (Value.tag_hash t) with 0 -> fields a b | d -> d)
+           (match Value.compare_tags s t with 0 -> fields a b | d -> d)
         | _ ->
            (match closures.functions x y with
             | 0 -> fields (Array.of_list (closures.captured x)) (Array.of_list (closures.captured y))
