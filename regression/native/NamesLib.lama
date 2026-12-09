@@ -1,0 +1,5 @@
+-- A unit with a public function main, which another unit calls (names.t), a lambda and a local
+-- function
+public fun main (x) { x + 1000 }
+public fun adder (y) { fun (x) { x + y } }
+public fun twice (y) { fun g (x) { x * 2 } g (y) }

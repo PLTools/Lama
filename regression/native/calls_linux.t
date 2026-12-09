@@ -27,20 +27,20 @@ held in a parameter, and a closure called in tail position:
   *** FAILURE: Function called with incorrect arguments count. Expected: 2. Actual: 3
   vm: 255
   31
-  *** FAILURE: Function lambda_0_3 called with incorrect arguments count. Expected: 2. Actual: 3
+  *** FAILURE: Function _lambda0 called with incorrect arguments count. Expected: 2. Actual: 3
   x32: 255
   31
-  *** FAILURE: Function lambda_0_3 called with incorrect arguments count. Expected: 2. Actual: 3
+  *** FAILURE: Function _lambda0 called with incorrect arguments count. Expected: 2. Actual: 3
   x32-legacy: 255
   $ run call_shadow
   3
   *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
   vm: 255
   3
-  *** FAILURE: Function lambda_1 called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function _lambda1 called with incorrect arguments count. Expected: 1. Actual: 2
   x32: 255
   3
-  *** FAILURE: Function lambda_1 called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function _lambda1 called with incorrect arguments count. Expected: 1. Actual: 2
   x32-legacy: 255
   $ run call_tail
   2

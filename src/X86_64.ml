@@ -482,6 +482,18 @@ let labeled s = normal_label ^ s
 let labeled_builtin s = builtin_label ^ s
 let labeled_global s = global_label ^ s
 
+(* The label of the top-level code of a program, SM.main_name: the entry point *)
+let main_label = "main"
+
+(* The labels inside the code of a function, whose label is f, and the symbols for the size of its
+   frame (here and in X86_32.ml). They are local to the assembler file, ".L", so that no label that
+   a name in the program makes is one of them: a function or a global variable has a label that
+   starts with a letter ("L", "global_", main or Init<unit>) *)
+let argc_correct_label f = ".L" ^ f ^ "_argc_correct"
+let epilogue_label f = ".L" ^ f ^ "_epilogue"
+let size_label f = ".L" ^ f ^ "_SIZE"
+let allocated_size_label f = ".LS" ^ f ^ "_SIZE"
+
 (* For pointers to be marked by GC as alive they have to be located on the stack.
    As we do not have control where does the C compiler locate them in the moment of GC,
    we have to explicitly locate them on the stack.
@@ -906,8 +918,8 @@ let compile cmd env imports code =
                 in
                 let stabs =
                   opt_stabs env
-                    (if f = "main" then
-                       [ Meta (Printf.sprintf "\t.type main, @function") ]
+                    (if f = SM.main_name then
+                       [ Meta (Printf.sprintf "\t.type %s, @function" main_label) ]
                      else
                        let func =
                          [
@@ -928,7 +940,7 @@ let compile cmd env imports code =
                 let env, check_argc =
                   if f = cmd#topname then (env, [])
                   else
-                    let argc_correct_label = asm_f ^ "_argc_correct" in
+                    let argc_correct_label = argc_correct_label asm_f in
                     let pat_addr, env =
                       env#string
                         "Function %s called with incorrect arguments count. \
@@ -996,7 +1008,7 @@ let compile cmd env imports code =
                       Mov (r13, rsi);
                       Mov (r14, rcx);
                     ]
-                  @ (if f = "main" then
+                  @ (if f = SM.main_name then
                        [
                          (* Align stack as `main` function could be called misaligned *)
                          Mov (L 0xF, rax);
@@ -1035,7 +1047,7 @@ let compile cmd env imports code =
                     Mov (rbp, rsp);
                     Pop rbp;
                   ]
-                  @ (if name = "main" then [ Binop ("^", rax, rax) ] else [])
+                  @ (if name = main_label then [ Binop ("^", rax, rax) ] else [])
                   @ opt_cfi env
                       [ Meta "\t.cfi_restore\trbp"; Meta "\t.cfi_def_cfa\t4, 4" ]
                   @ [ Ret ]
@@ -1348,8 +1360,12 @@ class env prg mode topname =
     method has_stack l = M.mem l stackmap
     method is_external name = S.mem name externs
 
-    (* prefixes a function name or a label *)
-    method asm_name name = if name = topname then name else labeled name
+    (* prefixes a function name or a label; the top-level code is main in a program, Init<unit> in
+       a unit *)
+    method asm_name name =
+      if name = SM.main_name then main_label
+      else if name = topname then name
+      else labeled name
 
     (* gets a location for a variable *)
     method loc x =
@@ -1437,7 +1453,7 @@ class env prg mode topname =
     (* gets the number of words in the frame: the stack positions, padded to an even number to
        keep the stack aligned *)
     method frame_words = stack_slots + (stack_slots mod 2)
-    method allocated_size = labeled (Printf.sprintf "S%s_SIZE" fname)
+    method allocated_size = allocated_size_label fname
 
     (* enters a function *)
     method enter f nargs nlocals has_closure =
@@ -1450,10 +1466,10 @@ class env prg mode topname =
        ; first_line = true>}
 
     (* returns a label for the epilogue *)
-    method epilogue = labeled (Printf.sprintf "%s_epilogue" fname)
+    method epilogue = epilogue_label fname
 
     (* returns a name for local size meta-symbol *)
-    method lsize = labeled (Printf.sprintf "%s_SIZE" fname)
+    method lsize = size_label fname
 
     (* returns a list of live registers *)
     method live_registers =
@@ -1466,7 +1482,7 @@ class env prg mode topname =
     method gen_line line =
       let lab = Printf.sprintf ".L%d" nlabels in
       ( {<nlabels = nlabels + 1; first_line = false>},
-        if fname = "main" then
+        if fname = main_label then
           opt_stabs self
             [ Meta (Printf.sprintf "\t.stabn 68,0,%d,%s" line lab) ]
           @ [ Label lab ]
