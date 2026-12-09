@@ -3,6 +3,10 @@
 # define _GNU_SOURCE 1
 
 # include "runtime.h"
+# include <ctype.h>
+# include <limits.h>
+# include <stdbool.h>
+# include <stdint.h>
 
 # define __ENABLE_GC__
 # ifndef __ENABLE_GC__
@@ -811,10 +815,45 @@ int inner_hash (int depth, unsigned acc, void *p) {
   else return HASH_APPEND(acc, p);
 }
 
+// The integers of Lama on this platform: a value is boxed in a word with one bit less
+#define LAMA_INT_MAX (INT_MAX >> 1)
+#define LAMA_INT_MIN (-LAMA_INT_MAX - 1)
+
+// Parses a decimal integer as scanf's "%d" does: blanks, an optional sign, digits. Returns 0 if there
+// are no digits, -1 if the number is outside the range of the integers of Lama, 1 otherwise, with the
+// number in *n; *num and *len delimit the sign and the digits
+static int parse_lama_int (const char *s, int *n, const char **num, int *len) {
+  const char *p = s;
+  bool        neg, over = false;
+  uintmax_t   m = 0, limit;
+
+  while (isspace((unsigned char)*p)) p++;
+  *num  = p;
+  neg   = *p == '-';
+  limit = neg ? (uintmax_t)LAMA_INT_MAX + 1 : (uintmax_t)LAMA_INT_MAX;
+  if (*p == '-' || *p == '+') p++;
+  if (!isdigit((unsigned char)*p)) return 0;
+  for (; isdigit((unsigned char)*p); p++) {
+    unsigned d = (unsigned)(*p - '0');
+    if (m > (limit - d) / 10) over = true;
+    else m = m * 10 + d;
+  }
+  *len = (int)(p - *num);
+  if (over) return -1;
+  *n = neg ? -(int)(m - 1) - 1 : (int)m;
+  return 1;
+}
+
+// 0 for a string that does not start with a number; a number outside the range of the integers fails,
+// as in the shared runtime
 extern void* LstringInt (char *b) {
-  int n;
-  sscanf (b, "%d", &n);
-  return (void*) BOX(n);
+  int         n = 0, len;
+  const char *num;
+
+  int r = parse_lama_int (b, &n, &num, &len);
+
+  if (r < 0) failure ("stringInt: integer %.*s is out of range\n", len, num);
+  return (void*) BOX(r > 0 ? n : 0);
 }
 
 extern int Lhash (void *p) {
@@ -1505,14 +1544,30 @@ extern void* Ltl (void *v) {
   return Belem (v, BOX(1));
 }
 
-/* Lread is an implementation of the "read" construct */
+/* Lread is an implementation of the "read" construct: as in the shared runtime, a missing or an
+   out-of-range integer fails */
 extern int Lread () {
-  int result = BOX(0);
+  int         result = 0, len, c;
+  const char *num;
+  char        buf[64];
+  size_t      used = 0;
+  int         long_number = 0;
 
   printf (" > ");
   fflush (stdout);
-  scanf  ("%d", &result);
+  while ((c = getchar ()) != EOF && isspace (c));
+  while (c != EOF && (isdigit (c) || (used == 0 && (c == '-' || c == '+')))) {
+    if (used + 1 < sizeof (buf)) buf[used++] = (char) c;
+    else long_number = 1;
+    c = getchar ();
+  }
+  if (c != EOF) ungetc (c, stdin);
+  buf[used] = 0;
 
+  int r = long_number ? -1 : parse_lama_int (buf, &result, &num, &len);
+
+  if (r == 0) failure ("read: integer expected\n");
+  if (r < 0)  failure ("read: integer %s%s is out of range\n", buf, long_number ? "..." : "");
   return BOX(result);
 }
 

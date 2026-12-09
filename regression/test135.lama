@@ -1,0 +1,6 @@
+-- read fails on a number outside the range of the integers of the platform (63 bits on x86-64, in
+-- the VM and in the interpreters, 31 bits on x86-32) instead of wrapping it
+
+write (read ());
+write (read ());
+write (read ())

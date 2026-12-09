@@ -111,3 +111,5 @@
   (deps test63.lama))
 (cram (applies_to test64)
   (deps test64.lama))
+(cram (applies_to test65)
+  (deps test65.lama))

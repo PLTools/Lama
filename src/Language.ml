@@ -213,8 +213,20 @@ module Builtin =
     let bindings () = List.map (fun name -> name, Value.Builtin name) list
     let names       = List.map (fun name -> name, FVal) list
 
+    (* A line of the input as an integer, as the runtime reads it: an optional sign and digits, in the
+       range of the integers (that of OCaml, as on x86-64) *)
+    let read_int o line =
+      let s = String.trim line in
+      let n = String.length s in
+      let digits_from k = k < n && String.for_all (function '0' .. '9' -> true | _ -> false) (String.sub s k (n - k)) in
+      if not (digits_from 0 || (n > 0 && (s.[0] = '-' || s.[0] = '+') && digits_from 1))
+      then Fail.fail o "read: integer expected"
+      else match int_of_string_opt s with
+           | Some x -> x
+           | None   -> Fail.fail o (Printf.sprintf "read: integer %s is out of range" s)
+
     let eval (st, i, o, vs) args = function
-    | "read"     -> (match i with z::i' -> (st, i', o, (Value.of_int z)::vs) | _ -> failwith "Unexpected end of input")
+    | "read"     -> (match i with z::i' -> (st, i', o, (Value.of_int (read_int o z))::vs) | [] -> Fail.fail o "read: integer expected")
     | "write"    -> (st, i, o @ [Value.to_int @@ List.hd args], Value.Empty :: vs)
     | ".elem"    -> (match args with
                      | [b; j] -> (st, i, o, let i = Value.to_int j in
@@ -423,11 +435,11 @@ module Pattern =
 (* Simple expressions: syntax and semantics *)
 module Expr =
   struct
-    (* The type of configuration: a state, an input stream, an output stream,
-       and a stack of values
+    (* The type of configuration: a state, an input stream (its lines, which read converts), an output
+       stream, and a stack of values
     *)
     @type 'a value  = ('a, 'a value State.t array) Value.t with show, html, foldl
-    @type 'a config = 'a value State.t * int list * int list * 'a value list with show, html, foldl
+    @type 'a config = 'a value State.t * string list * int list * 'a value list with show, html, foldl
     (* Reff : parsed expression should return value Reff (look for ":=");
        Val : -//- returns simple value;
        Void : parsed expression should not return any value;  *)
@@ -1379,7 +1391,7 @@ module Interface =
 
 (* Top-level evaluator
 
-     eval : file:string -> t -> int list -> int list
+     eval : file:string -> t -> string list -> int list
 
    Takes the name of the source file (for the messages of the failures), a program and its input
    stream, and returns the output stream

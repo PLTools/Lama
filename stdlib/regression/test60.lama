@@ -5,8 +5,16 @@
 
 var a = [0, [42], 7], addr, i, s, f = sprintf;
 
+-- the integer written in s, modulo the range of integers (Lama arithmetic wraps): an address on
+-- x86-32 may be outside the range, where stringInt fails
+fun wrapInt (s) {
+  var n = 0, i, neg = s[0] == '-';
+  for i := if neg then 1 else 0 fi, i < length (s), i := i + 1 do n := n * 10 + (s[i] - '0') od;
+  if neg then 0 - n else n fi
+}
+
 -- the address of the third field of a on x86-64
-addr := stringInt (sprintf ("%d", a)) + 16;
+addr := wrapInt (sprintf ("%d", a)) + 16;
 
 -- long strings: the collections happen in sprintf
 for i := 0, i < 20000, i := i + 1 do

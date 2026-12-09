@@ -882,13 +882,48 @@ static intptr_t inner_hash (intptr_t depth, uintptr_t acc, void *p) {
   } else return HASH_APPEND(acc, p);
 }
 
+// The integers of Lama on this platform: a value is boxed in a word with one bit less
+#define LAMA_INT_MAX (INTPTR_MAX >> 1)
+#define LAMA_INT_MIN (-LAMA_INT_MAX - 1)
+
+// Parses a decimal integer as scanf's "%d" does: blanks, an optional sign, digits. Returns 0 if there
+// are no digits, -1 if the number is outside the range of the integers of Lama, 1 otherwise, with the
+// number in *n; *num and *len delimit the sign and the digits
+static int parse_lama_int (const char *s, intptr_t *n, const char **num, int *len) {
+  const char *p = s;
+  bool        neg, over = false;
+  uintmax_t   m = 0, limit;
+
+  while (isspace((unsigned char)*p)) p++;
+  *num  = p;
+  neg   = *p == '-';
+  limit = neg ? (uintmax_t)LAMA_INT_MAX + 1 : (uintmax_t)LAMA_INT_MAX;
+  if (*p == '-' || *p == '+') p++;
+  if (!isdigit((unsigned char)*p)) return 0;
+  for (; isdigit((unsigned char)*p); p++) {
+    unsigned d = (unsigned)(*p - '0');
+    if (m > (limit - d) / 10) over = true;
+    else m = m * 10 + d;
+  }
+  *len = (int)(p - *num);
+  if (over) return -1;
+  *n = neg ? -(intptr_t)(m - 1) - 1 : (intptr_t)m;
+  return 1;
+}
+
+// 0 for a string that does not start with a number
 extern void *LstringInt (char *b) {
-  intptr_t n = 0;
+  intptr_t    n = 0;
+  const char *num;
+  int         len;
 
   ASSERT_STRING("stringInt", b);
 
-  if (sscanf(b, "%" SCNdPTR, &n) != 1) return (void *)BOX(0);
-  return (void *)BOX(n);
+  switch (parse_lama_int(b, &n, &num, &len)) {
+    case 0: return (void *)BOX(0);
+    case -1: failure("stringInt: integer %.*s is out of range\n", len, num);
+    default: return (void *)BOX(n);
+  }
 }
 
 extern intptr_t Lhash (void *p) { return BOX(0x3fffff & hash_finish((uintptr_t)inner_hash(0, 0, p))); }
@@ -1590,14 +1625,31 @@ extern void *Lhd (void *v) { return Belem(v, BOX(0)); }
 extern void *Ltl (void *v) { return Belem(v, BOX(1)); }
 
 /* Lread is an implementation of the "read" construct */
+// Reads blanks, an optional sign and digits from the standard input, as scanf's "%d" does
 extern intptr_t Lread () {
-  intptr_t result = 0;
+  intptr_t    result = 0;
+  const char *num;
+  int         len, c;
+  size_t      size = 32, used = 0;
+  char       *buf  = malloc(size);
 
   printf(" > ");
   fflush(stdout);
-  if (scanf("%" SCNdPTR, &result) != 1) failure("read: integer expected\n");
+  if (!buf) failure("read: out of memory\n");
+  while ((c = getchar()) != EOF && isspace(c));
+  while (c != EOF && (isdigit(c) || (used == 0 && (c == '-' || c == '+')))) {
+    if (used + 1 >= size && !(buf = realloc(buf, size *= 2))) failure("read: out of memory\n");
+    buf[used++] = (char)c;
+    c           = getchar();
+  }
+  if (c != EOF) ungetc(c, stdin);
+  buf[used] = 0;
 
-  return BOX(result);
+  switch (parse_lama_int(buf, &result, &num, &len)) {
+    case 0: failure("read: integer expected\n");
+    case -1: failure("read: integer %.*s is out of range\n", len, num);
+    default: free(buf); return BOX(result);
+  }
 }
 
 _Noreturn void Lbinoperror (void) {
