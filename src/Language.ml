@@ -58,6 +58,23 @@ module Loc =
 let report_error ?(loc=None) str =
   raise (Semantic_error (str ^ match loc with None -> "" | Some (l, c) -> Printf.sprintf " at (%d, %d)" l c));;
 
+(* The contents of a string literal (its doubled quotes already undoubled): "\n", "\t" and "\r"
+   stand for the control characters, and a backslash before any other character is kept. Every
+   backend gets the string in this form *)
+let unescape_string s =
+  let n   = String.length s in
+  let buf = Buffer.create n in
+  let rec iterate i =
+    if i < n then
+      match s.[i] with
+      | '\\' when i + 1 < n && (s.[i+1] = 'n' || s.[i+1] = 't' || s.[i+1] = 'r') ->
+         Buffer.add_char buf (match s.[i+1] with 'n' -> '\n' | 't' -> '\t' | _ -> '\r');
+         iterate (i + 2)
+      | c -> Buffer.add_char buf c; iterate (i + 1)
+  in
+  iterate 0;
+  Buffer.contents buf;;
+
 @type k = Unmut | Mut | FVal with show, html, foldl
 
 (* Values *)
@@ -331,7 +348,7 @@ module Pattern =
                                                      }
       | x:LIDENT y:(-"@" parse)?                     {match y with None -> Named (x, Wildcard) | Some y -> Named (x, y)}
       | s:("-")? c:DECIMAL                           {Const (match s with None -> c | _ -> ~-c)}
-      | s:STRING                                     {String s}
+      | s:STRING                                     {String (unescape_string s)}
       | c:CHAR                                       {Const  (Char.code c)}
       | %"true"                                      {Const 1}
       | %"false"                                     {Const 0}
@@ -713,7 +730,7 @@ module Expr =
       | l:$ "-" b:base[infix][Val] => {notRef atr} :: (not_a_reference l) => {ignore atr (Binop ("-", Const 0, b))};
       base[infix][atr]:
         l:$ n:DECIMAL                              => {notRef atr} :: (not_a_reference l) => {ignore atr (Const n)}
-      | l:$ s:STRING                               => {notRef atr} :: (not_a_reference l) => {ignore atr (String s)}
+      | l:$ s:STRING                               => {notRef atr} :: (not_a_reference l) => {ignore atr (String (unescape_string s))}
       | l:$ c:CHAR                                 => {notRef atr} :: (not_a_reference l) => {ignore atr (Const  (Char.code c))}
 
       | l:$ c:(%"true" {Const 1} | %"false" {Const 0}) => {notRef atr} :: (not_a_reference l) => {ignore atr c}
@@ -867,7 +884,7 @@ module Expr =
     ostap (
       constexpr:
         n:DECIMAL                                          {Const n}
-      | s:STRING                                           {String s}
+      | s:STRING                                           {String (unescape_string s)}
       | c:CHAR                                             {Const (Char.code c)}
       | %"true"                                            {Const 1}
       | %"false"                                           {Const 0}

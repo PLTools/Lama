@@ -1401,7 +1401,8 @@ extern void *Bsprintf (char *fmt, ...) {
     return s;
 }
 
-extern void Bprintf (char *s, ...) {
+// printf, fprintf, fclose and fwrite return 0, as write does: every call in Lama has a value
+extern intptr_t Bprintf (char *s, ...) {
     va_list args;
 
     ASSERT_STRING("printf:1", s);
@@ -1416,9 +1417,11 @@ extern void Bprintf (char *s, ...) {
     free(fmt);
 
     fflush(stdout);
+
+    return BOX(0);
 }
 
-extern void Bfprintf (FILE *f, char *s, ...) {
+extern intptr_t Bfprintf (FILE *f, char *s, ...) {
     va_list args;
 
     ASSERT_BOXED("fprintf:1", f);
@@ -1432,6 +1435,8 @@ extern void Bfprintf (FILE *f, char *s, ...) {
 
     va_end(args);
     free(fmt);
+
+    return BOX(0);
 }
 
 extern FILE *Lfopen (char *f, char *m) {
@@ -1447,10 +1452,12 @@ extern FILE *Lfopen (char *f, char *m) {
   failure("fopen (\"%s\", \"%s\"): %s\n", f, m, strerror(errno));
 }
 
-extern void Lfclose (FILE *f) {
+extern intptr_t Lfclose (FILE *f) {
   ASSERT_BOXED("fclose", f);
 
   fclose(f);
+
+  return BOX(0);
 }
 
 extern void *LreadLine () {
@@ -1513,7 +1520,7 @@ extern void *Lfread (char *fname) {
   failure("fread (\"%s\"): %s\n", fname, strerror(errno));
 }
 
-extern void Lfwrite (char *fname, char *contents) {
+extern intptr_t Lfwrite (char *fname, char *contents) {
   FILE *f;
 
   ASSERT_STRING("fwrite:1", fname);
@@ -1528,6 +1535,8 @@ extern void Lfwrite (char *fname, char *contents) {
   } else {
     failure("fwrite (\"%s\"): %s\n", fname, strerror(errno));
   }
+
+  return BOX(0);
 }
 
 extern void *Lfexists (char *fname) {
