@@ -149,8 +149,10 @@ the body of the function changes the copy of the closure only; the copy is kept 
 \end{lstlisting}
 
 A variable, defined in a scope, can be attributed with an expression, calculating its initial value.
-These expressions are evaluated in the order of variable definition. A variable without an initial value holds 0 until
-a value is assigned to it; in particular, a forward reference in an initialisation expression reads 0. For example:
+These expressions are evaluated in the order of variable definition, each time the scope is entered. On every entry of its scope a variable
+holds 0 until a value is assigned to it: a variable without an initial value, and a variable read before its initial value is assigned (by a
+forward reference in an initialisation expression, by its own initialisation expression, or through a function of the scope called, or a closure
+created, before that), read 0. For example:
 
 \begin{lstlisting}
     var x = y + 2; -- y is not initialised yet, so x is 2
@@ -158,6 +160,18 @@ a value is assigned to it; in particular, a forward reference in an initialisati
     skip
 \end{lstlisting}
 
-The variables of a function, including those of its nested scopes, are set to 0 when the function is called, and the variables of a unit~---
-when the program starts. A scope which is entered several times during one call, for example, the body of a loop, does not reset its
-variables: a variable without an initial value keeps the value it had at the end of the previous iteration.
+This holds for a scope which is entered several times during one call of a function as well: the body of a loop (and the condition of
+"\lstinline|do$\dots$while$\dots$od|", which is in the scope of the body) is entered on every iteration, so its variables do not keep the
+values of the previous iteration:
+
+\begin{lstlisting}
+    var i = 0;
+    while i < 3 do
+      var x;
+      write (x); -- 0 on every iteration
+      x := 5;
+      i := i + 1
+    od
+\end{lstlisting}
+
+The global variables of a unit are set to 0 when the program starts.

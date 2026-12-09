@@ -1,0 +1,51 @@
+-- a variable without an initial value holds 0 at every entry of its scope until it is assigned, and so
+-- does a variable read before its initial value is assigned; the scope of the body of a loop is entered
+-- on every iteration
+
+var t = 0;
+
+-- the body of a loop
+fun body () {
+  var i = 0;
+  while i < 2 do var x; write (x); x := 1; i := i + 1 od
+}
+
+-- a variable read by an initial value before its own, by its own, through a function of the scope and
+-- through a closure
+fun forward () {
+  var i = 0;
+  while i < 2 do
+    fun g () { h () }
+    fun h () { y }
+    var a = y + 1, c = g (), l = fun () { y }, y = 5, b = b + 1;
+    write (a); write (c); write (l ()); write (b);
+    i := i + 1
+  od
+}
+
+-- the body and the condition of do-while, the first part of for in a loop, the branches of if and case
+fun loops () {
+  var i = 0;
+  do var x; write (x); x := 2; i := i + 1 while (var c; c := c + 1; c == 1 && i < 2) od;
+  i := 0;
+  while i < 2 do
+    for var k; write (k), k < 3, k := k + 1 do skip od;
+    if i then skip else var z; write (z); z := 4 fi;
+    case i of n -> var w; write (w); w := 6 esac;
+    i := i + 1
+  od
+}
+
+-- the slots of a scope are those of the scopes before it in the same call
+fun siblings () {
+  case 7 of n -> skip esac;
+  if 1 then var a = 8; skip fi;
+  if 1 then var y, z; write (y); write (z) fi
+}
+
+body ();
+forward ();
+loops ();
+siblings ();
+-- the body of a loop at the top level
+while t < 2 do var u; write (u); u := 3; t := t + 1 od

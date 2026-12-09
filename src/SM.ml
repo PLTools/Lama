@@ -888,6 +888,13 @@ type funscope = {
   nlocals : int;
   closure : Value.designation list;
   scopes : scope list;
+  (* The slots of the frame below this number may hold a value from a scope entered before in the
+     same call (the prologue fills the frame with 0, and the slots of a scope are reused by the
+     scopes which follow it); as compiled so far, the branches of a conditional or a match apart *)
+  used : int;
+  (* whether the code compiled is in the condition or the body of a loop of the function, entered
+     again within one call *)
+  in_loop : bool;
 }
 [@@deriving gt ~options:{ show }]
 
@@ -913,6 +920,8 @@ let init_scope st =
     nlocals = 0;
     closure = [];
     scopes = [];
+    used = 0;
+    in_loop = false;
   }
 
 let to_fundef name args body st =
@@ -1150,6 +1159,15 @@ class env cmd imports =
     method nargs = scope.arg_index
     method nlocals = scope.nlocals
 
+    (* When a scope is entered, a variable of it which may be read before it is assigned needs a
+       store of 0 if its slot may hold an older value: in a loop, or in a slot of a scope entered
+       before (see funscope) *)
+    method in_loop = scope.in_loop
+    method set_in_loop in_loop = {<scope = { scope with in_loop }>}
+    method used = scope.used
+    method set_used used = {<scope = { scope with used }>}
+    method local_index = scope.local_index
+
     method get_decls =
       List.flatten
       @@ List.map (function
@@ -1300,6 +1318,10 @@ class env cmd imports =
                      (match scope.st with
                      | State.L _ -> max (scope.local_index + 1) scope.nlocals
                      | _ -> scope.nlocals);
+                   used =
+                     (match scope.st with
+                     | State.L _ -> max (scope.local_index + 1) scope.used
+                     | _ -> scope.used);
                    scopes =
                      (match scope.scopes with
                      | ts :: tl ->
@@ -1447,6 +1469,85 @@ class env cmd imports =
           | Some l' when l' <> l -> ({<line = Some l>}, [ LINE l ])
           | _ -> (self, []))
   end [@@ocaml.warning "-15"]
+
+(* Whether the expression mentions one of the names. The test is conservative: it does not look at
+   the definitions which shadow a name *)
+let rec mentions names = function
+  | Expr.Var x | Expr.Ref x -> List.mem x names
+  | Expr.Array es | Expr.Sexp (_, es) -> List.exists (mentions names) es
+  | Expr.Binop (_, a, b)
+  | Expr.Elem (a, b)
+  | Expr.ElemRef (a, b)
+  | Expr.Assign (a, b)
+  | Expr.Seq (a, b)
+  | Expr.While (a, b)
+  | Expr.DoWhile (a, b) ->
+      mentions names a || mentions names b
+  | Expr.Call (f, args) -> List.exists (mentions names) (f :: args)
+  | Expr.If (c, a, b) -> List.exists (mentions names) [ c; a; b ]
+  | Expr.Case (e, bs, _, _) ->
+      mentions names e || List.exists (fun (_, b) -> mentions names b) bs
+  | Expr.Ignore e | Expr.Lambda (_, e) -> mentions names e
+  | Expr.Scope (ds, e) ->
+      mentions names e
+      || List.exists
+           (function
+             | _, (_, (`Fun (_, e) | `Variable (Some e))) -> mentions names e
+             | _, (_, `Variable None) -> false)
+           ds
+  | Expr.Const _ | Expr.String _ | Expr.Skip | Expr.Unit | Expr.Leave
+  | Expr.NotRef _ | Expr.Intrinsic _ | Expr.Control _ ->
+      false
+
+(* The variables of the scope with the definitions ds and the body e which may be read before they
+   are assigned when the scope is entered. The initial values, then the expressions of the sequence
+   e, are evaluated in turn: a variable x is not read before it is assigned if one of them is an
+   assignment "x := v", and neither v nor any of them before it mentions x or a function of the scope
+   which may read x (a call, or a closure, which captures the values of the variables when it is
+   created). So a variable without an initial value usually needs a store, and one with an initial
+   value only if an initial value before its own, or its own, reads it *)
+let read_before_assigned ds e =
+  let funs =
+    List.filter_map
+      (function name, (_, `Fun (_, b)) -> Some (name, b) | _ -> None)
+      ds
+  in
+  (* x and the functions of the scope whose call or closure may read x *)
+  let rec readers names =
+    match
+      List.filter
+        (fun (f, b) -> (not (List.mem f names)) && mentions names b)
+        funs
+    with
+    | [] -> names
+    | fs -> readers (List.map fst fs @ names)
+  in
+  (* a scope without definitions, such as the first part of a loop "for", does not change this *)
+  let rec sequence = function
+    | Expr.Seq (a, b) -> sequence a @ sequence b
+    | Expr.Scope ([], e) -> sequence e
+    | e -> [ e ]
+  in
+  let evaluated =
+    List.filter_map
+      (function
+        | name, (_, `Variable (Some v)) -> Some (Expr.Assign (Expr.Ref name, v))
+        | _ -> None)
+      ds
+    @ sequence e
+  in
+  let rec read x names = function
+    | [] -> false
+    | (Expr.Assign (Expr.Ref y, v) | Expr.Ignore (Expr.Assign (Expr.Ref y, v))) :: _
+      when y = x && not (mentions names v) ->
+        false
+    | e :: es -> mentions names e || read x names es
+  in
+  List.filter_map
+    (function
+      | name, (_, `Variable _) when read name (readers [ name ]) evaluated -> Some name
+      | _ -> None)
+    ds
 
 let compile cmd ((imports, _), p) =
   let rec pattern env lfalse = function
@@ -1653,8 +1754,11 @@ let compile cmd ((imports, _), p) =
         let lexp, env = env#get_label in
         let loop, env = env#get_label in
         let cond, env = env#get_label in
+        let in_loop = env#in_loop in
+        let env = env#set_in_loop true in
         let env, fe, se = compile_expr false lexp env c in
         let env, _, s = compile_expr false cond env s in
+        let env = env#set_in_loop in_loop in
         ( env,
           false,
           [ JMP cond; FLABEL loop ] @ s @ [ LABEL cond ] @ se
@@ -1664,8 +1768,11 @@ let compile cmd ((imports, _), p) =
         let lexp, env = env#get_label in
         let loop, env = env#get_label in
         let check, env = env#get_label in
+        let in_loop = env#in_loop in
+        let env = env#set_in_loop true in
         let env, fe, se = compile_expr false lexp env c in
         let env, flag, body = compile_expr false check env s in
+        let env = env#set_in_loop in_loop in
         ( env,
           false,
           [ LABEL loop ] @ body
@@ -1681,8 +1788,12 @@ let compile cmd ((imports, _), p) =
     let le, env = env#get_label in
     let l2, env = env#get_label in
     let env, fe, se = compile_expr false le env c in
+    (* only one branch is evaluated: the slots that one of them uses are not used before the other *)
+    let used = env#used in
     let env, flag1, s1 = branch env s1 in
-    let env, flag2, s2 = branch env s2 in
+    let used1 = env#used in
+    let env, flag2, s2 = branch (env#set_used used) s2 in
+    let env = env#set_used (max used1 env#used) in
     ( env,
       true,
       se
@@ -1698,10 +1809,13 @@ let compile cmd ((imports, _), p) =
     let lfail, env = env#get_label in
     let lexp, env = env#get_label in
     let env, fe, se = compile_expr false lexp env e in
-    let env, _, _, code, fail =
+    (* only one branch is evaluated: the slots that one of them uses are not used before another *)
+    let used = env#used in
+    let env, _, _, code, fail, used' =
       List.fold_left
-        (fun ((env, lab, i, code, continue) as acc) (p, s) ->
+        (fun ((env, lab, i, code, continue, used') as acc) (p, s) ->
           if continue then
+            let env = env#set_used used in
             let (lfalse, env), jmp =
               if i = n then ((lfail, env), [])
               else (env#get_label, [ JMP l ])
@@ -1721,10 +1835,12 @@ let compile cmd ((imports, _), p) =
                | Some l -> [ SLABEL blab; LABEL l; DUP ])
               @ pcode @ bindcode @ scode @ jmp @ [ SLABEL elab ])
               :: code,
-              lfalse' )
+              lfalse',
+              max used' env#used )
           else acc)
-        (env, None, 0, [], true) brs
+        (env, None, 0, [], true, used) brs
     in
+    let env = env#set_used used' in
     ( env,
       true,
       se
@@ -1751,6 +1867,8 @@ let compile cmd ((imports, _), p) =
     let blab, env = env#get_label in
     let elab, env = env#get_label in
     let env = env#push_scope blab elab in
+    let first, used = (env#local_index, env#used) in
+    let read = lazy (read_before_assigned ds e) in
     let env, e, funs =
       List.fold_left
         (fun (env, e, funs) -> function
@@ -1768,8 +1886,23 @@ let compile cmd ((imports, _), p) =
         (fun env (name, args, m, b) -> env#add_fun name args m b)
         env funs
     in
+    (* A variable holds 0 at every entry of its scope until it is assigned. The prologue of the
+       function fills the frame with 0: a store is needed only for a variable which may be read
+       before it is assigned and whose slot may hold an older value *)
+    let env, zero =
+      if env#in_loop || first < used then
+        List.fold_left
+          (fun (env, code) name ->
+            let env, acc = env#lookup name in
+            match acc with
+            | Value.Local i when env#in_loop || i < used ->
+                (env, code @ [ CONST 0; ST acc; DROP ])
+            | _ -> (env, code))
+          (env, []) (Lazy.force read)
+      else (env, [])
+    in
     let env, flag, code = body env e in
-    (env#pop_scope, flag, [ SLABEL blab ] @ code @ [ SLABEL elab ])
+    (env#pop_scope, flag, [ SLABEL blab ] @ zero @ code @ [ SLABEL elab ])
   (* The assignment of e to the reference x, in the scope of the level level. The left side is
      evaluated first, up to the reference it designates (the condition of "if", the scrutinee and
      the branch of "case", the expressions before the last one of a sequence, the array and the
