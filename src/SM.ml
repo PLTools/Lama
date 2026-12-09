@@ -18,13 +18,17 @@ type scope = {
    can (an identifier starts with a letter), so that they never clash with the names of the program:
    - main_name, the top-level code of a program; the native code names it main, the entry point;
    - "_<f>_<k>", a function f defined in a local scope, k being the number of the scope, unique in
-     the unit: functions of different scopes may have the same name;
+     the unit: functions of different scopes may have the same name; the messages name it f, as in
+     the source (Subst);
    - "_lambda<n>", the lambda number n in the unit; with no "_" before the number, so that it is
      not the name of a function "lambda" of the local scope number n.
    The top-level code of a unit is "Init<unit>" (see Options.topname), exported to the other units:
    a name in a program, which starts with a lowercase letter, can not be that either *)
 let main_name = "_main"
-let scoped i s = "_" ^ s ^ "_" ^ string_of_int i
+let scoped i s =
+  let name = "_" ^ s ^ "_" ^ string_of_int i in
+  Subst.attach name (Subst.subst s);
+  name
 let lambda_name n = "_lambda" ^ string_of_int n
 let show_scope = show scope
 
@@ -868,7 +872,7 @@ let check_vararg_call ~loc f nargs =
   match List.assoc_opt f vararg_functions with
   | Some n when nargs < n ->
       report_error ~loc
-        (Printf.sprintf "function \"%s\" expects at least %d argument%s, %d given" f n
+        (Printf.sprintf "function \"%s\" expects at least %d argument%s, %d given" (Subst.subst f) n
            (if n = 1 then "" else "s")
            nargs)
   | _ -> ()

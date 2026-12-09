@@ -586,7 +586,7 @@ let compile cmd env imports code =
                if f = cmd#topname then env, []
                else
                  let pattern, env = env#string X86_64.arity_failure_format in
-                 let name, env = env#string f in
+                 let name, env = env#string (Subst.subst f) in
                  let correct = X86_64.argc_correct_label asm_f in
                  env,
                  [Binop ("cmp", L nargs, ecx);
@@ -968,7 +968,7 @@ let closure_stubs cmd env =
     (fun (env, code) (asm_name, name, arity) ->
       let format, n, cond = X86_64.closure_arity_check arity in
       let pattern, env = env#string format in
-      let fname, env = env#string name in
+      let fname, env = env#string (Subst.subst name) in
       let stub = X86_64.closure_stub_label asm_name in
       let entry =
         if cmd#is_legacy_x32_runtime then asm_name else X86_64.closure_entry ~is_extern:true asm_name

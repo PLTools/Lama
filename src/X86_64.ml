@@ -988,7 +988,7 @@ let compile cmd env imports code =
                   else
                     let argc_correct_label = argc_correct_label asm_f in
                     let pat_addr, env = env#string arity_failure_format in
-                    let name_addr, env = env#string f in
+                    let name_addr, env = env#string (Subst.subst f) in
                     let pat_loc, env = env#allocate in
                     let name_loc, env = env#allocate in
                     let expected_loc, env = env#allocate in
@@ -1566,7 +1566,7 @@ let closure_stubs env =
     (fun (env, code) (asm_name, name, arity) ->
       let format, n, cond = closure_arity_check arity in
       let pattern, env = env#string format in
-      let fname, env = env#string name in
+      let fname, env = env#string (Subst.subst name) in
       let stub = closure_stub_label asm_name in
       ( env,
         code

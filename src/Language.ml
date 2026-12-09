@@ -11,6 +11,9 @@ open GT
 open Ostap
 open Combinators
 
+(* The names of the definitions in the source, for the messages to the user. Inside the compiler,
+   the name of an infix operator is made of the codes of its characters (infix_name), and a quote in
+   an identifier is a dollar sign (see run_parser), which no identifier of the source has *)
 module Subst =
   struct
 
@@ -19,7 +22,13 @@ module Subst =
     let tab = (H.create 1024 : string H.t)
 
     let attach infix op = H.add tab infix op
-    let subst  id       = match H.find_opt tab id with None -> id | Some op -> op
+
+    (* the name in the source of the definition with the name id inside the compiler: "infix +" for
+       an infix operator, foo' for foo$ *)
+    let subst id =
+      match H.find_opt tab id with
+      | None    -> String.map (function '$' -> '\'' | c -> c) id
+      | Some op -> op
 
   end
 
@@ -284,10 +293,11 @@ module Fail =
     let match_failure ~file (line, col) v =
       fail (Printf.sprintf "match failure at %s:%d:%d, value '%s'" file line col (show v))
 
-    (* a function (named, or None for a lambda) called with a wrong number of arguments *)
+    (* a function (named as inside the compiler, or None for a lambda) called with a wrong number of
+       arguments *)
     let arity name ~expected ~actual =
       fail (Printf.sprintf "Function %scalled with incorrect arguments count. Expected: %d. Actual: %d"
-                (match name with Some f -> f ^ " " | None -> "") expected actual)
+                (match name with Some f -> Subst.subst f ^ " " | None -> "") expected actual)
 
     let not_a_function v = fail ("called value is not a function: " ^ show v)
 
@@ -899,7 +909,7 @@ module Expr =
          let v =
            match State.eval st x with
            | Value.FunRef (name, args, body, level) ->
-              Value.Closure (Some (Subst.subst name), args, body, [|State.prune st level|])
+              Value.Closure (Some name, args, body, [|State.prune st level|])
            | v -> v
          in
          eval (st, v :: vs) Skip k
@@ -1573,7 +1583,7 @@ module Definition =
       };
       local_var[m][infix]: l:POS name:LIDENT value:(-"=" exprBasic[infix][Expr.Val])? {
         match m, value with
-        | `Extern, Some _ -> report_error ~loc:(Some l) (Printf.sprintf "initial value for an external variable \"%s\" can not be specified" name)
+        | `Extern, Some _ -> report_error ~loc:(Some l) (Printf.sprintf "initial value for an external variable \"%s\" can not be specified" (Subst.subst name))
         | _               -> name, (m,`Variable value)
       };
 
@@ -1604,7 +1614,7 @@ module Definition =
          l:POS ";" {
             match m with
             | `Extern -> [(name, (m, `Fun ((List.map (fun _ -> env#get_tmp) args), Expr.Skip)))], infix'
-            | _       -> report_error ~loc:(Some l) (Printf.sprintf "missing body for the function/infix \"%s\"" orig_name)
+            | _       -> report_error ~loc:(Some l) (Printf.sprintf "missing body for the function/infix \"%s\"" (Subst.subst orig_name))
          })
     ) in parse
 
