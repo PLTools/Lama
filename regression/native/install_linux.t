@@ -4,8 +4,16 @@ the standard library of each target in share/Lama/x32 and share/Lama/x32-legacy,
 
   $ unset LAMA
   $ mkdir inst && tar -xf installation.tar -C inst
-  $ ls inst/bin | grep lamavm
+  $ LC_ALL=C ls inst/bin inst/share/Lama
+  inst/bin:
+  lamac
   lamavm
+  
+  inst/share/Lama:
+  README.md
+  x32
+  x32-legacy
+  x64
   $ for t in x32 x32-legacy; do (cd inst/share/Lama/$t && LC_ALL=C ls runtime.a Std.i List.i List.o List.lama); done
   List.i
   List.lama

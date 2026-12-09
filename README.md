@@ -198,8 +198,12 @@ B=$PWD/_build/default
 $B/src/Driver.exe -runtime $B/runtime -I $B/stdlib/x64 hello.lama
 ```
 
-`dune install` installs the build into the current opam switch, as `opam install .` does, and
-`dune test` runs the tests.
+`dune test` runs the tests. `make install` builds Lama, runs the tests and installs the build into
+the current opam switch, as `opam install .` does; `make install PREFIX=<dir>` installs it into
+`<dir>` instead, with `lamac` in `<dir>/bin` and the runtimes and the standard library in
+`<dir>/share/Lama` (`dune install` and `dune install --prefix <dir>` install without the tests).
+`make uninstall`, with the same `PREFIX`, removes what was installed, and `make clean` (or
+`dune clean`) removes everything that the build has made in the clone.
 
 ### Smoke-testing (optional)
 
