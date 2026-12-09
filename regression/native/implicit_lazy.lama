@@ -1,0 +1,13 @@
+-- A local function makeLazy, which "lazy" calls in its scope instead of that of Lazy: it computes
+-- the value at once
+fun now (x) {
+  fun makeLazy (f) {var v = f (); fun () {v}}
+  lazy (printf ("computing %d\n", x); x)
+}
+-- Out of its scope, "lazy" calls makeLazy of Lazy
+var later = lazy (printf ("computing 2\n"); 2);
+var v = now (1);
+printf ("forcing\n");
+printf ("%d\n", force (v));
+printf ("%d\n", force (later));
+printf ("%d\n", force (later))

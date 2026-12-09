@@ -1427,6 +1427,22 @@ class env cmd imports =
           if self#interpreted then self#check_interpreted name other;
           (self, other)
 
+    (* A call that "lazy" or "syntax" makes by the name of a function of a unit (Implicit), which
+       designates dsg here, calls a definition of the program with this name if there is one: a
+       warning, at the keyword. In that unit itself, its top-level definitions are its functions *)
+    method check_implicit name dsg =
+      match Implicit.find name with
+      | Some { keyword; unit; loc }
+        when State.defined ~global:(cmd#basename <> unit) scope.st name ->
+          report_warning ~loc:(Some loc)
+            (Printf.sprintf "\"%s\" calls the %s \"%s\" of the program, not %s of unit %s"
+               keyword
+               (match dsg with Value.Fun _ -> "function" | _ -> "variable")
+               (Subst.subst name)
+               (match dsg with Value.Fun _ -> "that" | _ -> "the function")
+               unit)
+      | _ -> ()
+
     (* the level of the scope of names *)
     method names_level = State.level scope.st
 
@@ -1715,6 +1731,7 @@ let compile cmd ((imports, _), p) =
         | Expr.Var name -> (
             let env, line = env#gen_line name in
             let env, acc = env#lookup name in
+            env#check_implicit name acc;
             match acc with
             | Value.Fun fname ->
                 (* a function of the unit, which may have the name of a variadic one of Std *)
