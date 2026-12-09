@@ -28,6 +28,7 @@ class options args =
   let n = Array.length args in
   let dump_ast = 0b1 in
   let dump_sm = 0b010 in
+  let dump_sml = 0b100 in
   (* Kakadu: binary masks are cool for C code, but for OCaml I don't see any reason to save memory like this *)
   (* DB: that's not to save memory, but to ease the check :^)                                                *)
   (* the directory of the runtime directories of the targets (x64, x32 and x32-legacy), unless the
@@ -66,6 +67,10 @@ class options args =
     ^ "  -ds             --- dump stack machine code (the output will be written \
              into .sm file; has no\n"
     ^ "                      effect if -i option is specified)\n"
+    ^ "  -dsl            --- dump stack machine code with the span of the source of each \
+             instruction (the output\n"
+    ^ "                      will be written into .sml file; has no effect if -i option \
+             is specified)\n"
     ^ "  -b              --- compile to a stack machine bytecode\n"
     ^ "  -64             --- set native compiler target to X86_64 (default)\n"
     ^ "  -32             --- set native compiler target to X86_32\n"
@@ -127,6 +132,7 @@ class options args =
             | "-b"       -> self#set_mode `BC
             | "-i"       -> self#set_mode `Eval
             | "-ds"      -> self#set_dump dump_sm
+            | "-dsl"     -> self#set_dump dump_sml
             | "-dp"      -> self#set_dump dump_ast
             | "-h"       -> self#set_help
             | "-v"       -> self#set_version
@@ -289,9 +295,10 @@ class options args =
         Buffer.add_string buf "</html>";
         self#dump_file "html" (Buffer.contents buf))
 
+    (* sm: the stack machine code with the spans of the instructions (SM.compile_spans) *)
     method dump_SM sm =
-      if !dump land dump_sm > 0 then self#dump_file "sm" (SM.show_prg sm)
-      else ()
+      if !dump land dump_sm > 0 then self#dump_file "sm" (SM.show_prg (List.map fst sm));
+      if !dump land dump_sml > 0 then self#dump_file "sml" (SM.show_prg_spans sm)
 
     (* prints the version (-v) and the help (-h) on stdout, and the warnings on stderr *)
     method greet =
