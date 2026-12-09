@@ -100,10 +100,12 @@ prints these arguments on the standard output, according to the format string; r
 \descr{\lstinline|fun fopen (fname, mode)|}{Opens a file of given name in a given mode. Both arguments are strings, the return value is
 an external pointer to file structure. A file which can not be opened is a run-time failure.}
 
-\descr{\lstinline|fun fclose (file)|}{Closes a file and returns 0. The file argument should be that acquired by "\lstinline|fopen|" function.}
+\descr{\lstinline|fun fclose (file)|}{Closes a file and returns 0. The file argument should be that acquired by "\lstinline|fopen|" function.
+The output which is still buffered is written at this point: an error in writing it (a full disk, for example) is a run-time failure.}
 
-\descr{\lstinline|fun fread (fname)|}{Reads a file content and returns it as a string. The argument is a file name as a string, the file
-is automatically open and closed within the call. A file which can not be read is a run-time failure.}
+\descr{\lstinline|fun fread (fname)|}{Reads a file content up to its end, whatever size the system reports for the file (a pipe has none,
+a file of \texttt{/proc} has 0), and returns it as a string. The argument is a file name as a string, the file
+is automatically open and closed within the call. A file which can not be read, a directory for example, is a run-time failure.}
 
 \descr{\lstinline|fun fwrite (fname, contents)|}{Writes a file. The arguments are file name and the contents to write as strings. The file
 is automatically created and closed within the call. Returns 0. A file which can not be written is a run-time failure.}
