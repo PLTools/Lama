@@ -163,26 +163,19 @@ void failure (char *s, ...) {
 
 static void fix_unboxed (char *s, va_list va);
 
-// the variadic arguments are unboxed as for failure; returns 0, as in the shared runtime
-int Lassert (void *f, char *s, ...) {
-  if (!UNBOX(f)) {
-    va_list args;
-
-    va_start    (args, s);
-    fix_unboxed (s, args);
-    vfailure    (s, args);
-  }
-
-  return BOX(0);
-}
-
 # define ASSERT_BOXED(memo, x)               \
   do if (UNBOXED(x)) failure ("boxed value expected in %s\n", memo); while (0)
 # define ASSERT_UNBOXED(memo, x)             \
   do if (!UNBOXED(x)) failure ("unboxed value expected in %s\n", memo); while (0)
-# define ASSERT_STRING(memo, x)              \
-  do if (!UNBOXED(x) && TAG(TO_DATA(x)->tag) \
-	 != STRING_TAG) failure ("string value expected in %s\n", memo); while (0)
+// as in the shared runtime: an integer or a pointer out of the heap is not a string either
+# define ASSERT_STRING(memo, x)                                         \
+  do {                                                                  \
+    if (UNBOXED(x) || !is_valid_heap_pointer ((void*) (x))              \
+        || TAG(TO_DATA(x)->tag) != STRING_TAG)                          \
+      failure ("string value expected in %s\n", memo);                 \
+  } while (0)
+
+int is_valid_heap_pointer (void *p);
 
 typedef struct {
   int tag;
@@ -193,6 +186,20 @@ typedef struct {
   int tag;
   data contents;
 } sexp;
+
+// the variadic arguments are unboxed as for failure; returns 0, as in the shared runtime
+int Lassert (void *f, char *s, ...) {
+  if (!UNBOX(f)) {
+    va_list args;
+
+    ASSERT_STRING("assert:2", s);
+    va_start    (args, s);
+    fix_unboxed (s, args);
+    vfailure    (s, args);
+  }
+
+  return BOX(0);
+}
 
 extern void* alloc    (size_t);
 extern void* Bsexp    (int n, ...);
@@ -401,6 +408,8 @@ static int lama_tag_hash (const char *s) {
 }
 
 extern int LtagHash (char *s) {
+  ASSERT_STRING("tagHash", s);
+
   return lama_tag_hash (s);
 }
 
@@ -1048,6 +1057,8 @@ extern void* LstringInt (char *b) {
   int         n = 0, len;
   const char *num;
 
+  ASSERT_STRING("stringInt", b);
+
   int r = parse_lama_int (b, &n, &num, &len);
 
   if (r < 0) failure ("stringInt: integer %.*s is out of range\n", len, num);
@@ -1522,6 +1533,7 @@ static void fix_unboxed (char *s, va_list va) {
 extern void Lfailure (char *s, ...) {
   va_list args;
 
+  ASSERT_STRING("failure:1", s);
   va_start    (args, s);
   fix_unboxed (s, args);
   vfailure    (s, args);
@@ -1613,6 +1625,8 @@ extern void* Lsprintf (char * fmt, ...) {
 }
 
 extern void* LgetEnv (char *var) {
+  ASSERT_STRING("getEnv", var);
+
   char *e = getenv (var);
   void *s;
 
@@ -1629,6 +1643,8 @@ extern void* LgetEnv (char *var) {
 }
 
 extern int Lsystem (char *cmd) {
+  ASSERT_STRING("system", cmd);
+
   return BOX (system (cmd));
 }
 

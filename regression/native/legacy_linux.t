@@ -47,3 +47,32 @@ the subject, and a position outside the subject is a failure:
   -1 2 1 -1
   *** FAILURE: regexpMatch: position out of bounds (position=5, subject length=4)
   exit 255
+
+A value that is not a string where a function expects one, an integer or a reference to another
+value, is a failure:
+
+  $ for e in 'failure (5)' 'assert (0, 5)' 'printf ([1])' 'sprintf (5)' 'tagHash (5)' 'stringInt (5)' 'getEnv (5)' 'system (5)' 'regexp (5)' 'regexp ([1])' '"a" ++ 5' 'fopen ("a", 5)'; do printf '%s\n' "$e" > str.lama; run str; done
+  *** FAILURE: string value expected in failure:1
+  exit 255
+  *** FAILURE: string value expected in assert:2
+  exit 255
+  *** FAILURE: string value expected in printf:1
+  exit 255
+  *** FAILURE: string value expected in sprintf:1
+  exit 255
+  *** FAILURE: string value expected in tagHash
+  exit 255
+  *** FAILURE: string value expected in stringInt
+  exit 255
+  *** FAILURE: string value expected in getEnv
+  exit 255
+  *** FAILURE: string value expected in system
+  exit 255
+  *** FAILURE: string value expected in regexp
+  exit 255
+  *** FAILURE: string value expected in regexp
+  exit 255
+  *** FAILURE: string value expected in ++:2
+  exit 255
+  *** FAILURE: string value expected in fopen:2
+  exit 255
