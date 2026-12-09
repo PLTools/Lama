@@ -16,9 +16,11 @@ typedef struct {
   // the number of the arguments of the function, as the interface of the
   // runtime (Std.i) gives it; -1 if it gives none (a variadic function)
   int arity;
-  // the name of a variadic function, for the failure of a call with fewer
-  // arguments than fixed_args; NULL for the others
-  const char *variadic_name;
+  // the name of the function in the interface of the runtime, for the failure
+  // of a call of a closure with a wrong number of arguments (see
+  // ffi_source_name); NULL for a function that the interface does not give
+  // and that is not variadic, which is not checked
+  const char *name;
 } ffi_resolved;
 
 typedef struct ffi_call_table ffi_call_table;
@@ -51,5 +53,13 @@ void ffi_call_table_emit_init(ffi_call_iterator *iter, ffi_call_table *table);
 bool ffi_call_table_emit_next(ffi_call_iterator *iter, ffi_resolved **out);
 
 intptr_t ffi_call_c(const ffi_resolved *res, intptr_t *args, int n_args);
+
+/*
+ * The name of the function name of the runtime as the source names it, which
+ * the messages give, as the compiler does: an infix operator, whose name is
+ * made of the codes of its characters (s__Infix_43), is "infix +". Written into
+ * buf, of the given size, which it returns
+ */
+const char *ffi_source_name(const char *name, char *buf, size_t size);
 
 #endif // FFI_CALL_H

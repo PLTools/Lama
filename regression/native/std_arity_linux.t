@@ -1,7 +1,7 @@
 The same as std_arity.t, for the VM and the x86-32 code (-32 with the shared runtime, -m32-legacy
 with the legacy one), built on Linux only: a call of a closure of a function of Std with a wrong
-number of arguments fails when it runs. The bytecode has no names of functions; the x86-32 code
-names them as the x86-64 code does.
+number of arguments fails when it runs. The x86-32 code names the function as the x86-64 code does,
+and so does the VM, which knows the names of the functions of the runtime.
 
   $ run () {
   >   ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b $1.lama && ../../virtual_machine/lama.exe $1.bc; echo "vm: $?"
@@ -15,7 +15,7 @@ position:
 
   $ run std_closure_value
   2
-  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function length called with incorrect arguments count. Expected: 1. Actual: 2
   vm: 255
   2
   *** FAILURE: Function length called with incorrect arguments count. Expected: 1. Actual: 2
@@ -25,7 +25,7 @@ position:
   x32-legacy: 255
   $ run std_closure_array
   3
-  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 0
+  *** FAILURE: Function string called with incorrect arguments count. Expected: 1. Actual: 0
   vm: 255
   3
   *** FAILURE: Function string called with incorrect arguments count. Expected: 1. Actual: 0
@@ -35,7 +35,7 @@ position:
   x32-legacy: 255
   $ run std_closure_sub
   3
-  *** FAILURE: Function called with incorrect arguments count. Expected: 3. Actual: 2
+  *** FAILURE: Function substring called with incorrect arguments count. Expected: 3. Actual: 2
   vm: 255
   3
   *** FAILURE: Function substring called with incorrect arguments count. Expected: 3. Actual: 2
@@ -45,7 +45,7 @@ position:
   x32-legacy: 255
   $ run std_closure_cons
   1
-  *** FAILURE: Function called with incorrect arguments count. Expected: 2. Actual: 1
+  *** FAILURE: Function infix : called with incorrect arguments count. Expected: 2. Actual: 1
   vm: 255
   1
   *** FAILURE: Function infix : called with incorrect arguments count. Expected: 2. Actual: 1
@@ -55,7 +55,7 @@ position:
   x32-legacy: 255
   $ run std_closure_tail
   1
-  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function write called with incorrect arguments count. Expected: 1. Actual: 2
   vm: 255
   1
   *** FAILURE: Function write called with incorrect arguments count. Expected: 1. Actual: 2

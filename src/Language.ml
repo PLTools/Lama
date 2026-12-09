@@ -318,11 +318,11 @@ module Fail =
     let match_failure ~file (line, col) v =
       fail (Printf.sprintf "match failure at %s:%d:%d, value '%s'" file line col (show v))
 
-    (* a function (named as inside the compiler, or None for a lambda) called with a wrong number of
-       arguments *)
+    (* a function (named as inside the compiler, or None for a lambda, which is named lambda, as in
+       the compiled program) called with a wrong number of arguments *)
     let arity name ~expected ~actual =
-      fail (Printf.sprintf "Function %scalled with incorrect arguments count. Expected: %d. Actual: %d"
-                (match name with Some f -> Subst.subst f ^ " " | None -> "") expected actual)
+      fail (Printf.sprintf "Function %s called with incorrect arguments count. Expected: %d. Actual: %d"
+                (match name with Some f -> Subst.subst f | None -> "lambda") expected actual)
 
     let not_a_function v = fail ("called value is not a function: " ^ show v)
 
