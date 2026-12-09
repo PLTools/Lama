@@ -201,7 +201,10 @@ Expression \lstinline|skip| can be used to designate a no-value when no action i
 There are three forms of expressions to specify composite values: arrays, lists and S-expressions (see Fig.~\ref{composite_expressions}).
 Each evaluation of such an expression creates a fresh value. An array "\lstinline|[$e_1$, $\dots$, $e_k$]|" has $k$ elements. An
 S-expression "\lstinline|$C$ ($e_1$, $\dots$, $e_k$)|" has the tag $C$ and $k$ arguments; "\lstinline|$C$|" alone is an S-expression without
-arguments. The elements of arrays and the arguments of S-expressions can be assigned (see Section~\ref{sec:expressions}).
+arguments. The tag is the whole name of the constructor: two S-expressions have the same tag if and only if their constructors have the same
+name, whichever compilation units create them, and the operator "\lstinline|=|", the function \lstinline|compare| and the patterns of
+S-expressions (see Fig.~\ref{pattern}) compare tags so. The elements of arrays and the arguments of S-expressions can be assigned (see
+Section~\ref{sec:expressions}).
 
 Lists are represented by S-expressions: the empty list "\lstinline|{}|" is the integer 0, and a non-empty list is an S-expression with two
 arguments, the head and the tail, and with an internal tag which can not be written in a program. The built-in operator "\lstinline|$h$ : $t$|"
