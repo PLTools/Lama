@@ -353,7 +353,8 @@ int Ls__Infix_42 (void *p, void *q) {
   ASSERT_UNBOXED("captured *:1", p);
   ASSERT_UNBOXED("captured *:2", q);
 
-  return BOX(UNBOX(p) * UNBOX(q));
+  // the product wraps around, as that of the code does: computed without a signed overflow
+  return BOX((unsigned) UNBOX(p) * (unsigned) UNBOX(q));
 }
 
 // Functional synonym for built-in operator "/";
@@ -1876,7 +1877,9 @@ extern int Ltime () {
 
   clock_gettime (CLOCK_MONOTONIC_RAW, &t);
 
-  return BOX(t.tv_sec * 1000000 + t.tv_nsec / 1000);
+  // the reading in microseconds wraps around within the integers, as in the shared runtime on x86-32
+  // (see the specification of time): computed without a signed overflow
+  return BOX((unsigned) t.tv_sec * 1000000u + (unsigned) (t.tv_nsec / 1000));
 }
 
 extern void set_args (int argc, char *argv[]) {
