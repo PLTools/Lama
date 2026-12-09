@@ -89,7 +89,10 @@ void __post_gc_subst () {}
 
 # define UNBOXED(x)  (((int) (x)) &  0x0001)
 # define UNBOX(x)    (((int) (x)) >> 1)
-# define BOX(x)      ((((int) (x)) << 1) | 0x0001)
+// BOX shifts an unsigned word, as in the shared runtime: the left shift of a negative int, or of one
+// whose value needs more than 31 bits, is undefined behaviour. The result is the same: the value
+// modulo 2^31, tagged
+# define BOX(x)      ((int) ((((unsigned) (x)) << 1) | 0x0001))
 
 /* GC extra roots */
 # define MAX_EXTRA_ROOTS_NUMBER 32
@@ -358,8 +361,10 @@ int Ls__Infix_45 (void *p, void *q) {
     return BOX(UNBOX(p) - UNBOX(q));
   }
 
+  // the difference of two pointers into different objects is undefined in C, that of two addresses
+  // is not, as in the shared runtime
   ASSERT_BOXED("captured -:2", q);
-  return BOX(p - q);
+  return BOX((unsigned) p - (unsigned) q);
 }
 
 // Functional synonym for built-in operator "*";
