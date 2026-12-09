@@ -28,7 +28,7 @@ let bench_file file =
   let options = object
     method is_workaround = false
     method get_infile = Printf.sprintf "%s/%s" dirname file
-    method get_include_paths = [dirname; Printf.sprintf "%s/../runtime" dirname]
+    method get_search_path _ = [dirname; Printf.sprintf "%s/../runtime" dirname]
   end in
   let ast =
     try Language.run_parser options

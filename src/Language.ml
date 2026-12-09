@@ -1694,7 +1694,13 @@ module Interface =
       in
       match inner paths with
       | Some (path, intfs) -> path, intfs
-      | None               -> report_error (Printf.sprintf "could not find an interface file for import \"%s\"" import)
+      | None               ->
+         report_error
+           (Printf.sprintf "could not find an interface file for import \"%s\"%s" import
+              (* that of Std is searched in the runtime directory only, see Options.get_search_path *)
+              (match import, paths with
+               | "Std", [dir] -> Printf.sprintf " in the runtime directory \"%s\"" dir
+               | _ -> ""))
 
   end
 
@@ -1710,7 +1716,7 @@ let check_public_definitions cmd imports defs =
       (fun import ->
         List.filter_map
           (function `Fun (name, _) | `Variable name -> Some (name, import) | _ -> None)
-          (snd (Interface.find import cmd#get_include_paths)))
+          (snd (Interface.find import (cmd#get_search_path import))))
       imports
   in
   List.iter
@@ -1759,7 +1765,7 @@ ostap (
              | _                             -> infix
           )
           infix
-          (snd (Interface.find import cmd#get_include_paths))
+          (snd (Interface.find import (cmd#get_search_path import)))
       )
       Infix.default
       is

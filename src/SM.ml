@@ -113,7 +113,7 @@ type prg = insn list [@@deriving gt ~options:{ show }]
 let runtime_arities cmd =
   List.filter_map
     (function `Fun (name, Some n) -> Some (name, n) | _ -> None)
-    (snd (Interface.find "Std" cmd#get_include_paths))
+    (snd (Interface.find "Std" (cmd#get_search_path "Std")))
 
 module ByteCode = struct
   module M = Map.Make (String)
@@ -1131,11 +1131,10 @@ class env cmd imports =
       match fundefs with Top _ -> cmd#topname | Item (fd, _, _) -> fd.name
 
     method private import_imports =
-      let paths = cmd#get_include_paths in
       let env =
         List.fold_left
           (fun env import ->
-            let _, intfs = Interface.find import paths in
+            let _, intfs = Interface.find import (cmd#get_search_path import) in
             List.fold_left
               (fun env -> function
                 | `Variable name -> env#add_name name `Extern Mut
