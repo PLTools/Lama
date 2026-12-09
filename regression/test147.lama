@@ -1,0 +1,15 @@
+-- "x = y" does not call a compare of the program: neither a variable, nor a function with another
+-- number of arguments
+
+var compare = 7;
+
+fun local (n) {
+  fun compare (x) { x + n }
+  write (compare (1));
+  write ([n] = [n]);
+  write (n = n + 1)
+}
+
+write ("a" = "a");
+write (compare);
+local (10)

@@ -1,0 +1,22 @@
+-- "x = y" is the structural equality of the runtime: a function compare of the program, at the top
+-- level or in a local scope, does not change it
+
+-- every pair of values is equal for this one
+fun compare (x, y) { 0 }
+
+fun local () {
+  -- and no pair of values is equal for this one
+  fun compare (x, y) { 1 }
+  write ([1, 2] = [1, 2]);
+  write ("ab" = "ab");
+  write (A (1, "x") = A (1, "x"));
+  write (compare (1, 1))
+}
+
+write (1 = 2);
+write ([1, 2] = [1, 3]);
+write ("ab" = "abc");
+write (A (1) = B (1));
+write ({1, 2} = {1, 2});
+write (compare (1, 2));
+local ()
