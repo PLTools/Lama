@@ -90,13 +90,13 @@ mode:
   > write (1)
   > EOF
   $ all local
-  Error: external/public definitions ("y'") not allowed in local scopes
+  Error: external/public definitions ("y'") not allowed in local scopes at local.lama:2:14
   -i: 255
-  Error: external/public definitions ("y'") not allowed in local scopes
+  Error: external/public definitions ("y'") not allowed in local scopes at local.lama:2:14
   -s: 255
-  Error: external/public definitions ("y'") not allowed in local scopes
+  Error: external/public definitions ("y'") not allowed in local scopes at local.lama:2:14
   -b: 255
-  Error: external/public definitions ("y'") not allowed in local scopes
+  Error: external/public definitions ("y'") not allowed in local scopes at local.lama:2:14
   -c: 255
 
 The interpreters do not link other units:
@@ -106,10 +106,10 @@ The interpreters do not link other units:
   > write (x')
   > EOF
   $ lamac -i external.lama
-  Error: external names ("x'") not supported in evaluation
+  Error: external names ("x'") not supported in evaluation at external.lama:1:10
   [255]
   $ lamac -s external.lama
-  Error: external names ("x'") not supported in evaluation
+  Error: external names ("x'") not supported in evaluation at external.lama:1:10
   [255]
 
 A public name of an imported unit:
