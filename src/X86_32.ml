@@ -571,22 +571,18 @@ let compile cmd env imports code =
               let x, env = env#pop in
               env#set_stack l, [Mov (x, eax); Sar1 eax; Binop ("cmp", L 0, eax); CJmp  (s, env#asm_name l)]
 
-          | BEGIN (f, nargs, nlocals, closure, args, scopes) ->
+          | BEGIN (f, nargs, nlocals, closure, _args, _scopes) ->
              let asm_f = env#asm_name f in
-             let rec stabs_scope scope =
-               let names =
-                 List.map
-                   (fun (name, index) ->
-                     Meta (Printf.sprintf "\t.stabs \"%s:1\",128,0,0,-%d" name (stack_offset index))
-                   )
-                   scope.names
-               in
-               names @
-               (if names = [] then [] else [Meta (Printf.sprintf "\t.stabn 192,0,0,%s-%s" (labeled scope.blab) asm_f)]) @
-               (List.flatten @@ List.map stabs_scope scope.subs) @
-               (if names = [] then [] else [Meta (Printf.sprintf "\t.stabn 224,0,0,%s-%s" (labeled scope.elab) asm_f)])
-             in
              env#assert_empty_stack;
+             (* the source line of the function: its first one *)
+             let line =
+               let rec first = function
+               | LINE n :: _ -> Some n
+               | (END | BEGIN _) :: _ | [] -> None
+               | _ :: code -> first code
+               in
+               first scode'
+             in
              (* a function checks the number of the arguments it is called with, in %ecx (see argc),
                 as on x86-64, except the top-level code of the unit, called from C or by another unit
                 with none. The check is made before the frame is filled, which takes %ecx: failure
@@ -609,15 +605,9 @@ let compile cmd env imports code =
              in
              let has_closure = closure <> [] in
              let env         = env#enter asm_f nargs nlocals has_closure in
+             let env         = env#dbg_enter f in
              env, [Meta (Printf.sprintf "\t.type %s, @function" asm_f)] @
-                  (if f = SM.main_name
-                   then []
-                   else
-                     [Meta (Printf.sprintf "\t.stabs \"%s:F1\",36,0,0,%s" f asm_f)] @
-                     (List.mapi (fun i a -> Meta (Printf.sprintf "\t.stabs \"%s:p1\",160,0,0,%d" a ((i*4) + 8))) args)  @
-                     (List.flatten @@ List.map stabs_scope scopes)
-                  )
-                  @
+                  env#dbg_line (Option.value line ~default:0) @
                   [Meta "\t.cfi_startproc"] @
                   (if has_closure then [Push edx; Meta "\t.cfi_def_cfa_offset 8"] else []) @
                   (if f = cmd#topname
@@ -656,7 +646,8 @@ let compile cmd env imports code =
                     let open Options in
                     List.map (fun i -> Call (labeled_init i)) (List.filter (fun i -> i <> "Std") imports)
                    else []
-                  )
+                  ) @
+                  env#dbg_prologue_end line
 
           | END ->
              let x, env = env#pop in
@@ -668,8 +659,9 @@ let compile cmd env imports code =
                ] @
                leave_frame env edx @
                (if name = X86_64.main_label then [Binop ("^", eax, eax)] else []) @
-               [Ret;
-                Meta "\t.cfi_endproc";
+               [Ret] @
+               (if env#is_debug then [Label (X86_64.end_label name)] else []) @
+               [Meta "\t.cfi_endproc";
                 Meta (Printf.sprintf "\t.set\t%s,\t%d" env#lsize (env#allocated * word_size));
                 Meta (Printf.sprintf "\t.set\t%s,\t%d" env#allocated_size env#allocated);
                 Meta (Printf.sprintf "\t.size %s, .-%s" name name);
@@ -749,7 +741,7 @@ module S = Set.Make (String)
 module M = Map.Make (String)
 
 (* Environment implementation *)
-class env prg topname =
+class env prg topname debug =
   let chars          = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'" in
   (* let make_assoc l i = List.combine l (List.init (List.length l) (fun x -> x + i)) in *)
   (* let rec assoc  x   = function [] -> raise Not_found | l :: ls -> try List.assoc x l with Not_found -> assoc x ls in *)
@@ -771,9 +763,30 @@ class env prg topname =
     val has_closure     = false
     val publics         = S.empty
     val externs         = S.empty
-    val nlabels         = 0
     val nchecks         = 0       (* the number of labels after run-time checks *)
-    val first_line      = true
+
+    (* the debug information (-g): the functions compiled so far, the name of the current function *)
+    val dbg_functions : Dwarf.func list = []
+    val dbg_name        = ""
+
+    method is_debug = debug
+    method dbg_functions = List.rev dbg_functions
+
+    (* starts the debug information of the function f *)
+    method dbg_enter f =
+      let name = if f = SM.main_name || f = topname then self#asm_name f else Dwarf.source_name f in
+      {< dbg_name = name >}
+
+    (* the line of the next instruction, and the end of the prologue of a function with the line *)
+    method dbg_line n = if debug then [Meta (Dwarf.line n)] else []
+
+    method dbg_prologue_end = function
+    | Some n when debug -> [Meta (Dwarf.prologue_end n)]
+    | _ -> []
+
+    (* records the debug information of the function at its end *)
+    method dbg_leave =
+      {< dbg_functions = {Dwarf.name = dbg_name; entry = fname; finish = X86_64.end_label fname} :: dbg_functions >}
 
     method publics = S.elements publics
 
@@ -806,9 +819,12 @@ class env prg topname =
     method fname = fname
 
     method leave =
-      if stack_slots > max_locals_size
-      then {< max_locals_size = stack_slots >}
-      else self
+      let env =
+        if stack_slots > max_locals_size
+        then {< max_locals_size = stack_slots >}
+        else self
+      in
+      if debug then env#dbg_leave else env
 
     method show_stack =
       GT.show(list) (GT.show(opnd)) stack
@@ -932,7 +948,7 @@ class env prg topname =
 
     (* enters a function *)
     method enter f nargs nlocals has_closure =
-      {< nargs = nargs; static_size = nlocals; stack_slots = nlocals; stack = []; fname = f; has_closure = has_closure; first_line = true >}
+      {< nargs = nargs; static_size = nlocals; stack_slots = nlocals; stack = []; fname = f; has_closure = has_closure >}
 
     (* returns a label for the epilogue *)
     method epilogue = X86_64.epilogue_label fname
@@ -952,16 +968,8 @@ class env prg topname =
     (* a fresh label for the code after a run-time check *)
     method check_label = Printf.sprintf ".Lcheck%d" nchecks, {< nchecks = nchecks + 1 >}
 
-    (* generate a line number information for current function *)
-    method gen_line line =
-      let lab = Printf.sprintf ".L%d" nlabels in
-      {< nlabels = nlabels + 1; first_line = false >},
-      if fname = X86_64.main_label
-      then
-         [Meta (Printf.sprintf "\t.stabn 68,0,%d,%s" line lab); Label lab]
-      else
-        (if first_line then [Meta (Printf.sprintf "\t.stabn 68,0,%d,0" line)] else []) @
-        [Meta (Printf.sprintf "\t.stabn 68,0,%d,%s-%s" line lab fname); Label lab]
+    (* the line information *)
+    method gen_line line = self, self#dbg_line line
 
   end
 
@@ -996,7 +1004,7 @@ let closure_stubs cmd env =
 *)
 let genasm cmd prog =
   let sm        = SM.compile cmd prog in
-  let env, code = compile cmd (new env sm cmd#topname) (fst (fst prog)) sm in
+  let env, code = compile cmd (new env sm cmd#topname cmd#is_debug) (fst (fst prog)) sm in
   let env, stubs = closure_stubs cmd env in
   let globals =
     List.map (fun s -> Meta (Printf.sprintf "\t.globl\t%s" s)) env#publics
@@ -1009,22 +1017,28 @@ let genasm cmd prog =
               Meta "\t.section custom_data,\"aw\",@progbits";
               Meta (Printf.sprintf "\t.balign\t%d" word_size);
               Meta (Printf.sprintf "filler:\t.fill\t%d, 4, 1" env#max_locals_size)] @
-              (List.concat @@
-                 List.map
-                   (fun s -> [Meta (Printf.sprintf "\t.stabs \"%s:S1\",40,0,0,%s" (String.sub s (String.length global_label) (String.length s - String.length global_label)) s);
-                              Meta (Printf.sprintf "%s:\t.int\t1" s)])
-                   env#globals
-              )
+              List.map (fun s -> Meta (Printf.sprintf "%s:\t.int\t1" s)) env#globals
+  in
+  let source = cmd#get_absolute_infile in
+  let quote = X86_64.asm_string in
+  (* the debug information, as on x86-64 (see X86_64.genasm) *)
+  let debug_info =
+    if cmd#is_debug then
+      Dwarf.unit_directives ~os:Options.Linux ~quote ~word_size ~source ~text_first:".Ltext"
+        ~text_last:".Letext" ~functions:env#dbg_functions
+    else ""
   in
   let asm = Buffer.create 1024 in
   List.iter
     (fun i -> Buffer.add_string asm (Printf.sprintf "%s\n" @@ show i))
-    ([Meta (Printf.sprintf "\t.file %s" (X86_64.asm_string cmd#get_absolute_infile));
-      Meta (Printf.sprintf "\t.stabs %s,100,0,0,.Ltext" (X86_64.asm_string cmd#get_absolute_infile))] @
+    ([Meta (Printf.sprintf "\t.file %s" (quote source))] @
+     (if cmd#is_debug then [Meta (Dwarf.file_directive ~quote source)] else []) @
       globals @
       data @
-      [Meta "\t.text"; Label ".Ltext"; Meta "\t.stabs \"data:t1=r1;0;4294967295;\",128,0,0,0"] @
-      code @ stubs);
+      [Meta "\t.text"; Label ".Ltext"] @
+      code @ env#dbg_line 0 @ stubs @
+      (if cmd#is_debug then [Label ".Letext"] else []));
+  Buffer.add_string asm debug_info;
   Buffer.contents asm
 
 (* Builds a program: generates the assembler file and compiles it with the gcc toolchain *)

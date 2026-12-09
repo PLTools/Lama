@@ -1230,8 +1230,11 @@ class env cmd imports =
                                  __FILE__ __LINE__));
                     }>}
 
+    (* opens the scope of a function; its first line is given anew (see gen_line), as its code is
+       not after that of the function before *)
     method open_fun_scope blab elab (name, args, body, st') =
-      {<fundefs = open_scope fundefs
+      {<line = None
+       ; fundefs = open_scope fundefs
                     {
                       name;
                       args;
@@ -1960,7 +1963,10 @@ let compile cmd ((imports, _), p) =
         let env, line = env#gen_line x in
         let env, acc = env#lookup x in
         check_assignable ~loc:(Loc.get x) x acc;
-        add_code (compile_rhs lassn env) lassn false (line @ [ ST acc ])
+        (* the line of the assignment is before the code of the value, whose identifiers on the same
+           line give no line of their own *)
+        let env, flag, rhs = compile_rhs lassn env in
+        add_code (env, flag, line @ rhs) lassn false [ ST acc ]
     | Expr.ElemRef (a, i) ->
         let lassn, env = env#get_label in
         let la, env = env#get_label in
