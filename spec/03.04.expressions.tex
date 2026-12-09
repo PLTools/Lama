@@ -40,6 +40,9 @@ property ``$e$ is a reference''. The result of assignment operator coincides wit
 
 assigns 3 to both "\lstinline|x|" and "\lstinline|y|".
 
+A name which designates a function (including a function of an imported unit or of the standard library) is not a variable, thus
+an assignment to it is a compile-time error.
+
 \begin{figure}[h]
   \renewcommand{\Ref}[1]{\mathcal{R}\,({#1})}
   \renewcommand{\arraystretch}{4}

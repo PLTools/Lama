@@ -26,10 +26,10 @@ comes before linking, so the x86-32 targets need no runtime of their own here.
 
   $ echo 'fun f (file) { fprintf (file) }' > fprintf.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime fprintf.lama -o fprintf
-  Error: function "fprintf" expects at least 2 arguments, 1 given at (1, 15)
+  Error: function "fprintf" expects at least 2 arguments, 1 given at (1, 16)
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b fprintf.lama
-  Error: function "fprintf" expects at least 2 arguments, 1 given at (1, 15)
+  Error: function "fprintf" expects at least 2 arguments, 1 given at (1, 16)
   [255]
 
   $ echo 'failure ()' > failure.lama
