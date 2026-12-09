@@ -140,6 +140,16 @@ let compile cmd env imports code =
   let gc_stack_top = M "__gc_stack_top" in
   let set_gc_stack_top = [Lea (I (- word_size, esp), eax); Mov (eax, gc_stack_top)] in
   let reset_gc_stack_top = [Mov (L 0, gc_stack_top)] in
+  (* Before a call of a closure: the closure may be one of a variadic function of the runtime, whose
+     wrapper in printf.S takes the number of the arguments from %ecx. A tail call of a closure also
+     points __gc_stack_top above the arguments, which are the parameters of the C function if the
+     closure is one of the runtime (a non-tail call sets it before pushing them) *)
+  let closure_call_setup n ~tail =
+    if legacy then []
+    else
+      (if tail then [Lea (I (word_size * n, esp), ecx); Mov (ecx, gc_stack_top)] else []) @
+      [Mov (L n, ecx)]
+  in
   let runtime_functions =
     if legacy then []
     else
@@ -179,6 +189,7 @@ let compile cmd env imports code =
                       Mov (ebp, esp);
                       Pop (ebp)] @
                       (if env#has_closure then [Pop ebx] else []) @
+                      closure_call_setup n ~tail:true @
                       [Jmp "*%eax"] (* UGLY!!! *)
       )
       else (
@@ -195,12 +206,22 @@ let compile cmd env imports code =
           let env, pushs   = push_args env [] n in
           let pushs        = List.rev pushs     in
           let closure, env = env#pop            in
-          let call_closure =
-            if on_stack closure
-            then [Mov (closure, edx); Mov (edx, eax); CallI eax]
-            else [Mov (closure, edx); CallI closure]
-          in
-          env, pushr @ pushs @ call_closure @ [Binop ("+", L (word_size * List.length pushs), esp)] @ (List.rev popr)
+          if legacy
+          then
+            let call_closure =
+              if on_stack closure
+              then [Mov (closure, edx); Mov (edx, eax); CallI eax]
+              else [Mov (closure, edx); CallI closure]
+            in
+            env, pushr @ pushs @ call_closure @ [Binop ("+", L (word_size * List.length pushs), esp)] @ (List.rev popr)
+          else
+            (* the closure may be one of a function of the runtime: as for a direct call of one,
+               __gc_stack_top is set before the arguments are pushed *)
+            env,
+            pushr @ set_gc_stack_top @ pushs @
+            [Mov (closure, edx)] @ closure_call_setup n ~tail:false @
+            [CallI edx; Binop ("+", L (word_size * List.length pushs), esp)] @
+            reset_gc_stack_top @ (List.rev popr)
         in
         let y, env = env#allocate in env, code @ [Mov (eax, y)]
       )
@@ -263,11 +284,11 @@ let compile cmd env imports code =
               [Push eax; Call f; Binop ("+", L (word_size * (n + List.length count + 1)), esp)] @
               reset_gc_stack_top
             else
-              (* the wrappers of the variadic functions in printf.S get the number of the variadic
-                 arguments in %ecx *)
+              (* the wrappers of the variadic functions in printf.S get the number of all the
+                 arguments in %ecx, as in a call of a closure *)
               let argc =
                 match List.assoc_opt f X86_64.vararg_functions with
-                | Some k -> [Mov (L (n - k), ecx)]
+                | Some _ -> [Mov (L n, ecx)]
                 | None   -> []
               in
               set_gc_stack_top @ List.rev pushs @ argc @
