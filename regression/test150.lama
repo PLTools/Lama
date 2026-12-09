@@ -1,0 +1,10 @@
+-- read takes an integer as the runtime does, in every mode: after the blanks before it, line breaks
+-- included, an optional sign and the digits; the rest of the line is left for the next read, so that
+-- several numbers can be on one line. A read where no digits follow fails
+
+var n = read (), s = 0, i = 0;
+while i < n do s := s + read (); i := i + 1 od;
+write (s);
+write (read ());
+write (read ());
+write (read ())

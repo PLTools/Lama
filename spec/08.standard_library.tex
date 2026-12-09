@@ -37,8 +37,10 @@ The following declarations are accessible:
 \descr{\lstinline|fun stringInt (s)|}{Converts a string representation of a signed decimal number into integer; returns 0 if the string
   does not start with a number (after blanks). A number outside the range of integers (see Chapter~\ref{sec:limitations}) is a run-time failure.}
 
-\descr{\lstinline|fun read ()|}{Reads an integer value from the standard input, printing a prompt "\lstinline|>|" surrounded by blanks. The absence of an integer
-  and a number outside the range of integers (see Chapter~\ref{sec:limitations}) are run-time failures.}
+\descr{\lstinline|fun read ()|}{Reads an integer value from the standard input, printing a prompt "\lstinline|>|" surrounded by blanks: after the blanks
+  and line breaks before it, an optional sign and decimal digits. The rest of the line is left for the next call, so that a line can hold
+  several values. The absence of an integer and a number outside the range of integers (see Chapter~\ref{sec:limitations}) are run-time
+  failures.}
 
 \descr{\lstinline|fun write (int)|}{Writes an integer value to the standard output and returns 0.}
 

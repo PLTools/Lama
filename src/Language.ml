@@ -339,14 +339,35 @@ module Builtin =
     | "compare"                     -> Some 2
     | f                             -> if List.mem_assoc f infixes then Some 2 else None
 
-    (* A line of the input as an integer, as the runtime reads it: an optional sign and digits, in the
-       range of the integers (that of OCaml, as on x86-64) *)
-    let read_int line =
-      let s = String.trim line in
-      let n = String.length s in
-      let digits_from k = k < n && String.for_all (function '0' .. '9' -> true | _ -> false) (String.sub s k (n - k)) in
-      if not (digits_from 0 || (n > 0 && (s.[0] = '-' || s.[0] = '+') && digits_from 1))
-      then Fail.fail "read: integer expected"
+    (* An integer read from the standard input, as the runtime reads it (Lread): the blanks before it,
+       line breaks included, are skipped, then an optional sign and the digits after it are taken,
+       and the rest of the input, the rest of the line too, is left for the next read. There have to
+       be digits, and the number has to be in the range of the integers (that of OCaml, as on
+       x86-64). The input is read through the buffer of Scanf, which can look at the next character
+       without taking it, as the runtime does with ungetc *)
+    let read_int () =
+      let input = Scanf.Scanning.stdin in
+      let peek () = try Scanf.bscanf input "%0c" Option.some with End_of_file -> None in
+      let take () = Scanf.bscanf input "%c" ignore in
+      let number = Buffer.create 16 in
+      let rec skip_blanks () =
+        match peek () with
+        | Some (' ' | '\t' | '\n' | '\011' | '\012' | '\r') -> take (); skip_blanks ()
+        | _ -> ()
+      in
+      let rec digits () =
+        match peek () with
+        | Some ('0' .. '9' as c) -> Buffer.add_char number c; take (); digits ()
+        | _ -> ()
+      in
+      skip_blanks ();
+      (match peek () with
+       | Some ('-' | '+' as c) -> Buffer.add_char number c; take ()
+       | _ -> ());
+      let sign = Buffer.length number in
+      digits ();
+      let s = Buffer.contents number in
+      if String.length s = sign then Fail.fail "read: integer expected"
       else match int_of_string_opt s with
            | Some x -> x
            | None   -> Fail.fail (Printf.sprintf "read: integer %s is out of range" s)
@@ -484,8 +505,8 @@ module Builtin =
     (* The result of the builtin name applied to the arguments args, which are checked as the runtime
        checks them. A call with a wrong number of arguments fails, as that of a closure of the
        function in the compiled program (the compiler rejects such a direct call). As in the runtime,
-       read prompts when it is called and reads a line of the standard input then, and write writes
-       its line at once, so that the prompts and the output come in the order of the program *)
+       read prompts when it is called and reads the standard input then, and write writes its line at
+       once, so that the prompts and the output come in the order of the program *)
     let eval closures args name =
       (match arity name with
        | Some expected when expected <> List.length args ->
@@ -494,9 +515,7 @@ module Builtin =
       match name, args with
       | "read"  , []     -> print_string " > ";
                             flush stdout;
-                            (match In_channel.input_line stdin with
-                             | Some line -> Value.of_int (read_int line)
-                             | None      -> Fail.fail "read: integer expected")
+                            Value.of_int (read_int ())
       | "write" , [x]    -> Printf.printf "%d\n%!" (unboxed "write" x); Value.of_int 0
       | "length", [x]    -> boxed ".length" x;
                             Value.of_int (match x with
