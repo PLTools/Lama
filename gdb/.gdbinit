@@ -19,13 +19,11 @@ import gdb
 class LamaValues:
     """Reads Lama values from the memory of the program, as the runtime it is linked with lays them
     out: the header of an object (its length << 3 | its kind) is one word (the legacy runtime) or two
-    words (the shared one) below the address of its contents; an S-expression keeps its tag before
-    its fields (the legacy runtime) or as its first word (the shared one): the hash of the first 5
-    characters of the name of its constructor (the legacy runtime) or the address of the name (the
-    shared one)."""
+    words (the shared one) below the address of its contents; an S-expression keeps its tag, the
+    address of the name of its constructor, before its fields (the legacy runtime) or as its first
+    word (the shared one)."""
 
     STRING, ARRAY, SEXP, CLOSURE = 1, 3, 5, 7
-    CHARS = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'"
     MAX_DEPTH = 16
     MAX_ELEMENTS = 200
 
@@ -37,7 +35,6 @@ class LamaValues:
             legacy = True
         except gdb.error:
             legacy = False
-        self.legacy = legacy
         self.header = self.word if legacy else 2 * self.word
         # the tag and the first field of an S-expression, relative to its address
         self.sexp_tag = -2 * self.word if legacy else 0
@@ -56,13 +53,6 @@ class LamaValues:
         except gdb.error:
             return 0, 0
 
-    def de_hash(self, n):
-        name = ""
-        while n > 0:
-            name = self.CHARS[n & 63] + name
-            n >>= 6
-        return name
-
     def string(self, address, limit=4096):
         """the C string at the address, at most limit bytes of it; it is read in pieces that do not
         cross a boundary of 64 bytes, so that no piece crosses the end of the memory it is in"""
@@ -77,8 +67,7 @@ class LamaValues:
 
     def tag(self, v):
         """the name of the constructor of the S-expression v"""
-        word = self.read(v + self.sexp_tag) & ((1 << (8 * self.word)) - 1)
-        return self.de_hash(word) if self.legacy else self.string(word)
+        return self.string(self.read(v + self.sexp_tag) & ((1 << (8 * self.word)) - 1))
 
     def show(self, v, depth=0):
         mask = (1 << (8 * self.word)) - 1

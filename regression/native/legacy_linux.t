@@ -245,14 +245,9 @@ same layout (see stdlib/regression/test07):
   > printf ("%d %d\n", hash ("ab") == hash ("ac"), hash ({1, 2}) == hash ({1, 3}))
   > END
   $ run hash
-  259003 2862738 1948526 2113115 2680419
+  259003 2862738 1948526 2113115 2543369
   0 0
   exit 0
-  1c1
-  < 259003 2862738 1948526 2113115 2543369
-  ---
-  > 259003 2862738 1948526 2113115 2680419
-  [1]
 
 A negative length for makeArray, makeString and substring, a negative position for substring and a
 position of matchSubString outside the subject are failures:

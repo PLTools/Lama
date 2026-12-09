@@ -206,7 +206,7 @@ first 10 characters (5 on x86-32):
   > done
   -64: x = Abcdefghijklmnop (1, Abcdefghijklmnoq, {Abcde1, Abcde2 (Abcdef')})
   -32: x = Abcdefghijklmnop (1, Abcdefghijklmnoq, {Abcde1, Abcde2 (Abcdef')})
-  -m32-legacy: x = Abcde (1, Abcde, {Abcde, Abcde (Abcde)})
+  -m32-legacy: x = Abcdefghijklmnop (1, Abcdefghijklmnoq, {Abcde1, Abcde2 (Abcdef')})
 
 The call frame information is right at every instruction of the code of the program, which is not
 in C: GDB steps through the program one instruction at a time (and leaves the functions written in C
