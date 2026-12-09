@@ -32,6 +32,16 @@ typedef struct {
 static pool from_space;
 static pool to_space;
 size_t      *current;
+
+/* The bounds of the heap, the from-space: [__gc_heap_begin, __gc_heap_end). The native code reads
+   them in a call of a value, to check that the value is a closure in the heap before it reads its
+   header (see Bcall_failure); __init and gc_swap_spaces set them */
+size_t *__gc_heap_begin = NULL, *__gc_heap_end = NULL;
+
+static void publish_heap_bounds (void) {
+  __gc_heap_begin = from_space.begin;
+  __gc_heap_end   = from_space.end;
+}
 /* end */
 
 # ifdef __ENABLE_GC__
@@ -1259,6 +1269,24 @@ extern void Bmatch_failure (void *v, char *fname, int line, int col) {
 	   fname, UNBOX(line), UNBOX(col), stringBuf.contents);
 }
 
+/* The native code (src/X86_32.ml, check_closure) calls a value v only if it is a closure: v is a
+   multiple of the word size (a boxed integer is odd), its header, header_offset = 1 word below v,
+   is in [__gc_heap_begin, __gc_heap_end), and the 3 low bits of the header are closure_tag = 7;
+   otherwise it calls Bcall_failure (v). Objects are allocated in whole words from the start of the
+   from-space */
+_Static_assert (sizeof (void*) == sizeof (int) && sizeof (size_t) == sizeof (int),
+                "the legacy runtime is for x86-32");
+_Static_assert (offsetof (data, tag) == 0 && offsetof (data, contents) == sizeof (int),
+                "the native code reads the header of a closure 1 word below its contents");
+_Static_assert (CLOSURE_TAG == 7, "the native code checks that the 3 low bits of the header of a closure are 7");
+
+/* A call of a value that is not a closure, as in the shared runtime */
+extern void Bcall_failure (void *v) {
+  createStringBuf ();
+  printValue (v);
+  failure ("called value is not a function: %s\n", stringBuf.contents);
+}
+
 extern void* /*Lstrcat*/ Li__Infix_4343 (void *a, void *b) {
   data *da = (data*) BOX (NULL);
   data *db = (data*) BOX (NULL);
@@ -1630,6 +1658,7 @@ static void gc_swap_spaces (void) {
   to_space.current = NULL;
   to_space.end     = NULL;
   to_space.size    = 0;
+  publish_heap_bounds ();
 #ifdef DEBUG_PRINT
   indent--;
 #endif
@@ -1905,6 +1934,7 @@ extern void __init (void) {
   to_space.current   = NULL;
   to_space.end       = NULL;
   to_space.size      = 0;
+  publish_heap_bounds ();
   init_extra_roots ();
 }
 

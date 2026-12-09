@@ -1,0 +1,12 @@
+-- closures called after the heap has grown or moved: the check of a call reads the bounds of the
+-- heap, which move with it. The shared runtime commits more of its reservation when it collects
+-- (here, for an array of 24 MiB on x86-64, 12 MiB on x86-32, over its initial heap); the legacy one
+-- copies the live objects into a new space when its space of 1 GiB (x86-32) is full
+var f = fun (x) { x + 1 }, a, g, i;
+write (f (1));
+a := makeArray (3000000);
+g := fun (x) { x + 2 };
+write (f (1) + g (1));
+for i := 0, i < 300, i := i + 1 do a := makeArray (1000000) od;
+a := fun (x) { x + 3 };
+write (f (1) + g (1) + a (1))

@@ -1,0 +1,4 @@
+-- a value that is not a function, called in tail position
+fun app (f, x) { f (x) }
+write (4);
+app (8, 1)
