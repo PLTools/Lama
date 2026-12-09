@@ -333,7 +333,8 @@ data structures which \emph{should not be} hash-consed; ``\lstinline|\{\}|'' can
 \descr{\lstinline|fun emptyMemo ()|}{Creates an empty memo table. Equivalent to \lstinline|emptyCustomMemo (\{\}, compare)|.}
 
 \descr{\lstinline|fun lookupMemo (m, v)|}{Looks up a value "\lstinline|v|" in a memo table "\lstinline|m|", performing hash-consing and
-  returning a hash-consed value.} 
+  returning a hash-consed value. A string and a closure are hash-consed as a whole (the elements of a closure can not be assigned, see
+  Section~\ref{sec:expressions}).} 
 
 \subsection{Hash Tables}
 

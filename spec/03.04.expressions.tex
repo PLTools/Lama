@@ -120,10 +120,13 @@ Multiple postfixes are allowed, for example
 
 An element selection "\lstinline|$e$ [$i$]|" is defined for arrays, strings, and S-expressions, whose elements are their arguments (in particular,
 the element 0 of a non-empty list is its head, and the element 1 is its tail, see Section~\ref{sec:composite}); the elements are numbered from 0.
-An index out of bounds, as well as an element selection on a value of other kind (for example, an integer), is a run-time failure. The
+An index which is not an integer, an index out of bounds, as well as an element selection on a value of other kind (for example, an integer),
+is a run-time failure, for the selection of an element and for an assignment to it alike. The
 elements of a string are bytes: an element is read as an integer from 0 to 255, and a value assigned to it is taken modulo 256. In the native and
-bytecode modes a closure can be indexed as well: its element 0 is the address of the code of the function, and the following elements are the
-captured values (see Section~\ref{sec:scope_expressions}) in an implementation-defined order.
+bytecode modes an element of a closure can be selected as well: the element 0 is the code of the function, an internal word of the
+implementation, undefined as a value, and the following elements are the captured values (see Section~\ref{sec:scope_expressions}) in an
+implementation-defined order. An assignment to an element of a closure, whatever the index, is a run-time failure in every mode. In the
+interpreters (options "\texttt{-i}" and "\texttt{-s}") an element selection on a closure is a run-time failure.
 
 The basic form of expression is \nonterm{primary}. The simplest form of primary is an identifier or constant. Keywords \lstinline|true| and \lstinline|false|
 designate integer constants 1 and 0 respectively, character constant is implicitly converted into its code (an integer from 0 to 255). A string constant

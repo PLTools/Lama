@@ -353,9 +353,10 @@ public fun lookupMemo (mm@[p, m], v) {
         | None ->
            case v of
              #str -> mm[1] := addMap (mm[1], v, v); v
+           | #fun -> mm[1] := addMap (mm[1], v, v); v -- the elements of a closure can not be assigned
            | _ ->
              var v0 = v;
-             var vc = clone (v), i = case vc of #fun -> 1 | _ -> 0 esac;
+             var vc = clone (v), i = 0;
 --             printf ("Cloning: 0x%.8x\n", v);
              for skip, i < v.length, i := i + 1 do
                var vci = lookupMemo (mm, vc [i]);

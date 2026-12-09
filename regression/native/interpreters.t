@@ -359,6 +359,58 @@ An assignment of an element out of bounds, or of an element of an integer:
   *** FAILURE: boxed value expected in .sta:3
   -i: 255
 
+An assignment to an element of a closure, whatever the index: its code (element 0 in the compiled
+program, which can read the elements of a closure, see below), a captured value, or out of bounds:
+
+  $ cat > fail_store_closure0.lama <<'EOF'
+  > fun make (n) { fun () { n } }
+  > var f = make (5);
+  > write (f ());
+  > f[0] := 0
+  > EOF
+  $ run fail_store_closure0
+  5
+  *** FAILURE: the elements of a closure can not be assigned
+  x64: 255
+  5
+  *** FAILURE: the elements of a closure can not be assigned
+  -s: 255
+  5
+  *** FAILURE: the elements of a closure can not be assigned
+  -i: 255
+  $ cat > fail_store_closure1.lama <<'EOF'
+  > fun make (n) { fun () { n } }
+  > var f = make (5);
+  > write (f ());
+  > f[1] := 7
+  > EOF
+  $ run fail_store_closure1
+  5
+  *** FAILURE: the elements of a closure can not be assigned
+  x64: 255
+  5
+  *** FAILURE: the elements of a closure can not be assigned
+  -s: 255
+  5
+  *** FAILURE: the elements of a closure can not be assigned
+  -i: 255
+  $ cat > fail_store_closure5.lama <<'EOF'
+  > fun make (n) { fun () { n } }
+  > var f = make (5);
+  > write (f ());
+  > f[5] := 7
+  > EOF
+  $ run fail_store_closure5
+  5
+  *** FAILURE: the elements of a closure can not be assigned
+  x64: 255
+  5
+  *** FAILURE: the elements of a closure can not be assigned
+  -s: 255
+  5
+  *** FAILURE: the elements of a closure can not be assigned
+  -i: 255
+
 The length of an integer, a division and a remainder by zero:
 
   $ cat > fail_length.lama <<'EOF'

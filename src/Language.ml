@@ -402,7 +402,7 @@ module Builtin =
       if i < 0 || i >= n then Fail.fail (Printf.sprintf "index %d out of bounds [0, %d)" i n)
 
     (* The words of a compiled closure, its code and the values it captures, which the runtime lets a
-       program take as its elements and counts as its length, the interpreters do not have *)
+       program read as its elements and counts as its length, the interpreters do not have *)
     let closure_elements () = Fail.fail "the elements of a closure are not available in the interpreters"
 
     (* x[j], as the runtime takes it (Belem) *)
@@ -414,15 +414,16 @@ module Builtin =
       | Value.Array a | Value.Sexp (_, a) -> check_index (Array.length a) i; a.(i)
       | _ -> closure_elements ()
 
-    (* x[j] := v, as the runtime assigns it (Bsta, which takes v, j and x): a string keeps the value
-       modulo 256 *)
+    (* x[j] := v, as the runtime assigns it (Bsta), with its checks in its order: the index, which is an
+       integer, then the aggregate; a string keeps the value modulo 256, and the elements of a closure
+       can not be assigned, whatever the index, in any mode *)
     let update_elem x j v =
       let i = unboxed ".sta:2" j in
       boxed ".sta:3" x;
       match x with
       | Value.String s -> check_index (Bytes.length s) i; Bytes.set s i (Char.chr (unboxed ".sta:1" v land 255))
       | Value.Array a | Value.Sexp (_, a) -> check_index (Array.length a) i; a.(i) <- v
-      | _ -> closure_elements ()
+      | _ -> Fail.fail "the elements of a closure can not be assigned"
 
     (* A condition holds for an integer other than 0, and for any other value, which is never the
        integer 0 in the compiled program *)
