@@ -605,7 +605,9 @@ static void printValue (void *p) {
 
     switch (TAG(a->tag)) {
     case STRING_TAG:
-      printStringBuf ("\"%s\"", a->contents);
+      appendStringBuf ("\"", 1);
+      appendStringBuf (a->contents, n);
+      appendStringBuf ("\"", 1);
       fields = NULL;
       break;
 
@@ -691,7 +693,7 @@ static void stringcat (void *p) {
 
     switch (TAG(a->tag)) {
     case STRING_TAG:
-      printStringBuf ("%s", a->contents);
+      appendStringBuf (a->contents, LEN(a->tag));
       break;
 
     case SEXP_TAG:
@@ -730,7 +732,7 @@ extern int LmatchSubString (char *subj, char *patt, int pos) {
   if (n + UNBOX(pos) > LEN(s->tag))
     return BOX(0);
 
-  return BOX(strncmp (subj + UNBOX(pos), patt, n) == 0);
+  return BOX(memcmp (subj + UNBOX(pos), patt, n) == 0);
 }
 
 extern void* Lsubstring (void *subj, int p, int l) {
@@ -752,7 +754,8 @@ extern void* Lsubstring (void *subj, int p, int l) {
 
     r->tag = STRING_TAG | (ll << 3);
 
-    strncpy (r->contents, (char*) subj + pp, ll);
+    memcpy (r->contents, (char*) subj + pp, ll);
+    r->contents[ll] = 0;
 
     __post_gc ();
 
@@ -825,7 +828,8 @@ void *Lclone (void *p) {
       print_indent ();
       printf ("Lclone: string1 &p=%p p=%p\n", &p, p); fflush (stdout);
 #endif
-      res = Bstring (TO_DATA(p)->contents);
+      res = LmakeString (BOX(l));
+      memcpy (res, p, l);
 #ifdef DEBUG_PRINT
       print_indent ();
       printf ("Lclone: string2 %p %p\n", &p, p); fflush (stdout);
@@ -888,7 +892,7 @@ int inner_hash (int depth, unsigned acc, void *p) {
     case STRING_TAG: {
       char *p = a->contents;
 
-      while (*p) {
+      for (i = 0; i < l; i++) {
         int n = (int) *p++;
 	acc = HASH_APPEND(acc, n);
       }
@@ -982,6 +986,21 @@ extern int LflatCompare (void *p, void *q) {
   else return BOX(1);
 }
 
+// Compares strings a and b of lengths la and lb, which may contain '\0', as strcmp compares strings
+// without it: the result is the difference of the first different bytes, the shorter string being
+// followed by a '\0'; but a string is greater than its proper prefix even if a '\0' follows it. As in
+// the shared runtime
+static int compare_strings (const char *a, int la, const char *b, int lb) {
+  int n = la < lb ? la : lb, i;
+
+  for (i = 0; i < n; i++)
+    if (a[i] != b[i]) return (int) (unsigned char) a[i] - (int) (unsigned char) b[i];
+
+  if (la == lb) return 0;
+  if (la < lb) return b[la] ? -(int) (unsigned char) b[la] : -1;
+  return a[lb] ? (int) (unsigned char) a[lb] : 1;
+}
+
 // As in the shared runtime, the last fields of two aggregates are compared in the loop, not by a
 // recursive call: long chains, such as lists, do not overflow the C stack
 extern int Lcompare (void *p, void *q) {
@@ -1011,7 +1030,7 @@ extern int Lcompare (void *p, void *q) {
 
     switch (ta) {
     case STRING_TAG:
-      return BOX(strcmp (a->contents, b->contents));
+      return BOX(compare_strings (a->contents, la, b->contents, lb));
 
     case CLOSURE_TAG:
       COMPARE_AND_RETURN (((void**) a->contents)[0], ((void**) b->contents)[0]);
@@ -1338,7 +1357,7 @@ extern int Bstring_patt (void *x, void *y) {
 
     if (TAG(rx->tag) != STRING_TAG) return BOX(0);
 
-    return BOX(strcmp (rx->contents, ry->contents) == 0 ? 1 : 0);
+    return BOX(LEN(rx->tag) == LEN(ry->tag) && memcmp (rx->contents, ry->contents, LEN(rx->tag)) == 0);
   }
 }
 
@@ -1476,8 +1495,8 @@ extern void* /*Lstrcat*/ Li__Infix_4343 (void *a, void *b) {
 
   d->tag = STRING_TAG | ((LEN(da->tag) + LEN(db->tag)) << 3);
 
-  strncpy (d->contents               , da->contents, LEN(da->tag));
-  strncpy (d->contents + LEN(da->tag), db->contents, LEN(db->tag));
+  memcpy (d->contents               , da->contents, LEN(da->tag));
+  memcpy (d->contents + LEN(da->tag), db->contents, LEN(db->tag));
 
   d->contents[LEN(da->tag) + LEN(db->tag)] = 0;
 
@@ -1502,7 +1521,7 @@ extern void* Lsprintf (char * fmt, ...) {
   __pre_gc ();
 
   push_extra_root ((void**)&fmt);
-  s = Bstring (stringBuf.contents);
+  s = stringBufToLama ();
   pop_extra_root ((void**)&fmt);
 
   __post_gc ();
@@ -1632,8 +1651,9 @@ extern void Lfwrite (char *fname, char *contents) {
   f = fopen (fname, "w");
 
   if (f) {
-    if (fprintf (f, "%s", contents) < 0);
-    else {
+    int n = LEN(TO_DATA(contents)->tag);
+
+    if (fwrite (contents, 1, n, f) == n) {
       fclose (f);
       return;
     }
@@ -2018,7 +2038,8 @@ extern size_t * gc_copy (size_t *obj) {
       *copy = d->tag;
       copy++;
       d->tag = (int) copy;
-      strcpy ((char*)&copy[0], (char*) obj);
+      // all the bytes and the terminating '\0': the contents may contain '\0' too
+      memcpy ((char*)&copy[0], (char*) obj, LEN(*(copy - 1)) + 1);
       break;
 
   case SEXP_TAG  :
