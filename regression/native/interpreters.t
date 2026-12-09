@@ -221,9 +221,30 @@ program runs; an external declaration is not supported:
   > write (e ())
   > EOF
   $ interpret external
-  Error: external names ("e") not supported in evaluation
+  Error: external names ("e") not supported in evaluation at external.lama:1:14
   -s: 255
-  Error: external names ("e") not supported in evaluation
+  Error: external names ("e") not supported in evaluation at external.lama:1:14
+  -i: 255
+
+An external declaration in a local scope is an error in every mode, reported in the same words in the
+interpreters as in the compiled modes:
+
+  $ cat > local_external.lama <<'EOF'
+  > fun f () { external y; y }
+  > f ()
+  > EOF
+  $ compile local_external
+  Error: external/public definitions ("y") not allowed in local scopes at local_external.lama:1:21
+  x64: 255
+  Error: external/public definitions ("y") not allowed in local scopes at local_external.lama:1:21
+  x32: 255
+  Error: external/public definitions ("y") not allowed in local scopes at local_external.lama:1:21
+  x32-legacy: 255
+  Error: external/public definitions ("y") not allowed in local scopes at local_external.lama:1:21
+  -b: 255
+  Error: external/public definitions ("y") not allowed in local scopes at local_external.lama:1:21
+  -s: 255
+  Error: external/public definitions ("y") not allowed in local scopes at local_external.lama:1:21
   -i: 255
 
 The compiled program has them:

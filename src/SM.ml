@@ -1316,7 +1316,7 @@ class env cmd imports =
       match m with
       | `Local -> ()
       | _ ->
-          report_error
+          report_error ~loc:(Loc.get name)
             (Printf.sprintf
                "external/public definitions (\"%s\") not allowed in local \
                 scopes"
@@ -1927,17 +1927,6 @@ let compile cmd ((imports, _), p) =
       else [] )
   (* a scope with the definitions ds and the body e, compiled by body *)
   and compile_scope env ds e body =
-    (* the interpreters do not link other units: an external name has no definition there *)
-    if env#interpreted then
-      List.iter
-        (function
-          | name, (`Extern, _) ->
-              report_error
-                (Printf.sprintf
-                   "external names (\"%s\") not supported in evaluation"
-                   (Subst.subst name))
-          | _ -> ())
-        ds;
     let blab, env = env#get_label in
     let elab, env = env#get_label in
     let env = env#push_scope blab elab in
@@ -1955,6 +1944,19 @@ let compile cmd ((imports, _), p) =
                 funs ))
         (env, e, []) (List.rev ds)
     in
+    (* the interpreters do not link other units: an external name has no definition there. This is
+       checked once the names are added, as in a local scope the error is the one of the compiled
+       modes (see check_scope) *)
+    if env#interpreted then
+      List.iter
+        (function
+          | name, (`Extern, _) ->
+              report_error ~loc:(Loc.get name)
+                (Printf.sprintf
+                   "external names (\"%s\") not supported in evaluation"
+                   (Subst.subst name))
+          | _ -> ())
+        ds;
     let env =
       List.fold_left
         (fun env (name, args, m, b) -> env#add_fun name args m b)
