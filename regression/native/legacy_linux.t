@@ -130,3 +130,18 @@ array, a string and an S-expression, and in fst, snd, hd and tl (see also regres
   exit 255
   *** FAILURE: index 0 out of bounds [0, 0)
   exit 255
+
+The collector unmaps the whole of a space when it leaves it: here 4 GB of allocations make it
+collect the heap at least three times, each time into a fresh space of 1 GiB:
+
+  $ cat > spaces.lama <<'END'
+  > var i, s, n = 0;
+  > for i := 0, i < 40, i := i + 1 do
+  >   s := makeString (100000000);
+  >   n := n + s.length / 1000000
+  > od;
+  > write (n)
+  > END
+  $ run spaces
+  4000
+  exit 0

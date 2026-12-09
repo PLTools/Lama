@@ -1940,13 +1940,14 @@ static size_t SPACE_SIZE = 256 * 1024 * 1024;
 // static size_t SPACE_SIZE = 128;
 // static size_t SPACE_SIZE = 1024 * 1024;
 
+// unmaps the whole space: its size is in words
 static int free_pool (pool * p) {
   size_t *a = p->begin, b = p->size;
   p->begin   = NULL;
   p->size    = 0;
   p->end     = NULL;
   p->current = NULL;
-  return munmap((void *)a, b);
+  return munmap((void *)a, b * sizeof (size_t));
 }
 
 static void init_to_space (int flag) {
