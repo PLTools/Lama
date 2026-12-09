@@ -154,10 +154,8 @@ Calls of closures with the right number of arguments keep working, with the stan
   42
   20
 
-An imported function, whose number of arguments is not known at compile time (the native compiler
-makes the interface of the module, CallLib.i):
+An imported function, whose number of arguments is not known at compile time:
 
-  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -c CallLib.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b CallLib.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -I . -b call_import.lama
   $ ../../virtual_machine/lama.exe call_import.bc
