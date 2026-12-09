@@ -145,3 +145,22 @@ collect the heap at least three times, each time into a fresh space of 1 GiB:
   $ run spaces
   4000
   exit 0
+
+clone of an integer leaves the stack to the collector as it was: a collection later scans the whole
+stack and finds the array in a frame below the one of the call of clone:
+
+  $ cat > clone.lama <<'END'
+  > fun f (n) {
+  >   if n == 0 then
+  >     var s = [1, 2, 3], i;
+  >     for i := 0, i < 12, i := i + 1 do makeString (100000000) od;
+  >     s
+  >   else f (n - 1) fi
+  > }
+  > fun g () { clone (5) }
+  > var x = g (), s = f (10);
+  > printf ("%d %s\n", x, s.string)
+  > END
+  $ run clone
+  5 [1, 2, 3]
+  exit 0
