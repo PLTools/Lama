@@ -44,10 +44,20 @@
       <label for="input" class="pane-title">Input <span class="hint">(the lines that <code>read</code> reads)</span></label>
       <textarea id="input" spellcheck="false" autocomplete="off" rows="4"></textarea>
       <div class="output-head">
-        <h2 id="output-title" class="pane-title">Output <span class="hint">(<span class="stderr-sample">standard error</span> in red)</span></h2>
-        <span class="exit">exit code <span id="exit-code"></span></span>
+        <div class="tabs" role="tablist" aria-label="Results">
+          <button id="tab-output" type="button" role="tab" aria-selected="true" aria-controls="panel-output">Output</button>
+          <button id="tab-sm" type="button" role="tab" aria-selected="false" aria-controls="panel-sm" tabindex="-1">Stack machine code</button>
+        </div>
+        <span class="exit" id="output-info"><span class="hint">(<span class="stderr-sample">standard error</span> in red)</span> exit code <span id="exit-code"></span></span>
       </div>
-      <pre id="output" role="log" aria-labelledby="output-title" tabindex="0"></pre>
+      <div id="panel-output" class="panel" role="tabpanel" aria-labelledby="tab-output">
+        <pre id="output" role="log" aria-labelledby="tab-output" tabindex="0"></pre>
+      </div>
+      <div id="panel-sm" class="panel" role="tabpanel" aria-labelledby="tab-sm" hidden>
+        <p id="sm-status" class="sm-status" role="status">The code of the stack machine that <code>lamac -s</code> makes of the program.</p>
+        <pre id="sm-messages" class="sm-messages" hidden></pre>
+        <div id="sm-code" class="sm-code" role="listbox" tabindex="0" aria-label="Stack machine code: the instruction selected shows its expression in the program"></div>
+      </div>
       <p id="status" role="status">Loading the compiler…</p>
     </section>
   </div>
@@ -73,6 +83,13 @@
       <li>A program is stopped after 20 seconds, or when its output is longer than 200,000
         characters.</li>
     </ul>
+    <p>The tab “Stack machine code” shows the code of the stack machine that the compiler makes of
+      the program (that of <code>lamac -s</code>, and of <code>lamac -dsl</code> in a file), by
+      function, the declarations of the names folded. Each instruction is linked to the expression
+      of the program that it is compiled from: the instruction under the mouse, or selected (with
+      the arrow keys too), marks its expression in the program, and the instructions of the
+      expression around the cursor in the program are marked in the code. The code follows the
+      program while the tab is shown: it is compiled again when you stop typing.</p>
     <p>Keys: <kbd>Ctrl+Enter</kbd> runs the program; in the editor, <kbd>Ctrl+M</kbd> switches
       <kbd>Tab</kbd> between indenting and moving the focus, <kbd>F1</kbd> lists the commands.
       A link made with Share opens the page with the program, its input and the interpreter.</p>
