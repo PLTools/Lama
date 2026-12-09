@@ -1,0 +1,24 @@
+-- Binary search trees, with S-expressions and pattern matching
+fun insert (t, x) {
+  case t of
+    Leaf          -> Node (Leaf, x, Leaf)
+  | Node (l, y, r) ->
+      if      x < y then Node (insert (l, x), y, r)
+      elif    x > y then Node (l, y, insert (r, x))
+      else    t
+      fi
+  esac
+}
+
+fun walk (t) {
+  case t of
+    Leaf           -> skip
+  | Node (l, x, r) -> walk (l); write (x); walk (r)
+  esac
+}
+
+var t = Leaf, x;
+
+-- reads the numbers until 0, and writes them in order
+while (x := read ()) != 0 do t := insert (t, x) od;
+walk (t)

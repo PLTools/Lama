@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lama Sandbox</title>
+<meta name="description" content="Run Lama programs in the browser with the interpreters of the Lama compiler">
+<link rel="stylesheet" href="main.css">
+<link rel="stylesheet" href="sandbox.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1><span class="lama-logo" aria-label="Lama">λ<span class="lama-logo-a">a</span>ℳ<span class="lama-logo-a">a</span></span> Sandbox</h1>
+  <nav aria-label="Links">
+    <a href="../index.html">Specification</a>
+    <a href="https://github.com/PLTools/Lama">Lama on GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <div class="toolbar" role="toolbar" aria-label="Program">
+    <button id="run" type="button" class="primary" title="Run the program (Ctrl+Enter)" aria-keyshortcuts="Control+Enter">Run <kbd aria-hidden="true">Ctrl+Enter</kbd></button>
+    <button id="stop" type="button" disabled title="Stop the program">Stop</button>
+    <fieldset class="mode">
+      <legend>Interpreter</legend>
+      <label title="lamac -i: the interpreter of the source"><input type="radio" name="mode" value="i" checked> source (<code>-i</code>)</label>
+      <label title="lamac -s: the stack machine"><input type="radio" name="mode" value="s"> stack machine (<code>-s</code>)</label>
+    </fieldset>
+    <label class="example">Example
+      <select id="example">
+        <option value="">Load an example…</option>
+      </select>
+    </label>
+    <button id="share" type="button" title="A link to this program">Share</button>
+    <input id="share-link" type="text" readonly hidden aria-label="Link to this program">
+  </div>
+
+  <div class="panes">
+    <section class="editor-pane" aria-label="Program">
+      <div id="editor"></div>
+    </section>
+    <section class="io-pane">
+      <label for="input" class="pane-title">Input <span class="hint">(the lines that <code>read</code> reads)</span></label>
+      <textarea id="input" spellcheck="false" autocomplete="off" rows="4"></textarea>
+      <div class="output-head">
+        <h2 id="output-title" class="pane-title">Output <span class="hint">(<span class="stderr-sample">standard error</span> in red)</span></h2>
+        <span class="exit">exit code <span id="exit-code"></span></span>
+      </div>
+      <pre id="output" role="log" aria-labelledby="output-title" tabindex="0"></pre>
+      <p id="status" role="status">Loading the compiler…</p>
+    </section>
+  </div>
+
+  <details class="about">
+    <summary>About the sandbox</summary>
+    <p>The program runs in your browser, with the interpreters of the Lama compiler compiled to
+      JavaScript: it is <code>lamac -i program.lama</code> (or <code>-s</code>), with the input
+      above as its standard input. The messages and exit codes are those of the compiler.</p>
+    <ul>
+      <li>The interpreters have the functions <code>read</code>, <code>write</code>,
+        <code>length</code>, <code>string</code> and <code>compare</code> of the standard
+        library, and no other; a program can import no unit.</li>
+      <li>Integers have 32 bits here (JavaScript), not 63 as in the interpreters of the native
+        compiler: arithmetic wraps around at 2<sup>31</sup>.</li>
+      <li>The depth of recursion is limited by memory only: a program that recurses for ever
+        runs until it is stopped.</li>
+      <li>A program is stopped after 20 seconds, or when its output is longer than 200,000
+        characters.</li>
+    </ul>
+    <p>Keys: <kbd>Ctrl+Enter</kbd> runs the program; in the editor, <kbd>Ctrl+M</kbd> switches
+      <kbd>Tab</kbd> between indenting and moving the focus, <kbd>F1</kbd> lists the commands.
+      A link made with Share opens the page with the program, its input and the interpreter.</p>
+  </details>
+</main>
+</body>
+</html>

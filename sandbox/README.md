@@ -1,10 +1,11 @@
 # The Lama sandbox
 
-The interpreters of the compiler in JavaScript, for a web page that runs Lama programs in the
-browser. The driver, the frontend and both interpreters (`-i`, the interpreter of the source, and
-`-s`, the stack machine) are compiled to JavaScript with
-[js_of_ocaml](https://ocsigen.org/js_of_ocaml/). A run is `lamac -i program.lama < input` (or
-`-s`): the same checks, messages and exit codes as the native compiler's.
+A web page that runs Lama programs in the browser, published with the specification at
+<https://pltools.github.io/Lama/sandbox/>. It runs the interpreters of the compiler itself: the
+driver, the frontend and both interpreters (`-i`, the interpreter of the source, and `-s`, the stack
+machine) are compiled to JavaScript with [js_of_ocaml](https://ocsigen.org/js_of_ocaml/). A run is
+`lamac -i program.lama < input` (or `-s`): the same checks, messages and exit codes as the native
+compiler's.
 
 ## What runs
 
@@ -26,6 +27,39 @@ browser. The driver, the frontend and both interpreters (`-i`, the interpreter o
 - It is slower than the native interpreters, 5 to 20 times in Node.js (a browser takes up to three
   times as long for a short program); most of the time of a small program goes to parsing it.
 
+A run is stopped after 20 seconds, or when its output is longer than 200,000 characters; the Stop
+button stops it at once.
+
+## The page
+
+- `web/index.html`, `web/sandbox.css`, `web/src/*.js`: the page. The editor is
+  [Monaco](https://microsoft.github.io/monaco-editor/), the editor of VS Code, bundled with
+  [esbuild](https://esbuild.github.io/) (no CDN); `web/src/lama-language.js` has the highlighting of
+  Lama (a Monarch tokenizer, written from the lexer of the compiler). `Ctrl+Enter` runs the
+  program.
+- `web/run-worker.js`: the Web Worker in which a program runs, so that the page can stop it by
+  terminating the worker. Every run has a worker of its own, which the page starts (and which
+  loads the compiler) while it waits for the run.
+- `web/lama.js`: `lama.run(source, input, mode)`, which runs `lamac.js` for one program and returns
+  `{stdout, stderr, output, exitCode}` (see the comment at its start). It works in a Web Worker and
+  in Node.js.
+- `examples/`: the examples of the page.
+
+### Links to programs
+
+The page takes a program from the fragment of its URL, so that a link can open it with a program:
+
+    sandbox/#code=<program>[&input=<input>][&mode=s]
+
+`<program>` and `<input>` are [base64url](https://www.rfc-editor.org/rfc/rfc4648#section-5) (`-`
+and `_` instead of `+` and `/`) of the UTF-8 bytes of the text, with or without the `=` padding;
+`mode=s` selects the stack machine, the interpreter of the source is the default. For example,
+`sandbox/#code=d3JpdGUgKDQyKQ` opens `write (42)`. The Share button makes such a link to the
+program in the editor; without a fragment, the page opens the program edited last (kept in the
+browser) or the first example. In Perl, which builds the HTML specification, a program is
+`MIME::Base64::encode_base64url($program)` of its UTF-8 bytes; in JavaScript, see
+`web/src/fragment.js`.
+
 ## The compiler in JavaScript
 
 - `dune`: `lamac.js` is `src/Driver.ml` as it is (copied), linked with the frontend and the
@@ -39,26 +73,33 @@ browser. The driver, the frontend and both interpreters (`-i`, the interpreter o
   native compiler asks the system through `posix-uname` and `Unix`, whose C code JavaScript does not
   have.
 - `Sandbox_process.ml`: the command line, the files, the standard input and outputs of a run, which
-  `web/lama.js` gives to `lamac.js`; `lamac.js` is a function of the global object
-  (`--wrap-with-fun`), and every run calls it with a global object of its own, so that every run
-  starts afresh, as a process. The interface of the runtime, `runtime/Std.i`, is in the file system
-  of js_of_ocaml (`--file`).
-- `web/lama.js`: `lama.run(source, input, mode)`, which runs `lamac.js` for one program and returns
-  `{stdout, stderr, output, exitCode}` (see the comment at its start). It works in a Web Worker and
-  in Node.js.
+  `lama.js` gives to `lamac.js`; `lamac.js` is a function of the global object (`--wrap-with-fun`),
+  and every run calls it with a global object of its own, so that every run starts afresh, as a
+  process. The interface of the runtime, `runtime/Std.i`, is in the file system of js_of_ocaml
+  (`--file`).
 
 ## Building and testing
 
 The compiler in JavaScript needs js_of_ocaml (`opam install js_of_ocaml-compiler js_of_ocaml`,
-6.5 or later), the test Node.js 18 or later:
+6.5 or later), the page Node.js 18 or later with npm:
 
-    dune build --profile=release sandbox/lamac.js
-    dune build --profile=release @sandbox/runtest
+    make -C sandbox            # the page in sandbox/_site/
+    make -C sandbox serve      # serves it on http://localhost:8000/
+    make -C sandbox test       # compares the sandbox with the native interpreters
 
 The compiler in JavaScript parses, as the native one does, with the ostap that `Lama.opam` pins
 (`pin-depends`), which `opam install . --deps-only` installs; with ostap 0.6.1 the sandbox parses 3
 to 6 times slower.
 
-The test runs the regression tests and the programs of `test/cases/` with `lamac.js` and with
-`src/Driver.exe`, in both interpreters, and compares their standard output, standard error and
-exit code (`test/compare.js`; it lists the programs that differ in the sandbox, and why).
+Open the page through an HTTP server (`make serve`): Chromium and the browsers built on it load
+neither its script nor its Web Worker from a `file://` URL; Firefox does.
+`make test` (`dune build --profile=release @sandbox/runtest`) runs the regression tests, the
+examples and the programs of `test/cases/` with `lamac.js` and with `src/Driver.exe`, in both
+interpreters, and compares their standard output, standard error and exit code (`test/compare.js`;
+it lists the programs that differ in the sandbox, and why).
+
+The workflow of the specification (`.github/workflows/spec.yml`) builds and tests the sandbox and
+publishes it in `sandbox/` next to the HTML specification, whose page links to it. To build the
+whole site locally:
+
+    make -C spec site && make -C sandbox SITE=../spec/_html/sandbox

@@ -1,0 +1,7 @@
+-- A failure at run time: no branch of "case" matches the value
+fun hd (l) {
+  case l of h : _ -> h esac
+}
+
+write (hd ({1, 2}));
+write (hd ({}))
