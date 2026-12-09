@@ -105,7 +105,7 @@ There are two postfix forms of expressions:
 A call of a function with a number of arguments other than that of its parameters is an error: a compile-time error if the function is called
 directly, by the name of a function defined in the same compilation unit or in "\lstinline|Std|", and a run-time failure otherwise (for example, for a functional value
 held in a variable). A variadic function of "\lstinline|Std|", such as \lstinline|printf| (see Section~\ref{sec:std}), takes any number of
-arguments, but at least those before the variadic ones. A call of a value which is not a function (for example, of an integer or a string) is a run-time failure as well.
+arguments, but at least those before the variadic ones; a call with fewer is an error in the same way. A call of a value which is not a function (for example, of an integer or a string) is a run-time failure as well.
 
 Also, see postfix ``dot'' notation (Section~\ref{sec:dot-notation}).
 

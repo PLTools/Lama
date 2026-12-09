@@ -106,13 +106,23 @@ type insn =
 (* The type for the stack machine program *)
 type prg = insn list [@@deriving gt ~options:{ show }]
 
-(* The numbers of the arguments of the functions of the runtime, as its interface (Std.i) gives them
-   (not for the variadic ones), by their names. A function of the runtime has no prologue that
-   checks the number of the arguments of a call, as a function of Lama has: a closure of one is made
-   with an entry that checks it (see X86_64.closure_stubs; the VM has its own, op_ffi_closure_call) *)
+(* The variadic functions of the standard library, which the runtime implements (runtime/printf.S,
+   virtual_machine/ffi.c), with the number of the arguments they take before the variadic ones *)
+let vararg_functions =
+  [ ("printf", 1); ("fprintf", 2); ("sprintf", 1); ("failure", 1); ("assert", 2) ]
+
+(* The numbers of the arguments of the functions of the runtime, by their names: exactly the number
+   its interface (Std.i) gives, or at least the number of the arguments before the variadic ones of a
+   variadic function. A function of the runtime has no prologue that checks the number of the
+   arguments of a call, as a function of Lama has: a closure of one is made with an entry that checks
+   it (see X86_64.closure_stubs; the VM has its own, op_ffi_closure_call) *)
 let runtime_arities cmd =
   List.filter_map
-    (function `Fun (name, Some n) -> Some (name, n) | _ -> None)
+    (function
+      | `Fun (name, Some n) -> Some (name, `Exactly n)
+      | `Fun (name, None) ->
+          Option.map (fun n -> (name, `At_least n)) (List.assoc_opt name vararg_functions)
+      | _ -> None)
     (snd (Interface.find "Std" (cmd#get_search_path "Std")))
 
 module ByteCode = struct
@@ -852,11 +862,6 @@ let run ~file p =
    Takes a program in the source language and returns an equivalent program for the
    stack machine
 *)
-
-(* The variadic functions of the standard library, which the runtime implements (runtime/printf.S,
-   virtual_machine/ffi.c), with the number of the arguments they take before the variadic ones *)
-let vararg_functions =
-  [ ("printf", 1); ("fprintf", 2); ("sprintf", 1); ("failure", 1); ("assert", 2) ]
 
 (* A call of a variadic function f with fewer arguments would read arguments that are not there *)
 let check_vararg_call ~loc f nargs =
