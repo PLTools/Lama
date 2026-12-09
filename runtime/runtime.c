@@ -188,23 +188,33 @@ intptr_t Ls__Infix_62 (void *p, void *q) {
   return BOX(UNBOX(p) > UNBOX(q));
 }
 
+// The arithmetic on integers wraps around (see "Implementation-dependent Limitations" in the
+// specification). An overflow of a signed C integer is undefined behaviour, so "+", "-" and "*"
+// compute on unsigned words, which wrap around modulo 2^WORD_SIZE, and BOX keeps the low bits of the
+// result, as the native code does: the result is the same as that of the signed operation, taken
+// modulo 2^(WORD_SIZE - 1). "/" and "%" need not: their operands have WORD_SIZE - 1 bits, so the
+// quotient fits into a word
+#define UNBOX_UNSIGNED(x) ((uintptr_t)UNBOX(x))
+
 // Functional synonym for built-in operator "+";
 intptr_t Ls__Infix_43 (void *p, void *q) {
   ASSERT_UNBOXED("captured +:1", p);
   ASSERT_UNBOXED("captured +:2", q);
 
-  return BOX(UNBOX(p) + UNBOX(q));
+  return BOX(UNBOX_UNSIGNED(p) + UNBOX_UNSIGNED(q));
 }
 
 // Functional synonym for built-in operator "-";
 intptr_t Ls__Infix_45 (void *p, void *q) {
   if (UNBOXED(p)) {
     ASSERT_UNBOXED("captured -:2", q);
-    return BOX(UNBOX(p) - UNBOX(q));
+    return BOX(UNBOX_UNSIGNED(p) - UNBOX_UNSIGNED(q));
   }
 
+  // the difference of two pointers into different objects is undefined in C, that of two addresses
+  // is not
   ASSERT_BOXED("captured -:2", q);
-  return BOX((char *)p - (char *)q);
+  return BOX((uintptr_t)p - (uintptr_t)q);
 }
 
 // Functional synonym for built-in operator "*";
@@ -212,7 +222,7 @@ intptr_t Ls__Infix_42 (void *p, void *q) {
   ASSERT_UNBOXED("captured *:1", p);
   ASSERT_UNBOXED("captured *:2", q);
 
-  return BOX(UNBOX(p) * UNBOX(q));
+  return BOX(UNBOX_UNSIGNED(p) * UNBOX_UNSIGNED(q));
 }
 
 // Functional synonym for built-in operator "/";
@@ -1695,7 +1705,9 @@ extern intptr_t Ltime () {
 
   clock_gettime(CLOCK_MONOTONIC_RAW, &t);
 
-  return BOX(t.tv_sec * 1000000 + t.tv_nsec / 1000);
+  // on x86-32 the microseconds overflow a word after about 36 minutes: they are computed on unsigned
+  // words, which wrap around, as integers do (see UNBOX_UNSIGNED)
+  return BOX((uintptr_t)t.tv_sec * 1000000u + (uintptr_t)t.tv_nsec / 1000u);
 }
 
 // The entries of the closures of the runtime functions that take their arguments as an array (as
