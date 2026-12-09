@@ -227,3 +227,15 @@ that the heap was collected in sprintf):
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 untagged.lama -o untagged && ./untagged
   collected in sprintf: 1
   [1, 2, 3]
+
+hash gives the values of the shared runtime, so that a hash table of the standard library has the
+same layout (see stdlib/regression/test07):
+
+  $ cat > hash.lama <<'END'
+  > printf ("%d %d %d %d %d\n", hash (1), hash (-1), hash ("abc"), hash ([1, 2, 3]), hash (A (1, "x")));
+  > printf ("%d %d\n", hash ("ab") == hash ("ac"), hash ({1, 2}) == hash ({1, 3}))
+  > END
+  $ run hash
+  259003 2862738 1948526 2113115 2680419
+  0 0
+  exit 0

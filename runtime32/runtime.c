@@ -969,10 +969,25 @@ void *Lclone (void *p) {
   return res;
 }
 
+// The hash of the shared runtime on x86-32, so that hash gives the same values with -32 and
+// -m32-legacy (and the hash tables of the standard library the same layouts). One step of hashing,
+// as in FNV-1a, but a word at a time: the multiplication spreads the bits of x upwards, and
+// hash_finish brings the upper bits down into the ones that the result keeps
 # define HASH_DEPTH 3
-# define HASH_APPEND(acc, x) (((acc + (unsigned) x) << (WORD_SIZE / 2)) | ((acc + (unsigned) x) >> (WORD_SIZE / 2)))
+# define HASH_PRIME 0x01000193u
+# define HASH_APPEND(acc, x) ((((unsigned) (acc)) ^ (unsigned) (x)) * HASH_PRIME)
 
-int inner_hash (int depth, unsigned acc, void *p) {
+// The finalizer of MurmurHash3: every bit of h affects every bit of the result
+static unsigned hash_finish (unsigned h) {
+  h ^= h >> 16;
+  h *= 0x85ebca6bu;
+  h ^= h >> 13;
+  h *= 0xc2b2ae35u;
+  h ^= h >> 16;
+  return h;
+}
+
+static unsigned inner_hash (int depth, unsigned acc, void *p) {
   if (depth > HASH_DEPTH) return acc;
 
   if (UNBOXED(p)) return HASH_APPEND(acc, UNBOX(p));
@@ -1004,19 +1019,13 @@ int inner_hash (int depth, unsigned acc, void *p) {
       i = 0;
       break;
 
-    case SEXP_TAG: {
-#ifndef DEBUG_PRINT
-      int ta = TO_SEXP(p)->tag;
-#else
-      int ta = GET_SEXP_TAG(TO_SEXP(p)->tag);
-#endif
-      acc = HASH_APPEND(acc, ta);
+    case SEXP_TAG:
+      acc = HASH_APPEND(acc, SEXP_TAG_OF(p));
       i = 0;
       break;
-    }
 
     default:
-      failure ("invalid tag %d in hash *****\n", t);
+      failure ("invalid data_header %d in hash *****\n", t);
     }
 
     for (; i<l; i++)
@@ -1071,7 +1080,7 @@ extern void* LstringInt (char *b) {
 }
 
 extern int Lhash (void *p) {
-  return BOX(0x3fffff & inner_hash (0, 0, p));
+  return BOX(0x3fffff & hash_finish (inner_hash (0, 0, p)));
 }
 
 extern int LflatCompare (void *p, void *q) {
