@@ -22,6 +22,10 @@
 ;   The parser (Ostap) is written in that style, and in plain JavaScript it needs a stack as deep as
 ;   the program is long, deeper than the browsers have for programs of a few dozen lines;
 ; --wrap-with-fun: the program is a function of the global object, called for every run;
+; --disable=use-js-string: an OCaml string is an object of its own, not a JavaScript string, which is
+;   physically equal to every string with the same contents. The compiler attaches the position of a
+;   name in the source to the string of that occurrence (Language.Loc, Implicit: tables with physical
+;   equality), and would report an error about a name at another place where the name occurs;
 ; LAMA: where the compiler looks for the interfaces of the runtime (Std.i) and of the units of the
 ;   standard library (stdlib/x64/*.i, as the build of the standard library makes them), put there by
 ;   --file as an installation of the compiler puts them, so that a program imports the units as with
@@ -43,6 +47,7 @@
     --opt=3
     --effects=cps
     --wrap-with-fun=lamac
+    --disable=use-js-string
     --setenv=LAMA=/static/lama
     --file=%{dep:../runtime/Std.i}:/static/lama/x64/
     --file=%{dep:../stdlib/x64/Array.i}:/static/lama/x64/
