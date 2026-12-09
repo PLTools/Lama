@@ -400,14 +400,26 @@ let compile cmd env imports code =
 
           | BINOP op ->
 	     let x, y, env' = env#pop2 in
-             (* unboxes the divisor x in place and fails if it is zero: sar sets the zero flag;
-                failure, in both runtimes, does not return and does not allocate *)
+             (* An operand is never untagged in its slot in the frame: the slot keeps its word after
+                the operation, the GC scans the whole frame, and an untagged integer there may look
+                like a pointer into the heap. The operands are untagged in scratch registers instead.
+                The divisor is untagged in place if it is in a register, which is dead after the
+                division; a divisor spilled to the frame is untagged in %ebx, saved on the stack for
+                the time of the division *)
+             let divisor, save_divisor, restore_divisor =
+               if on_stack x then ebx, [Push ebx], [Pop ebx] else x, [], []
+             in
+             (* copies the divisor x to the register divisor, untags it there and fails if it is
+                zero: sar sets the zero flag; failure, in both runtimes, does not return and does not
+                allocate *)
              let env', unbox_divisor =
                if op = "/" || op = "%"
                then
                  let message, env' = env'#string "division by zero\\n" in
                  let nonzero, env' = env'#check_label in
-                 env', [Sar1 x; CJmp ("nz", nonzero); Push message; Call "failure"; Label nonzero]
+                 env',
+                 save_divisor @ (if divisor = x then [] else [Mov (x, divisor)]) @
+                 [Sar1 divisor; CJmp ("nz", nonzero); Push message; Call "failure"; Label nonzero]
                else env', []
              in
              env'#push y,
@@ -417,8 +429,9 @@ let compile cmd env imports code =
                   Sar1 eax;
                   Cltd] @
                  unbox_divisor @
-                 [IDiv x;
-                  Sal1 eax;
+                 [IDiv divisor] @
+                 restore_divisor @
+                 [Sal1 eax;
                   Or1 eax;
                   Mov (eax, y)
                  ] @ env#reload_closure
@@ -427,8 +440,9 @@ let compile cmd env imports code =
                   Sar1 eax;
                   Cltd] @
                  unbox_divisor @
-                 [IDiv x;
-                  Sal1 edx;
+                 [IDiv divisor] @
+                 restore_divisor @
+                 [Sal1 edx;
                   Or1  edx;
                   Mov (edx, y)
                  ] @ env#reload_closure
@@ -457,15 +471,14 @@ let compile cmd env imports code =
                  then [Dec y; Mov (x, eax); Sar1 eax; Binop (op, y, eax); Or1 eax; Mov (eax, y)]
                  else [Dec y; Mov (x, eax); Sar1 eax; Binop (op, eax, y); Or1 y]
 	      | "&&" ->
-		 [Dec    x; (*!!!*)
-                  Mov   (x, eax);
-		  Binop (op, x, eax);
+                 (* dec sets the zero flag for an operand equal to boxed 0 *)
+		 [Mov   (x, eax);
+                  Dec    eax;
 		  Mov   (L 0, eax);
 		  Set   ("ne", "%al");
 
-                  Dec    y; (*!!!*)
 		  Mov   (y, edx);
-		  Binop (op, y, edx);
+                  Dec    edx;
 		  Mov   (L 0, edx);
 		  Set   ("ne", "%dl");
 
@@ -476,10 +489,10 @@ let compile cmd env imports code =
 		  Mov   (eax, y)
                  ] @ env#reload_closure
 	      | "!!" ->
+                 (* untags x | y, that is, (x >> 1) | (y >> 1): sar sets the zero flag *)
 		 [Mov   (y, eax);
-                  Sar1  eax;
-                  Sar1  x; (*!!!*)
 		  Binop (op, x, eax);
+                  Sar1  eax;
                   Mov   (L 0, eax);
 		  Set   ("ne", "%al");
                   Sal1  eax;
@@ -503,8 +516,9 @@ let compile cmd env imports code =
 	  | JMP   l     -> (env#set_stack l)#set_barrier, [Jmp (env#asm_name l)]
 
           | CJMP (s, l) ->
+              (* the condition is untagged in %eax, not in its slot: see BINOP *)
               let x, env = env#pop in
-              env#set_stack l, [Sar1 x; (*!!!*) Binop ("cmp", L 0, x); CJmp  (s, env#asm_name l)]
+              env#set_stack l, [Mov (x, eax); Sar1 eax; Binop ("cmp", L 0, eax); CJmp  (s, env#asm_name l)]
 
           | BEGIN (f, nargs, nlocals, closure, args, scopes) ->
              let asm_f = env#asm_name f in

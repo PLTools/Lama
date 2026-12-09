@@ -1,0 +1,23 @@
+-- printf, sprintf and failure get their arguments after the 6th on the stack, in the frame of the
+-- caller, and unbox them there; the collector must not take them for roots: here, an integer equal
+-- to the address of a field of a, unboxed while sprintf allocates. With 7, 8 and 9 arguments (an
+-- odd and an even number of them on the stack), and in a call of a closure
+
+var a = [0, [42], 7], addr, i, s, f = sprintf;
+
+-- the address of the third field of a on x86-64
+addr := stringInt (sprintf ("%d", a)) + 16;
+
+-- long strings: the collections happen in sprintf
+for i := 0, i < 20000, i := i + 1 do
+  s := sprintf ("%1000d%d%d%d%d%d", 0, 0, 0, 0, 0, addr);
+  s := sprintf ("%1000d%d%d%d%d%d%d", 0, 0, 0, 0, 0, 0, addr);
+  s := sprintf ("%1000d%d%d%d%d%d%d%d", 0, 0, 0, 0, 0, 0, addr, 0);
+  s := f ("%1000d%d%d%d%d%d%d", 0, 0, 0, 0, 0, addr, addr)
+od;
+printf ("%s\n", string (a));
+
+printf ("%d %d %d %d %d %d %d %s\n", 1, 2, 3, 4, 5, 6, 7, "eight");
+printf ("%s\n", sprintf ("%d %d %d %d %d %d %d %s", 1, 2, 3, 4, 5, 6, 7, "eight"));
+printf ("%s\n", f ("%d %d %d %d %d %d %d %d %s", 1, 2, 3, 4, 5, 6, 7, 8, "nine"));
+failure ("%d %d %d %d %d %d %d %s\n", 1, 2, 3, 4, 5, 6, 7, "eight")
