@@ -1652,7 +1652,9 @@ extern int Lsystem (char *cmd) {
   return BOX (system (cmd));
 }
 
-extern void Lfprintf (FILE *f, char *s, ...) {
+// printf, fprintf, fclose and fwrite return 0, as write does, and as in the shared runtime: every
+// call in Lama has a value
+extern int Lfprintf (FILE *f, char *s, ...) {
   va_list args = (va_list) BOX (NULL);
 
   ASSERT_BOXED("fprintf:1", f);
@@ -1664,9 +1666,11 @@ extern void Lfprintf (FILE *f, char *s, ...) {
   if (vfprintf (f, s, args) < 0) {
     failure ("fprintf (...): %s\n", strerror (errno));
   }
+
+  return BOX(0);
 }
 
-extern void Lprintf (char *s, ...) {
+extern int Lprintf (char *s, ...) {
   va_list args = (va_list) BOX (NULL);
 
   ASSERT_STRING("printf:1", s);
@@ -1675,10 +1679,12 @@ extern void Lprintf (char *s, ...) {
   fix_unboxed (s, args);
 
   if (vprintf (s, args) < 0) {
-    failure ("fprintf (...): %s\n", strerror (errno));
+    failure ("printf (...): %s\n", strerror (errno));
   }
 
   fflush (stdout);
+
+  return BOX(0);
 }
 
 extern FILE* Lfopen (char *f, char *m) {
@@ -1695,10 +1701,12 @@ extern FILE* Lfopen (char *f, char *m) {
   failure ("fopen (\"%s\", \"%s\"): %s, %s, %s\n", f, m, strerror (errno));
 }
 
-extern void Lfclose (FILE *f) {
+extern int Lfclose (FILE *f) {
   ASSERT_BOXED("fclose", f);
 
   fclose (f);
+
+  return BOX(0);
 }
 
 extern void* LreadLine () {
@@ -1743,7 +1751,7 @@ extern void* Lfread (char *fname) {
   failure ("fread (\"%s\"): %s\n", fname, strerror (errno));
 }
 
-extern void Lfwrite (char *fname, char *contents) {
+extern int Lfwrite (char *fname, char *contents) {
   FILE *f;
 
   ASSERT_STRING("fwrite:1", fname);
@@ -1756,11 +1764,12 @@ extern void Lfwrite (char *fname, char *contents) {
 
     if (fwrite (contents, 1, n, f) == n) {
       fclose (f);
-      return;
+      return BOX(0);
     }
   }
 
   failure ("fwrite (\"%s\"): %s\n", fname, strerror (errno));
+  return BOX(0); // never happens
 }
 
 extern void* Lfexists (char *fname) {
@@ -1823,7 +1832,7 @@ extern int Lwrite (int n) {
   printf ("%d\n", UNBOX(n));
   fflush (stdout);
 
-  return 0;
+  return BOX(0);
 }
 
 extern int Lrandom (int n) {
@@ -1890,12 +1899,14 @@ extern void set_args (int argc, char *argv[]) {
 
 static int enable_GC = 1;
 
-extern void LenableGC () {
+extern int LenableGC () {
   enable_GC = 1;
+  return BOX(0);
 }
 
-extern void LdisableGC () {
+extern int LdisableGC () {
   enable_GC = 0;
+  return BOX(0);
 }
 
 extern const size_t __start_custom_data, __stop_custom_data;
