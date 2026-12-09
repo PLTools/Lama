@@ -785,6 +785,9 @@ let compile cmd env imports code =
             match instr with
             | PUBLIC (name, is_fun) ->
                 let asm_name = if is_fun then env#asm_name name else labeled_global name in
+                (* a public variable is defined by its unit even if the unit does not use it (unless
+                   it is external: see the globals) *)
+                let env = if is_fun then env else env#variable (Value.Global name) in
                 (env#register_public asm_name, [])
             | EXTERN (name, is_fun) ->
                 let asm_name = if is_fun then env#asm_name name else labeled_global name in

@@ -22,6 +22,10 @@ make clean
 
 ## Usage
 
+The units of a program are compiled with `lamac -b`, one by one, each after the units it imports:
+`lamac -b` writes the bytecode file of a unit (`.bc`) and its interface (`.i`, the same as
+`lamac -c` writes), against which the units that import it are compiled.
+
 The input can be a path to the main `.bc` file:
 
 ```bash
@@ -36,6 +40,7 @@ or a unit name:
 
 When a `.bc` path is used, its directory is added as the first unit search path.
 When a unit name is used, the VM searches only the paths passed with `-I`.
+The `-I` paths are searched in the order of the options; the first path that has a unit is taken.
 
 You can also add directories to the list of searched paths for imported modules:
 

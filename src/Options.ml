@@ -3,7 +3,9 @@ exception Commandline_error of string
 type os_t = Linux | Darwin
 
 let init_label = "Init"
-let labeled_init s = init_label ^ s
+(* the name of the initialization procedure of a unit: a quote in the name of the unit is a dollar
+   sign there, as in the names of its definitions (see Language.run_parser) *)
+let labeled_init s = init_label ^ String.map (function '\'' -> '$' | c -> c) s
 
 class options args =
   let n = Array.length args in
@@ -150,7 +152,8 @@ class options args =
             (Commandline_error
                (Printf.sprintf "Output file ('%s') already specified" name'))
 
-    method private add_include_path path = paths := path :: !paths
+    (* the paths are searched in the order they are given in, see get_include_paths *)
+    method private add_include_path path = paths := !paths @ [path]
 
     method private set_mode s =
       match !mode with
@@ -185,6 +188,9 @@ class options args =
       | Some name -> name
 
     method get_help = !help
+    (* the paths to search the units in, in this order: the first one that has a unit is taken (for
+       its interface and for its object file alike); the runtime path (by default, also the path of
+       the standard library) comes first, then the paths given with -I in the order of the options *)
     method get_include_paths = self#get_runtime_path :: !paths
     method get_runtime_path =
       match !explicit_runtime_path with
@@ -204,11 +210,16 @@ class options args =
     method topname =
       match !mode with `Compile -> labeled_init self#basename | _ -> SM.main_name
 
+    (* writes the file through a temporary one renamed into it: another compiler can read it at the
+       same time (the interface of a unit, rewritten by -b after -c when the units are compiled in
+       parallel) and must find the old contents or the new ones, not a part of them *)
     method dump_file ext contents =
-      let name = self#basename in
-      let outf = open_out (Printf.sprintf "%s.%s" name ext) in
+      let name = Printf.sprintf "%s.%s" self#basename ext in
+      let tmp = Printf.sprintf "%s.%d.tmp" name (Unix.getpid ()) in
+      let outf = open_out tmp in
       Printf.fprintf outf "%s" contents;
-      close_out outf
+      close_out outf;
+      Sys.rename tmp name
 
     method dump_AST ast =
       if !dump land dump_ast > 0 then (
