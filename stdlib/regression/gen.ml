@@ -118,8 +118,7 @@ let () =
         done)
   in
   x32 "x32" "-32" "runtime/x32" ~skip:[];
-  (* the legacy runtime keeps its old behaviour: it stops at a zero byte in a string (53), does not
-     check the format of failure (54), raises SIGFPE on division by zero in the division and the
-     remainder passed as values (55, 56), and returns no value from printf, fprintf, fclose and
-     fwrite (61) *)
-  x32 "x32-legacy" "-m32-legacy" "runtime32" ~skip:[53; 54; 55; 56; 61]
+  (* the legacy runtime keeps its old behaviour: it does not check the format of failure (54), raises
+     SIGFPE on division by zero in the division and the remainder passed as values (55, 56), and
+     returns no value from printf, fprintf, fclose and fwrite (61) *)
+  x32 "x32-legacy" "-m32-legacy" "runtime32" ~skip:[54; 55; 56; 61]

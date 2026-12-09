@@ -1,0 +1,30 @@
+-- Strings may contain zero bytes in every mode: string shows them, and compare and string patterns
+-- take all the bytes of strings into account. compare gives the difference of the first different
+-- bytes, from 0 to 255, or of the next byte of the longer string, and a string is greater than its
+-- proper prefix
+
+-- s with its byte i set to 0
+fun zero (s, i) { s[i] := 0; s }
+
+fun matchA (s) { case s of "a" -> 1 | _ -> 0 esac }
+
+var a = zero ("axc", 1), b = zero ("axd", 1), c = zero ("ax", 1), s = string (a);
+
+write (length (s));
+write (s[2]);
+write (s[3]);
+write (compare (a, b));
+write (compare (b, a));
+write (compare (a, c));
+write (compare (c, "a"));
+write (compare ("a", c));
+write (compare (a, zero ("axc", 1)));
+write (matchA (c));
+write (matchA (zero ("ab", 1)));
+write (matchA ("a"));
+write (compare ("ab", "abc"));
+write (compare ("abc", "ab"));
+write (compare ("abd", "abc"));
+write (compare ("a", "b"));
+write (compare ("é", "e"));
+write (compare ([1, "ab"], [1, "a"]))

@@ -1,0 +1,36 @@
+The legacy runtime of x86-32 (-m32-legacy) behaves as the shared runtime does (-32), built on Linux
+only. Each program runs with both: the output of the legacy one is shown, and the difference from the
+output of the shared one, if any.
+
+  $ run () {
+  >   ../../src/Driver.exe -32 -runtime ../../runtime/x32 -I ../../runtime/x32 $1.lama -o $1-x32 && ./$1-x32 > $1-x32.out 2>&1; echo "exit $?" >> $1-x32.out
+  >   ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 $1.lama -o $1 && ./$1 > $1.out 2>&1; echo "exit $?" >> $1.out
+  >   cat $1.out; diff $1-x32.out $1.out
+  > }
+
+Strings with zero bytes keep all their bytes when they are concatenated, cut, cloned, formatted,
+hashed and written to a file, and when the collector moves them (here after 1 GiB of allocations,
+which fill the first space of the legacy collector):
+
+  $ cat > zero.lama <<'END'
+  > fun zero (s, i) { s[i] := 0; s }
+  > var a = zero ("axc", 1), b = a ++ a, i;
+  > printf ("%d %d %d\n", length (b), b[4], b[5]);
+  > printf ("%d %d\n", length (substring (b, 1, 4)), substring (b, 1, 4)[2]);
+  > printf ("%d %d\n", length (clone (a)), clone (a)[2]);
+  > printf ("%d\n", length (sprintf ("%c%c", 0, 65)));
+  > printf ("%d\n", hash (a) == hash (zero ("axd", 1)));
+  > fwrite ("zero.bin", a);
+  > printf ("%d\n", compare (fread ("zero.bin"), a));
+  > for i := 0, i < 12, i := i + 1 do makeString (100000000) od;
+  > printf ("%d %d %d\n", length (a), a[1], a[2])
+  > END
+  $ run zero
+  6 0 99
+  4 97
+  3 99
+  2
+  0
+  0
+  3 0 99
+  exit 0
