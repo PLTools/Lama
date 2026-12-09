@@ -738,9 +738,13 @@ extern int LmatchSubString (char *subj, char *patt, int pos) {
   ASSERT_STRING("matchSubString:2", patt);
   ASSERT_UNBOXED("matchSubString:3", pos);
 
+  // as in the shared runtime
+  if (UNBOX(pos) < 0 || UNBOX(pos) > (int) LEN(s->tag))
+    failure ("matchSubString: position out of bounds (position=%d, subject length=%u)\n", UNBOX(pos), LEN(s->tag));
+
   n = LEN (p->tag);
 
-  if (n + UNBOX(pos) > LEN(s->tag))
+  if (n + UNBOX(pos) > (int) LEN(s->tag))
     return BOX(0);
 
   return BOX(memcmp (subj + UNBOX(pos), patt, n) == 0);
@@ -754,7 +758,8 @@ extern void* Lsubstring (void *subj, int p, int l) {
   ASSERT_UNBOXED("substring:2", p);
   ASSERT_UNBOXED("substring:3", l);
 
-  if (pp + ll <= LEN(d->tag)) {
+  // as in the shared runtime; pp + ll is at most 2^31 - 2
+  if (pp >= 0 && ll >= 0 && pp + ll <= (int) LEN(d->tag)) {
     data *r;
 
     __pre_gc ();
@@ -773,8 +778,7 @@ extern void* Lsubstring (void *subj, int p, int l) {
     return r->contents;
   }
 
-  failure ("substring: index out of bounds (position=%d, length=%d, \
-            subject length=%d)", pp, ll, LEN(d->tag));
+  failure ("substring: index out of bounds (position=%d, length=%d, subject length=%u)\n", pp, ll, LEN(d->tag));
 }
 
 // Whether the regular expression r means the same when anchored as ^(r): it has no back-reference,
@@ -1207,6 +1211,7 @@ extern void* LmakeArray (int length) {
   __pre_gc ();
 
   n = UNBOX(length);
+  if (n < 0) failure ("makeArray: negative length %d\n", n);
   r = (data*) alloc (sizeof(int) * (n+1));
 
   r->tag = ARRAY_TAG | (n << 3);
@@ -1225,8 +1230,12 @@ extern void* LmakeString (int length) {
 
   ASSERT_UNBOXED("makeString", length);
 
+  if (n < 0) failure ("makeString: negative length %d\n", n);
+
   __pre_gc () ;
 
+  // the contents are zero bytes, as in the shared runtime: the collector allocates in memory which
+  // no object has used since the space was mapped
   r = (data*) alloc (n + 1 + sizeof (int));
 
   r->tag = STRING_TAG | (n << 3);
