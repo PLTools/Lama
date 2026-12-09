@@ -1064,8 +1064,17 @@ module Expr =
     | Weak -> Seq (expr, Const 0)
     | _    -> expr
 
-  (* semantics for infixes created in runtime *)
-  let sem s = (fun x atr y -> ignore atr (Call (Var s, [x; y]))), (fun _ -> Val, Val)
+  (* The semantics of an infix operator that a program defines or imports: a call of its function.
+     In a chain of a left-associative operator, "a op b op c", the application to the first operands
+     gets the attribute of the whole chain, and the last one gets that of an operand (see expr): as
+     sem_init does for the built-in operators, an Ignore of the left operand, which a chain that is a
+     statement gets so, is moved to the whole application, whose value is the one to drop *)
+  let sem s =
+    (fun x atr y ->
+      match x with
+      | Ignore x -> Ignore (Call (Var s, [x; y]))
+      | _        -> ignore atr (Call (Var s, [x; y]))),
+    (fun _ -> Val, Val)
 
   let sem_init s = fun x atr y ->
     let p x y =
