@@ -895,12 +895,21 @@ let check_assignable ~loc name = function
            (Subst.subst name))
   | _ -> ()
 
+(* A name defined twice in a scope is reported at the second definition, the one that comes later in
+   the source: the names of a scope are not added in the order of the source (those of a scope with
+   definitions are added the last one first, see compile_scope) *)
 let check_name_and_add names name mut =
-  if List.exists (fun (n, _) -> n = name) names then
-    report_error ~loc:(Loc.get name)
-      (Printf.sprintf "name \"%s\" is already defined in the scope"
-         (Subst.subst name))
-  else (name, mut) :: names
+  match List.find_opt (fun (n, _) -> n = name) names with
+  | Some (defined, _) ->
+      let later =
+        match (Loc.get defined, Loc.get name) with
+        | Some l, Some l' -> Some (max l l')
+        | l, None | None, l -> l
+      in
+      report_error ~loc:later
+        (Printf.sprintf "name \"%s\" is already defined in the scope"
+           (Subst.subst name))
+  | None -> (name, mut) :: names
 
 type funscope = {
   st : Value.designation State.t;
