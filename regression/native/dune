@@ -9,6 +9,17 @@
   (glob_files *.lama)))
 
 (cram
+ (applies_to abi_tables_linux)
+ (enabled_if (= %{system} "linux"))
+ (deps
+  ../../src/SM.ml
+  ../../src/X86_64.ml
+  ../../runtime/printf.S
+  ../../runtime/runtime.c
+  ../../runtime32/gc_runtime.s
+  ../../virtual_machine/ffi.c))
+
+(cram
  (applies_to paths32)
  (enabled_if (= %{system} "linux"))
  (deps ../../runtime/x32/runtime.a ../../runtime/x32/Std.i ../../runtime32/runtime.a ../../runtime32/Std.i))
