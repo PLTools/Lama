@@ -7,6 +7,29 @@ open Options
 
 type compilation_mode_t = { is_debug : bool; target_os : os_t }
 
+(* A string literal of the assembler (GNU as or clang) holding exactly the bytes of s: a quote and a
+   backslash are escaped, and any byte outside printable ASCII is written in octal *)
+let asm_string s =
+  let buf = Buffer.create (String.length s + 2) in
+  Buffer.add_char buf '"';
+  String.iter
+    (function
+      | ('"' | '\\') as c ->
+          Buffer.add_char buf '\\';
+          Buffer.add_char buf c
+      | ' ' .. '~' as c -> Buffer.add_char buf c
+      | c -> Buffer.add_string buf (Printf.sprintf "\\%03o" (Char.code c)))
+    s;
+  Buffer.add_char buf '"';
+  Buffer.contents buf
+
+(* Runs a program with arguments, each quoted for the shell, so that file names may contain any
+   characters *)
+let run_assembler prog args =
+  let result = Sys.command (Filename.quote_command prog args) in
+  if result <> 0 then
+    failwith (Printf.sprintf "Assembly compiler failed with exit code %d" result)
+
 module Register : sig
   type t
 
@@ -1500,12 +1523,12 @@ let genasm cmd prog =
   let asm = Buffer.create 1024 in
   List.iter
     (fun i -> Buffer.add_string asm (Printf.sprintf "%s\n" @@ show env i))
-    ([ Meta (Printf.sprintf "\t.file \"%s\"" cmd#get_absolute_infile) ]
+    ([ Meta (Printf.sprintf "\t.file %s" (asm_string cmd#get_absolute_infile)) ]
     @ opt_stabs env
         [
           Meta
-            (Printf.sprintf "\t.stabs \"%s\",100,0,0,.Ltext"
-               cmd#get_absolute_infile);
+            (Printf.sprintf "\t.stabs %s,100,0,0,.Ltext"
+               (asm_string cmd#get_absolute_infile));
         ]
     @ globals @ data
     @ [ Meta "\t.text"; Label ".Ltext" ]
@@ -1536,47 +1559,30 @@ let build cmd prog =
   in
   cmd#dump_file "s" (genasm cmd prog);
   cmd#dump_file "i" (Interface.gen prog);
-  let compiler =
+  let compiler, compiler_flags =
     match (cmd#target_os, cmd#march) with
-    | Darwin, `AMD64 -> "clang"
+    | Darwin, `AMD64 -> ("clang", [ "-arch"; "x86_64"; "-Wa,--noexecstack" ])
     | Darwin, `X86_32 ->
         Printf.eprintf "X86_32 on darwin is not supported\n";
         exit 1
-    | Linux, `AMD64 -> "gcc"
-    | Linux, `X86_32 -> "gcc -m32"
+    | Linux, `AMD64 -> ("gcc", [ "-Wa,--noexecstack" ])
+    | Linux, `X86_32 -> ("gcc", [ "-m32"; "-Wa,--noexecstack" ])
   in
-  let compiler_flags =
-    match cmd#target_os with
-    | Darwin -> "-arch x86_64 -Wa,--noexecstack"
-    | Linux -> "-Wa,--noexecstack"
-  in
-  let debug_flags = if cmd#is_debug then "-g" else "" in
+  let debug_flags = if cmd#is_debug then [ "-g" ] else [] in
   match cmd#get_mode with
   | `Default ->
       let objs = find_objects (fst @@ fst prog) cmd#get_include_paths in
-      let buf = Buffer.create 255 in
-      List.iter
-        (fun o ->
-          Buffer.add_string buf o;
-          Buffer.add_string buf " ")
-        objs;
-      let gcc_cmdline =
-        Printf.sprintf "%s %s %s %s %s.s %s %s/%s.a" compiler compiler_flags
-          debug_flags cmd#get_output_option cmd#basename
-          (Buffer.contents buf) cmd#get_runtime_path
-          (match cmd#march with `X86_32 -> "runtime32" | `AMD64 -> "runtime")
+      let runtime =
+        Filename.concat cmd#get_runtime_path
+          (match cmd#march with
+          | `X86_32 -> "runtime32.a"
+          | `AMD64 -> "runtime.a")
       in
-      let result = Sys.command gcc_cmdline in
-      if result <> 0 then
-        failwith
-          (Printf.sprintf "Assembly compiler failed with exit code %d" result)
+      run_assembler compiler
+        (compiler_flags @ debug_flags
+        @ [ "-o"; cmd#get_output_file; cmd#basename ^ ".s" ]
+        @ objs @ [ runtime ])
   | `Compile ->
-      let cmd =
-        Printf.sprintf "%s %s %s -c -g %s.s" compiler compiler_flags debug_flags
-          cmd#basename
-      in
-      let result = Sys.command cmd in
-      if result <> 0 then
-        failwith
-          (Printf.sprintf "Assembly compiler failed with exit code %d" result)
+      run_assembler compiler
+        (compiler_flags @ debug_flags @ [ "-c"; "-g"; cmd#basename ^ ".s" ])
   | _ -> invalid_arg "must not happen"
