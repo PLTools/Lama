@@ -46,12 +46,14 @@ button stops it at once.
   program.
 - `web/run-worker.js`: the Web Worker in which a program runs, so that the page can stop it by
   terminating the worker. Every run has a worker of its own, which the page starts (and which
-  loads the compiler) while it waits for the run.
+  loads the compiler) while it waits for the run; so has a session of the debugger, which stays in
+  its worker until the debugging ends.
 - `web/lama.js`: `lama.run(source, input, mode)`, which runs `lamac.js` for one program and returns
   `{stdout, stderr, output, exitCode}`, `lama.sm(source)`, which compiles it into the code of the
   stack machine, and `lama.debug(source, input, mode)`, which runs it step by step (see the comment
   at its start, and the debugger below). It works in a Web Worker and in Node.js.
-- `web/src/sm-view.js`: the tab "Stack machine code".
+- `web/src/sm-view.js`: the tab "Stack machine code"; `web/src/debug-view.js`: the state panel of
+  the debugger.
 
 ### The stack machine code
 
@@ -73,6 +75,30 @@ while it is shown; until then the code of the program before is dimmed and linke
 compilation takes a second or two (it is the parse, as for a run), so the page does not compile
 while the tab is hidden. If the program does not compile, the tab shows the error, as the output
 does. Every compilation is in a Web Worker of its own, as a run, and a newer one stops an older one.
+
+### Debugging
+
+Debug (`F5`) runs the program in the debugger (see below) with the interpreter chosen and the input,
+in a Web Worker of its own that keeps the session, and shows its first step. A bar of commands, as
+in VS Code, appears under the controls, and the state of the program at the step in a panel on the
+right:
+
+- restart (the first step), back (`F8`), step (`F11`), step over (`F10`), step out (`Shift+F11`),
+  continue to a breakpoint (`F5`); stepping by instruction (`-s`) or expression (`-i`), or by line;
+  the number of the step, and a slider over all of them; stop (`Shift+F5`);
+- breakpoints: a click in the margin of the editor sets or clears one at a line (or `F9` at the
+  line of the cursor), a click in the gutter of the stack machine code at an instruction;
+- in the program, the expression of the step and its line are marked (an expression evaluated, in
+  green, with its value after it); with `-s` the stack machine code is shown, and the instruction of
+  the step is marked in it;
+- the state: the operand stack (`-s`) or the value of the expression (`-i`), the call stack (a click
+  on a frame shows its variables, and marks its call in the program and in the code), the
+  variables of the frame, the globals, the input read and the output written so far (which the
+  output tab shows too). Arrays, S-expressions and closures expand, a value shared has its number,
+  and a value in itself is shown as such.
+
+Editing the program, its input or the interpreter, or Run, ends the debugging. The About text of the
+page says how long the debugger takes.
 - `examples/`: the examples of the page.
 
 ### Links to programs
@@ -159,6 +185,20 @@ A browser can not pause a program in a Web Worker and resume it (that would need
   closures are nodes with numbers, so that a value shared or in a cycle is one node, given once;
   a snapshot gives the values to a depth of 3 and 400 nodes with their parts, and `expand` gives the
   parts of a deeper one (which may run the program again to its step).
+
+How long it takes, for a loop of about 1,000, 100,000 and 1,000,000 steps, measured in the page
+(Chromium and Firefox; a shared machine with a load of about 20, so the times vary by a factor of
+two), from the click to the step shown:
+
+| steps | Debug (the worker, the parse and the first run) | a step far away (slider) | a step next to one shown |
+|---|---|---|---|
+| 1,000 | 1.4-1.6 s | 0.03-0.07 s | 0.01-0.04 s |
+| 100,000 | 1.7-2.3 s | 0.26-0.43 s | 0.01-0.06 s |
+| 1,000,000 | 2.8-5.1 s | 1.2-3.3 s | 0.01-0.22 s |
+
+`-i` takes about twice as long as `-s` for the same number of steps. The commands that go far
+(over, out, continue) are computed from the record of the first run in milliseconds; what takes
+time is the run to the step. The page says so in its About text.
 
 ## Building and testing
 
