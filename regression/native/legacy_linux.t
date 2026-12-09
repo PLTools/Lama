@@ -239,3 +239,26 @@ same layout (see stdlib/regression/test07):
   259003 2862738 1948526 2113115 2680419
   0 0
   exit 0
+
+A negative length for makeArray, makeString and substring, a negative position for substring and a
+position of matchSubString outside the subject are failures:
+
+  $ for e in 'makeArray (-1)' 'makeString (-1)' 'substring ("abc", -1, 1)' 'substring ("abc", 1, -1)' 'substring ("abc", 2, 2)' 'write (matchSubString ("abc", "c", 2))' 'matchSubString ("abc", "a", 4)' 'matchSubString ("abc", "a", -1)' 'write (makeString (3)[2])'; do printf '%s\n' "$e" > bounds.lama; run bounds; done
+  *** FAILURE: makeArray: negative length -1
+  exit 255
+  *** FAILURE: makeString: negative length -1
+  exit 255
+  *** FAILURE: substring: index out of bounds (position=-1, length=1, subject length=3)
+  exit 255
+  *** FAILURE: substring: index out of bounds (position=1, length=-1, subject length=3)
+  exit 255
+  *** FAILURE: substring: index out of bounds (position=2, length=2, subject length=3)
+  exit 255
+  1
+  exit 0
+  *** FAILURE: matchSubString: position out of bounds (position=4, subject length=3)
+  exit 255
+  *** FAILURE: matchSubString: position out of bounds (position=-1, subject length=3)
+  exit 255
+  0
+  exit 0
