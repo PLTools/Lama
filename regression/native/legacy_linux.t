@@ -381,3 +381,20 @@ it runs with this one only):
   > END
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 cons.lama -o cons && ./cons
   100000 "{99999, 99998, 99997"
+
+The collector copies a long list or chain of S-expressions without overflowing the C stack: it
+copied the fields of an object by a recursive call. Here they survive a collection after 1.2 GB of
+garbage:
+
+  $ cat > chains.lama <<'END'
+  > fun list (n) { var l = {}, i; for i := 0, i < n, i := i + 1 do l := i : l od; l }
+  > fun chain (n) { var l = Nil, i; for i := 0, i < n, i := i + 1 do l := Cons (i, l) od; l }
+  > fun len (l, n) { case l of {} -> n | _ : t -> len (t, n + 1) esac }
+  > fun clen (l, n) { case l of Nil -> n | Cons (_, t) -> clen (t, n + 1) esac }
+  > var l = list (300000), c = chain (300000), i;
+  > for i := 0, i < 12, i := i + 1 do makeString (100000000) od;
+  > printf ("%d %d %d\n", len (l, 0), clen (c, 0), l[0])
+  > END
+  $ run chains
+  300000 300000 299999
+  exit 0
