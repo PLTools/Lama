@@ -343,3 +343,41 @@ runs with the legacy runtime only, as with -32 it fills 1.25 GB; it prints the s
   > END
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 wrap.lama -o wrap && ./wrap
   500000000 1 2
+
+The closure of ":" fills the cell it makes with its arguments as the collector updates them, when a
+collection makes room for the cell. It passed them to Bsexp, whose copies the collector did not
+see. Here the heap is filled up to 1 MB before its end with garbage, and then with the cells of a
+list made by the closure (the program computes the addresses in the heap of the legacy runtime, so
+it runs with this one only):
+
+  $ cat > cons.lama <<'END'
+  > -- the number of the hexadecimal digits s[from .. to)
+  > fun hexval (s, from, to) {
+  >   var v = 0, i, c;
+  >   for i := from, i < to, i := i + 1 do
+  >     c := s[i];
+  >     v := v * 16 + (if c >= 'a' then c - 'a' + 10 else c - '0' fi)
+  >   od;
+  >   v
+  > }
+  > -- the address of x as [address / 16, address % 16]
+  > fun addr (x) { var s = sprintf ("%08x", x); [hexval (s, 0, 7), hexval (s, 7, 8)] }
+  > -- allocates n bytes in strings of at most 256 MiB, with a header word and a zero byte each
+  > fun fill (n) {
+  >   var a = makeArray (5), i;
+  >   for i := 0, n > 268435456, i := i + 1 do a[i] := makeString (268435448); n := n - 268435456 od;
+  >   a[i] := makeString (n - 8);
+  >   a
+  > }
+  > fun len (l, n) { case l of {} -> n | _ : t -> len (t, n + 1) esac }
+  > -- the start of the heap / 16: the first objects are in its first page
+  > var begin = addr ([0])[0] / 256 * 256, cons = infix :, cur, l = {}, i;
+  > -- the heap, 1 GiB, is filled up to 1 MB before its end, with garbage
+  > cur := addr ([0]);
+  > fill ((begin + 67108864 - cur[0]) * 16 - cur[1] - 1000000);
+  > -- then the cells of the list fill it up, and the heap is collected in a call of the closure of ":"
+  > for i := 0, i < 100000, i := i + 1 do l := cons (i, l) od;
+  > printf ("%d %s\n", len (l, 0), string (substring (l.string, 0, 20)))
+  > END
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 cons.lama -o cons && ./cons
+  100000 "{99999, 99998, 99997"
