@@ -1,8 +1,8 @@
   $ ../src/Driver.exe -runtime ../runtime -I ../stdlib/x64 -i test139.lama < test139.input
-   > 3
+  3
   5
   7
-  5
+   > 5
   4
   2
   8

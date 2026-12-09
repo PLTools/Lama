@@ -1,0 +1,21 @@
+-- the interpreters compute as the compiled program where they used to fail with an OCaml exception:
+-- a string keeps a byte modulo 256, a reference is true as a condition, and "==" compares
+-- references by identity
+
+var s = "abc", t = "abc", a = [1, 2], l = 1 : 2;
+
+s[0] := 'x';
+s[1] := 300;
+s[2] := -1;
+write (s[0]);
+write (s[1]);
+write (s[2]);
+
+if s then write (1) else write (0) fi;
+while a do write (2); a := 0 od;
+
+write (s == s);
+write (s == t);
+write (a == 0);
+write (l == 1);
+write (l == l)

@@ -1,7 +1,7 @@
 Only a variable can be assigned: assignment to the name of a function (global, local, of an
 enclosing function, builtin or of the standard library, imported) is an error for every target,
 reported at the name. The compiler reports it before linking, so the x86-32 targets need no runtime
-of their own here; the interpreter (-i) reports it when it evaluates the assignment.
+of their own here; it checks the program for the interpreter (-i) too, before it runs.
 
 A global function:
 
@@ -146,7 +146,8 @@ A function of the standard library ("length" is also a builtin of the interprete
   Error: name "length" does not designate a variable at (2, 3)
   [255]
 
-A function of another unit (the interpreter does not import units); its variables can be assigned:
+A function of another unit; its variables can be assigned. The interpreters do not link other
+units: their names are undefined there (-i reports the same):
 
   $ cat > Unit.lama <<'EOF'
   > public fun g () { 1 }
@@ -160,7 +161,7 @@ A function of another unit (the interpreter does not import units); its variable
   > write (g ())
   > EOF
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime -I . imported.lama < /dev/null
-  Error: name "g" does not designate a variable at (3, 1)
+  Error: undefined name "v" at (2, 1)
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -I . -b imported.lama
   Error: name "g" does not designate a variable at (3, 1)
@@ -175,8 +176,7 @@ A function of another unit (the interpreter does not import units); its variable
   Error: name "g" does not designate a variable at (3, 1)
   [255]
 
-A name bound by a pattern is a variable, also when a function has the same name (the interpreter
-rejects every assignment to a name bound by a pattern, so it does not run this one; ../test120.lama
+A name bound by a pattern is a variable, also when a function has the same name (../test120.lama
 has the other variables named like functions):
 
   $ cat > pattern.lama <<'EOF'
@@ -184,6 +184,9 @@ has the other variables named like functions):
   > case 2 of f -> f := f + 1; write (f) esac;
   > write (f ())
   > EOF
+  $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime pattern.lama < /dev/null
+  3
+  1
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime pattern.lama < /dev/null
   3
   1

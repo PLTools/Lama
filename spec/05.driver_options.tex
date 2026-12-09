@@ -19,7 +19,10 @@ The driver operates in a few modes:
 \begin{itemize}
 \item Interpreter mode. Performs an interpretation of a source program using the reference source-level interpreter ("\texttt{-i}") or
   compiles and runs a source on the stack machine ("\texttt{-s}"). In this mode separate compilation is not supported, thus no external
-  units can be accessed (including "\lstinline|Std|"), only the standard set of builtins is available. 
+  units can be accessed (including "\lstinline|Std|"), only the standard set of builtins is available: the functions "\lstinline|read|",
+  "\lstinline|write|", "\lstinline|length|", "\lstinline|string|" and "\lstinline|compare|", and the built-in infix operators taken as
+  values (see Fig.~\ref{builtin_infixes}); any other name of another unit is undefined. A program is checked as in the other modes, and
+  its compile-time errors are reported before it runs.
 \item Native mode, compilation ("\lstinline{-c}"). Compiles a source file into native code and writes an object file. All referenced
   external unit interfaces must have to be accessible; however no linking is performed and no executable is built.
 \item Native mode, build (default). Same as for the native compilation, but additionally performs linking with the runtime library and
