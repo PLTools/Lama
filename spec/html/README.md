@@ -25,7 +25,7 @@ an error into a warning of the run.
     the formula, so that each keeps its style;
   - the examples saved in an `lrbox` are blocks;
   - `\lamaexample` (an example program of `../examples/`, below) is a listing like those of the
-    environment `lstlisting`;
+    environment `lstlisting`, with an attribute naming its program;
   - `\lama` is text, the page has a title and a link to the PDF;
   - every `\descr` entry is an item of a definition list with a stable anchor;
   - the cross-references of `../lama-xrefs.tex` (below) are made without the `.aux` file of the
@@ -42,6 +42,10 @@ The example programs of the specification are complete programs in `spec/example
 tests there run in every mode of the compiler (see `spec/examples/gen.ml`). The specification shows
 them with `\lamaexample[options]{name}`, `examples/<name>.lama` as a listing, whole or the lines that
 the options of listings select (`linerange=3-5`), so the text shown is that of the program tested.
+
+In the HTML page such a listing has the attribute `data-lama-example="examples/<name>.lama"`, and
+`make html` copies the programs, with their inputs (`<name>.input`) and expected outputs
+(`<name>.expected`), to `_html/examples/`, so that a script of the page can load and run them.
 
 ## Cross-references and the index
 

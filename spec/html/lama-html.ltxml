@@ -7,7 +7,8 @@
 #     styles, escapechar in \lstinline, \lstinline in math, spaces at the ends of formulas);
 #   - keeps the items of the grammars (\term, \nonterm, ...) apart, each with its style;
 #   - makes the listings saved in an lrbox blocks;
-#   - shows the example programs of \lamaexample as listings like the others;
+#   - shows the example programs of \lamaexample as listings like the others, each with the
+#     attribute data-lama-example="examples/<name>.lama" naming its program;
 #   - renders \lama as text instead of a math-mode construction;
 #   - renders every \descr entry of the standard library as a definition list item with a stable
 #     anchor ("#fun-printf", "#infix-plus-plus", "#var-sysargs", ...) and a self-link;
@@ -67,6 +68,7 @@ DefPrimitive('\lama@html@setup', sub {
     # makes it in the PDF.  The emulation of \lstinputlisting gives the listing the name of the
     # file, which makes it a float, and keeps "$" and "!" as escapes with "mathescape=false" and
     # "escapechar={}"; this is the listing of the environment lstlisting, without the escapes.
+    # The file goes to the attribute dataname of the listing, for lamaExamples.
     DefMacro('\lamaexample OptionalKeyVals:LST {}', sub {
         my ($gullet, $keyvals, $name) = @_;
         my $file = Tokens(Explode('examples/' . ToString($name) . '.lama'));
@@ -78,7 +80,7 @@ DefPrimitive('\lama@html@setup', sub {
             map { ($_ => $$delimiters{$_}) }
               grep { ($$delimiters{$_}{class} || '') !~ /^(?:evaluate|mathescape)$/ }
               keys %$delimiters });
-        my ($body, $trailer) = lstProcessBlock(Tokens(), $text);
+        my ($body, $trailer) = lstProcessBlock($file, $text);
         return (T_BEGIN, @$body, @$trailer, T_END); }, scope => 'global');
 
     # The logo: lambda, a raised "a", a lowered script "M", a raised "a" (see lama-html.css).
@@ -346,6 +348,19 @@ sub lamaListingMathSpaces {
       && !($next && $next->textContent =~ /\A\s/); }
   return; }
 
+# The listings of \lamaexample get the attribute data-lama-example, the path of their program
+# relative to the page ("examples/expr-let.lama": the "html" target of spec/Makefile copies the
+# programs there), so that a script of the page can run them.  \lamaexample has put the path in
+# the attribute dataname, the file name of the download link of the listing, which lama-html.css
+# hides and which a listing of the environment lstlisting does not have: it is removed.
+sub lamaExamples {
+  my ($document, $root) = @_;
+  foreach my $listing ($document->findnodes(
+      'descendant::ltx:listing[starts-with(@dataname, "examples/")]', $root)) {
+    $document->setAttribute($listing, 'data:lama-example' => $listing->getAttribute('dataname'));
+    $listing->removeAttribute('dataname'); }
+  return; }
+
 # The title and the link to the PDF are made at \begin{document}, before the title page: the
 # schema wants the front matter (title, title page) first, so the title goes before the title
 # page and the link into it.
@@ -365,6 +380,7 @@ Tag('ltx:document', afterClose => sub {
     lamaCrossRefs(@_);
     lamaIndexOutOfLists(@_);
     lamaBackmatterInTOC(@_);
-    lamaListingMathSpaces(@_); });
+    lamaListingMathSpaces(@_);
+    lamaExamples(@_); });
 
 1;
