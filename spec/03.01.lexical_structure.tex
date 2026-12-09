@@ -65,8 +65,9 @@ a carriage return character respectively; a backslash followed by any other char
 \lstinline|"\(a\)"| is a string of five characters, and in \lstinline|"\\n"| the first backslash is kept and the second one, together
 with "\texttt{n}", denotes a newline. All the compilation targets and interpreters treat string literals the same way.
 
-Character literals as a rule are comprised of a single character (a byte); if this character is a quote (') it has to be doubled. Additionally
-two-character abbreviations "\textbackslash t" and "\textbackslash n" are recognised and converted into a single-character representation.
+Character literals as a rule are comprised of a single character (a byte); if this character is a quote (') it has to be doubled. Additionally,
+as in string literals, the two-character sequences "\textbackslash n", "\textbackslash t" and "\textbackslash r" are recognised and
+denote a newline, a tabulation and a carriage return character respectively.
 
 \begin{figure}[t]
   \[
@@ -75,7 +76,7 @@ two-character abbreviations "\textbackslash t" and "\textbackslash n" are recogn
     \token{LIDENT} & = &\mbox{\texttt{[a-z][a-zA-Z\_0-9']*}}\\
     \token{DECIMAL}& = &\mbox{\texttt{-?[0-9]+}}\\
     \token{STRING} & = &\mbox{\texttt{"([\^{}"]|"")*"}}\\
-    \token{CHAR}   & = &\mbox{\texttt{'([\^{}']|''|\textbackslash n|\textbackslash t)'}}
+    \token{CHAR}   & = &\mbox{\texttt{'([\^{}']|''|\textbackslash n|\textbackslash t|\textbackslash r)'}}
   \end{array}
   \]
   \caption{Identifiers and constants}
