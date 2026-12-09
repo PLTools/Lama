@@ -11,9 +11,20 @@
    "Fatal error: ..." for an exception that escapes the driver). If options
    has onOutput, onOutput(fd, text) is called for every piece of the output as it is written.
 
-     lama.exec(args, files, input[, options]) -> the same
+     lama.sm(source) -> {stdout, stderr, output, exitCode, sm}
 
-   runs "lamac args" with the files (an object of names and contents) created first.
+   compiles the program into the code of the stack machine, as "lamac -s program.lama" does before
+   it runs the program, and does not run it (see ../Sandbox_sm.ml). sm is the code, null if the
+   program does not compile (the error is on stderr, as that of the driver):
+   {declarations, functions: [{name, source, instructions}]}, an instruction being {index, text,
+   span}: its number in the code, its text as "lamac -ds" writes it, and the span of the expression
+   it is compiled from, [line, column, line, column] (the end just after the last token), or null.
+
+     lama.exec(args, files, input[, options]) -> the same as run
+
+   runs "lamac args" with the files (an object of names and contents) created first; options.task
+   is the task of the run for lamac.js ("sm" for lama.sm), and the result has the code sm it
+   gives.
 
    Every run is a run of lamac.js from its start, as a process of its own: nothing is left of the
    runs before it. In a Web Worker, importScripts("lamac.js", "lama.js") defines "lama"; in Node.js,
@@ -44,6 +55,7 @@
       argv: ["lamac", ...args],
       files,
       stdin: input,
+      task: options.task,
       write(fd, bytes) {
         if (exitCode !== null) return;
         const data = Uint8Array.from(bytes, (c) => c.charCodeAt(0));
@@ -75,7 +87,9 @@
     }
     for (const fd of [1, 2]) emit(fd, decoders[fd].decode());
     const text = (fd) => output.filter((o) => o.fd === fd).map((o) => o.text).join("");
-    return { stdout: text(1), stderr: text(2), output, exitCode: exitCode === null ? 0 : exitCode };
+    const result = { stdout: text(1), stderr: text(2), output, exitCode: exitCode === null ? 0 : exitCode };
+    if (options.task) result.sm = run.sm || null;
+    return result;
   }
 
   function run(source, input, mode, options) {
@@ -83,5 +97,9 @@
     return exec(["-" + mode, PROGRAM], { [PROGRAM]: source }, input, options);
   }
 
-  return { run, exec, PROGRAM };
+  function sm(source) {
+    return exec(["-s", PROGRAM], { [PROGRAM]: source }, "", { task: "sm" });
+  }
+
+  return { run, sm, exec, PROGRAM };
 });

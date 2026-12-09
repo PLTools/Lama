@@ -5,7 +5,8 @@ A web page that runs Lama programs in the browser, published with the specificat
 driver, the frontend and both interpreters (`-i`, the interpreter of the source, and `-s`, the stack
 machine) are compiled to JavaScript with [js_of_ocaml](https://ocsigen.org/js_of_ocaml/). A run is
 `lamac -i program.lama < input` (or `-s`): the same checks, messages and exit codes as the native
-compiler's.
+compiler's. The page also shows the code of the stack machine that the compiler makes of the
+program, each instruction linked to the expression it is compiled from.
 
 ## What runs
 
@@ -46,8 +47,30 @@ button stops it at once.
   terminating the worker. Every run has a worker of its own, which the page starts (and which
   loads the compiler) while it waits for the run.
 - `web/lama.js`: `lama.run(source, input, mode)`, which runs `lamac.js` for one program and returns
-  `{stdout, stderr, output, exitCode}` (see the comment at its start). It works in a Web Worker and
-  in Node.js.
+  `{stdout, stderr, output, exitCode}`, and `lama.sm(source)`, which compiles it into the code of
+  the stack machine (see the comment at its start). It works in a Web Worker and in Node.js.
+- `web/src/sm-view.js`: the tab "Stack machine code".
+
+### The stack machine code
+
+The tab "Stack machine code", next to the output, shows the code that `lamac -s` makes of the
+program before it runs it (and `lamac -dsl` writes into a file): the instructions of each function,
+from its label and `BEGIN` to its `END`, the declarations of the names (`IMPORT`, `PUBLIC`,
+`EXTERN`) folded. Each instruction has the span of the innermost expression of the program which
+it is compiled from:
+
+- the instruction under the mouse, or selected (by a click, or with the arrow keys in the list),
+  marks its expression in the editor;
+- the cursor in the editor marks the instructions of the innermost expression around it: those
+  compiled from the expression itself, and, lighter, those of the expressions in it;
+- an instruction without a span (a declaration, or the prologue of the top-level code) marks
+  nothing.
+
+The code is compiled when the tab is shown, and again 0.6 s after the last change of the program
+while it is shown; until then the code of the program before is dimmed and linked to nothing. A
+compilation takes a second or two (it is the parse, as for a run), so the page does not compile
+while the tab is hidden. If the program does not compile, the tab shows the error, as the output
+does. Every compilation is in a Web Worker of its own, as a run, and a newer one stops an older one.
 - `examples/`: the examples of the page.
 
 ### Links to programs
@@ -81,6 +104,10 @@ browser) or the first example. In Perl, which builds the HTML specification, a p
   occurrences, in tables with physical equality (`Language.Loc`), and JavaScript strings with the
   same contents are physically equal: an error about a name would be reported at another of its
   occurrences.
+- `Sandbox_sm.ml`: a run with the task `sm` (`lama.sm`) compiles the program as `lamac -s` does and
+  gives its code, grouped by function, with the spans of the instructions (`SM.compile_spans`, as
+  `lamac -dsl` dumps them), instead of running the driver; its warnings and its error are those of
+  the driver.
 - `Sandbox_process.ml`: the command line, the files, the standard input and outputs of a run, which
   `lama.js` gives to `lamac.js`; `lamac.js` is a function of the global object (`--wrap-with-fun`),
   and every run calls it with a global object of its own, so that every run starts afresh, as a
@@ -107,9 +134,11 @@ Open the page through an HTTP server (`make serve`): Chromium and the browsers b
 neither its script nor its Web Worker from a `file://` URL; Firefox does.
 `make test` (`dune build --profile=release @sandbox/runtest`) runs the regression tests, the
 examples, the programs of `test/cases/` and programs that import the units of the standard library
-(each alone, and all at once) with `lamac.js` and with `src/Driver.exe` (given the interfaces of the standard library
-with `-I`), in both interpreters, and compares their standard output, standard error and exit code
-(`test/compare.js`; it lists the programs that differ in the sandbox, and why).
+(each alone, and all at once) with `lamac.js` and with `src/Driver.exe` (given the interfaces of the
+standard library with `-I`), in both interpreters, and compares their standard output, standard
+error and exit code (`test/compare.js`; it lists the programs that differ in the sandbox, and why).
+It also compiles each program with `lama.sm`, and checks that the code, with the spans, is the dump
+of `src/Driver.exe -s -dsl`, with the same warnings, or that both give the same error.
 
 The workflow of the specification (`.github/workflows/spec.yml`) builds and tests the sandbox and
 publishes it in `sandbox/` next to the HTML specification, whose page links to it. To build the
