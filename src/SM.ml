@@ -1568,7 +1568,7 @@ let rec mentions names = function
   | Expr.If (c, a, b) -> List.exists (mentions names) [ c; a; b ]
   | Expr.Case (e, bs, _, _) ->
       mentions names e || List.exists (fun (_, b) -> mentions names b) bs
-  | Expr.Ignore e | Expr.Lambda (_, e) -> mentions names e
+  | Expr.Ignore e | Expr.Lambda (_, e) | Expr.Located (_, e) -> mentions names e
   | Expr.Scope (ds, e) ->
       mentions names e
       || List.exists
@@ -1604,10 +1604,11 @@ let read_before_assigned ds e =
     | fs -> readers (List.map fst fs @ names)
   in
   (* a scope without definitions, such as the first part of a loop "for", does not change this *)
-  let rec sequence = function
+  let rec sequence e =
+    match Expr.strip e with
     | Expr.Seq (a, b) -> sequence a @ sequence b
     | Expr.Scope ([], e) -> sequence e
-    | e -> [ e ]
+    | _ -> [ e ]
   in
   let evaluated =
     List.filter_map
@@ -1617,10 +1618,22 @@ let read_before_assigned ds e =
       ds
     @ sequence e
   in
+  (* the variable that the expression assigns and the value, if it is "y := v" *)
+  let assigned e =
+    let assign e =
+      match Expr.strip e with
+      | Expr.Assign (r, v) -> (
+          match Expr.strip r with Expr.Ref y -> Some (y, v) | _ -> None)
+      | _ -> None
+    in
+    match Expr.strip e with Expr.Ignore e -> assign e | _ -> assign e
+  in
   let rec read x names = function
     | [] -> false
-    | (Expr.Assign (Expr.Ref y, v) | Expr.Ignore (Expr.Assign (Expr.Ref y, v))) :: _
-      when y = x && not (mentions names v) ->
+    | e :: _
+      when match assigned e with
+           | Some (y, v) -> y = x && not (mentions names v)
+           | None -> false ->
         false
     | e :: es -> mentions names e || read x names es
   in
@@ -1745,6 +1758,7 @@ let compile cmd ((imports, _), p) =
         let env, flag2, s2 = compile_list tail l env es in
         add_code (env, flag1, s1) les flag2 s2
   and[@ocaml.warning "-8"] compile_expr tail l env = function
+    | Expr.Located (_, e) -> compile_expr tail l env e
     | Expr.Lambda (args, b) ->
         let env, lines =
           List.fold_left
@@ -1791,7 +1805,7 @@ let compile cmd ((imports, _), p) =
         add_code (compile_list false lop env [ x; y ]) lop false [ BINOP op ]
     | Expr.Call (f, args) -> (
         let lcall, env = env#get_label in
-        match f with
+        match Expr.strip f with
         | Expr.Var name -> (
             let env, line = env#gen_line name in
             let env, acc = env#lookup name in
@@ -2050,6 +2064,7 @@ let compile cmd ((imports, _), p) =
     | Expr.Case (s, brs, loc, atr) ->
         compile_case l env s brs loc atr (fun env s ->
             compile_assign l env level s e)
+    | Expr.Located (_, x) -> compile_assign l env level x e
     | _ ->
         failwith
           (Printf.sprintf "Should not happen: not a reference on the left side of an assignment: %s"

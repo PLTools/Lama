@@ -95,6 +95,10 @@ module Loc =
   struct
     @type t = int * int with show, html, foldl, fmt
 
+    (* The span of an expression in the source: where its first token starts and where its last
+       token ends (the line and the column just after it), without the blanks and comments around *)
+    @type span = t * t with show, html, foldl
+
     module H = Hashtbl.Make (struct type t = string let hash = Hashtbl.hash let equal = (==) end)
 
     let tab = (H.create 1024 : t H.t)
@@ -873,6 +877,8 @@ module Expr =
     (* unit value                 *) | Unit
     (* entering the scope         *) | Scope     of (string * decl) list * t
     (* lambda expression          *) | Lambda    of string list * t
+    (* an expression of the source
+       with its span              *) | Located   of Loc.span * t
     (* leave a scope              *) | Leave
     (* intrinsic (for evaluation) *) | Intrinsic of (t config, t config) arrow
     (* control (for control flow) *) | Control   of (t config, t * t config) arrow
@@ -881,6 +887,42 @@ module Expr =
 
     let notRef = function Reff -> false | _ -> true
     let isVoid = function Void | Weak -> true  | _ -> false
+
+    (* The parser puts each expression that it builds from the source into Located, with its span;
+       inside it, the expression may be in Ignore or followed by a dummy value (see ignore and
+       materialize), as the context of the expression asks. Every pass that looks at the structure
+       of an expression sees through Located: an expression means the same with or without it *)
+
+    (* the expression without the spans around it *)
+    let rec strip = function Located (_, e) -> strip e | e -> e
+
+    (* the span of the expression, if it has one *)
+    let span = function Located (sp, _) -> Some sp | _ -> None
+
+    (* the expression without any span in it *)
+    let rec strip_all e =
+      let decl = function
+      | m, `Fun (args, b)     -> m, `Fun (args, strip_all b)
+      | m, `Variable v        -> m, `Variable (Option.map strip_all v)
+      in
+      match e with
+      | Located (_, e)          -> strip_all e
+      | Array es                -> Array (List.map strip_all es)
+      | Sexp (t, es)            -> Sexp (t, List.map strip_all es)
+      | Binop (op, a, b)        -> Binop (op, strip_all a, strip_all b)
+      | Elem (a, b)             -> Elem (strip_all a, strip_all b)
+      | ElemRef (a, b)          -> ElemRef (strip_all a, strip_all b)
+      | Call (f, args)          -> Call (strip_all f, List.map strip_all args)
+      | Assign (a, b)           -> Assign (strip_all a, strip_all b)
+      | Seq (a, b)              -> Seq (strip_all a, strip_all b)
+      | If (c, a, b)            -> If (strip_all c, strip_all a, strip_all b)
+      | While (a, b)            -> While (strip_all a, strip_all b)
+      | DoWhile (a, b)          -> DoWhile (strip_all a, strip_all b)
+      | Case (e, bs, loc, atr)  -> Case (strip_all e, List.map (fun (p, b) -> p, strip_all b) bs, loc, atr)
+      | Ignore e                -> Ignore (strip_all e)
+      | Scope (ds, e)           -> Scope (List.map (fun (x, d) -> x, decl d) ds, strip_all e)
+      | Lambda (args, e)        -> Lambda (args, strip_all e)
+      | Const _ | String _ | Var _ | Ref _ | NotRef _ | Invalid _ | Skip | Unit | Leave | Intrinsic _ | Control _ as e -> e
 
     (* The expression of a literal *)
     let of_decimal = function
@@ -935,7 +977,7 @@ module Expr =
       | Call (f, args)                  -> List.fold_left (free bound) acc (f :: args)
       | If (c, a, b)                    -> List.fold_left (free bound) acc [c; a; b]
       | Case (e, bs, _, _)              -> List.fold_left (fun acc (p, b) -> free (Pattern.vars p @ bound) acc b) (free bound acc e) bs
-      | Ignore e                        -> free bound acc e
+      | Ignore e | Located (_, e)       -> free bound acc e
       | Lambda (args, e)                -> free (args @ bound) acc e
       | Scope (ds, e)                   ->
          let bound = List.map fst ds @ bound in
@@ -1018,6 +1060,8 @@ module Expr =
          eval (State.push st (State.from_list bnds) vars, vs) k (Seq (body, Leave))
       | Unit ->
          eval (st, Value.of_int 0 :: vs) Skip k
+      | Located (_, e) ->
+         eval conf k e
       | Ignore s ->
          eval conf k (schedule_list [s; Intrinsic (fun (st, vs) -> (st, List.tl vs))])
       | Control f ->
@@ -1083,6 +1127,7 @@ module Expr =
          | Seq (a, b)             -> Seq (a, push b)
          | Scope (ds, b)          -> Scope (ds, push b)
          | Case (s, bs, loc, atr) -> Case (s, List.map (fun (p, b) -> p, push b) bs, loc, atr)
+         | Located (sp, r)        -> Located (sp, push r)
          | r ->
             schedule_list [r; Control (fun (st, vs) ->
               let top, st = State.split level st in
@@ -1157,6 +1202,13 @@ module Expr =
     | Weak -> Seq (expr, Const 0)
     | _    -> expr
 
+  (* The expression in the left operand x of an infix operator if x is ignored (in Ignore, as the
+     left part of a chain of operators in a Void context is), in the Located around it if any *)
+  let rec ignored = function
+  | Ignore x        -> Some x
+  | Located (sp, x) -> Option.map (fun x -> Located (sp, x)) (ignored x)
+  | _               -> None
+
   (* The semantics of an infix operator that a program defines or imports: a call of its function.
      In a chain of a left-associative operator, "a op b op c", the application to the first operands
      gets the attribute of the whole chain, and the last one gets that of an operand (see expr): as
@@ -1164,9 +1216,9 @@ module Expr =
      statement gets so, is moved to the whole application, whose value is the one to drop *)
   let sem s =
     (fun x atr y ->
-      match x with
-      | Ignore x -> Ignore (Call (Var s, [x; y]))
-      | _        -> ignore atr (Call (Var s, [x; y]))),
+      match ignored x with
+      | Some x -> Ignore (Call (Var s, [x; y]))
+      | None   -> ignore atr (Call (Var s, [x; y]))),
     (fun _ -> Val, Val)
 
   let sem_init s = fun x atr y ->
@@ -1177,9 +1229,27 @@ module Expr =
       | "="  -> Binop ("=", x, y)
       | _    -> Binop  (s, x, y)
     in
-    match x with
-      Ignore x -> Ignore (p x y)
-    | _        -> ignore atr (p x y)
+    match ignored x with
+    | Some x -> Ignore (p x y)
+    | None   -> ignore atr (p x y)
+
+  (* x in Located, with the span from the start of the expression a to the end of the expression b
+     (parsed, so in Located) *)
+  let span_from_to a b x =
+    match a, b with
+    | Located ((start, _), _), Located ((_, stop), _) -> Located ((start, stop), x)
+    | _                                               -> x
+
+  (* x in Located, with the span from the position start to the end of the expression e (parsed, so
+     in Located) *)
+  let span_to start e x =
+    match e with
+    | Located ((_, stop), _) -> Located ((start, stop), x)
+    | _                      -> x
+
+  (* The semantics sema of an infix operator, with the expression it makes in Located: its span is
+     from the start of the left operand to the end of the right one *)
+  let located_sem sema x atr y = span_from_to x y (sema x atr y)
 
     (* ======= *)
 
@@ -1191,20 +1261,22 @@ module Expr =
        "case" expression whose results are references; a value of Void has Ignore around them). As
        "-5" is a number too, "-5.f[0]" is both "-(5.f[0])" and "(-5).f[0]", an element: so a minus
        before an element whose first operand is a number may be the sign of that number *)
-    let rec is_reference = function
-    | Var _ | Elem _                       -> true
-    | Ignore e | Scope (_, e) | Seq (_, e) -> is_reference e
-    | If (_, a, b)                         -> is_reference a && is_reference b
-    | Case (_, bs, _, _)                   -> List.for_all (fun (_, b) -> is_reference b) bs
-    | Binop ("-", Const 0, (Elem _ as e))  ->
-       let rec number_first = function
-       | Const n        -> n >= 0
-       | Elem (b, _)    -> number_first b
-       | Call (f, args) -> number_first f || (match args with b :: _ -> number_first b | [] -> false)
-       | _              -> false
-       in
-       number_first e
-    | _                                    -> false
+    let rec is_reference e =
+      match strip e with
+      | Var _ | Elem _                       -> true
+      | Ignore e | Scope (_, e) | Seq (_, e) -> is_reference e
+      | If (_, a, b)                         -> is_reference a && is_reference b
+      | Case (_, bs, _, _)                   -> List.for_all (fun (_, b) -> is_reference b) bs
+      | Binop ("-", c, e) when (match strip c, strip e with Const 0, Elem _ -> true | _ -> false) ->
+         let rec number_first e =
+           match strip e with
+           | Const n        -> n >= 0
+           | Elem (b, _)    -> number_first b
+           | Call (f, args) -> number_first f || (match args with b :: _ -> number_first b | [] -> false)
+           | _              -> false
+         in
+         number_first e
+      | _                                    -> false
 
     (* Succeeds, consuming nothing, where the next token is ":=" (if b) or is not (if not b); infix is
        the parser of an infix operator token *)
@@ -1226,7 +1298,7 @@ module Expr =
         Array.map
           (fun (assoc, (atrs, list)) ->
             let g = match assoc with `Lefta | `Nona -> left | `Righta -> right in
-            assoc = `Nona, (atrs, altl (List.map (fun (oper, sema) -> ostap (!(oper) {g sema})) list))
+            assoc = `Nona, (atrs, altl (List.map (fun (oper, sema) -> ostap (!(oper) {g (located_sem sema)})) list))
           )
           ops
       in
@@ -1320,7 +1392,7 @@ module Expr =
     | Call (f, args)               -> List.fold_left errors (errors acc f) args
     | If (c, a, b)                 -> errors (errors (errors acc c) a) b
     | Case (e, bs, _, _)           -> List.fold_left (fun acc (p, b) -> errors (Pattern.errors acc p) b) (errors acc e) bs
-    | Ignore e | Lambda (_, e)     -> errors acc e
+    | Ignore e | Lambda (_, e) | Located (_, e) -> errors acc e
     | Scope (ds, e)                ->
        List.fold_left
          (fun acc -> function
@@ -1356,59 +1428,68 @@ module Expr =
       let ostap (
       (* parse[infix][atr]: h:basic[infix][Void] -";" t:parse[infix][atr] {Seq (h, t)} | basic[infix][atr]; *)
       parse[infix][atr]: 
-      l:POS %"let" pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:parse[infix][atr] {Case (e, [(pat, body)], l, atr )}
-      | h:basic[infix][Void] -";" t:parse[infix][atr] {Seq (h, t)} 
+      l:POS %"let" pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:parse[infix][atr] {span_to l body (Case (e, [(pat, body)], l, atr))}
+      | h:basic[infix][Void] -";" t:parse[infix][atr] {span_from_to h t (Seq (h, t))}
       | basic[infix][atr];
 
       scope[infix][atr]: <(d, infix')> : def[infix] expr:parse[infix'][atr] {Scope (d, expr)} | {isVoid atr} => <(d, infix')> : def[infix] => {d <> []} => {Scope (d, materialize atr Skip)};
       basic[infix][atr]: !(expr (fun x -> x) (Array.map (fun (a, (atr, l)) -> a, (atr, List.map (fun (s, _, f) -> operator s, f) l)) infix) (primary infix) atr);
+      (* an operand with postfixes: each postfix ends an expression, which starts where the operand
+         does; with a minus before them, the whole starts at the minus *)
       primary[infix][atr]:
-          neg:(s:"-"? {s <> None})
-          b:base[infix][Val] is:(  "." f:LIDENT (*args:(-"(" !(Util.list)[parse infix Val] -")")?*) {`Post (f, None (*args*))}
-                                 | "[" i:parse[infix][Val] "]"                                      {`Elem i}
-                                 | "(" args:!(Lists.list0)[parse infix Val] ")"                     {`Call (Lists.items args)} 
+          l:POS neg:(s:"-"? {s <> None})
+          b:base[infix][Val] is:(  "." f:LIDENT e:$ (*args:(-"(" !(Util.list)[parse infix Val] -")")?*) {`Post (f, None (*args*), e#coord)}
+                                 | "[" i:parse[infix][Val] "]" e:$                                      {`Elem (i, e#coord)}
+                                 | "(" args:!(Lists.list0)[parse infix Val] ")" e:$                     {`Call (Lists.items args, e#coord)}
           )+
         => {match (List.hd (List.rev is)), atr with
-            | `Elem i, Reff -> not neg (* "-a[i]" is not a reference *)
+            | `Elem _, Reff -> not neg (* "-a[i]" is not a reference *)
             |  _,      Reff -> false
             |  _,      _    -> true} =>
         {
-          let s = if neg then fun x -> Binop ("-", Const 0, x) else fun x -> x in
           let is =
             let rec fix_is = function
-            | [ ]                                                 -> []
-            | [x]                                                 -> [x]
-            | `Post (f, None) :: `Call args :: tl when args != [] -> `Post (f, Some args) :: fix_is tl
-            | x :: tl                                             -> x :: fix_is tl
+            | [ ]                                                            -> []
+            | [x]                                                            -> [x]
+            | `Post (f, None, _) :: `Call (args, stop) :: tl when args != [] -> `Post (f, Some args, stop) :: fix_is tl
+            | x :: tl                                                        -> x :: fix_is tl
             in
             fix_is is
           in
           let lastElem = List.hd (List.rev is) in
+          let stop = match lastElem with `Elem (_, stop) | `Post (_, _, stop) | `Call (_, stop) -> stop in
           let is = List.rev (List.tl (List.rev is)) in
+          (* the expression x of a postfix which ends at stop *)
+          let at stop x = match b with Located ((start, _), _) -> Located ((start, stop), x) | _ -> x in
           let b =
             List.fold_left
               (fun b ->
                 function
-                | `Elem i         -> Elem (b, i)
-                | `Post (f, args) -> Call (Var f, b :: match args with None -> [] | Some args -> args)
-                | `Call args      -> (match b with Sexp _ -> invalid_arg "retry!" | _ -> Call (b, args))
+                | `Elem (i, stop)       -> at stop (Elem (b, i))
+                | `Post (f, args, stop) -> at stop (Call (Var f, b :: match args with None -> [] | Some args -> args))
+                | `Call (args, stop)    -> at stop (match strip b with Sexp _ -> invalid_arg "retry!" | _ -> Call (b, args))
               )
               b
               is
           in
           let res = match lastElem, atr with
-                    | `Elem i        , Reff -> ElemRef (b, i)
-                    | `Elem i        , _    -> Elem (b, i)
-                    | `Post (f, args), _    -> Call (Var f, b :: match args with None -> [] | Some args -> args)
-                    | `Call args     , _    -> (match b with Sexp _ -> invalid_arg "retry!"  | _ -> Call (b, args))
+                    | `Elem (i, _)      , Reff -> ElemRef (b, i)
+                    | `Elem (i, _)      , _    -> Elem (b, i)
+                    | `Post (f, args, _), _    -> Call (Var f, b :: match args with None -> [] | Some args -> args)
+                    | `Call (args, _)   , _    -> (match strip b with Sexp _ -> invalid_arg "retry!"  | _ -> Call (b, args))
           in
-          ignore atr (s res)
+          Located ((l, stop), ignore atr (if neg then Binop ("-", Const 0, at stop res) else res))
         }
       | base[infix][atr]
       (* a unary minus before an operand without postfixes, such as "-x" or "-(x + y)": the
          alternative above takes postfix forms, and "base" a negative literal *)
-      | l:POS "-" b:base[infix][Val] => {notRef atr} :: (not_a_reference l) => {ignore atr (Binop ("-", Const 0, b))};
-      base[infix][atr]:
+      | l:POS "-" b:base[infix][Val] => {notRef atr} :: (not_a_reference l) => {span_to l b (ignore atr (Binop ("-", Const 0, b)))};
+      (* an operand, which starts at l (the position of its first token) and ends where the stream e
+         is (the end of its last token). The alternatives of baseExpr that need the position of
+         their first token take it again (POS consumes nothing): a parameter would make an instance
+         of the rule, with memo tables of its own, for every operand *)
+      base[infix][atr]: l:POS x:baseExpr[infix][atr] e:$ {Located ((l, e#coord), x)};
+      baseExpr[infix][atr]:
         l:POS n:DECIMAL                              => {notRef atr} :: (not_a_reference l) => {ignore atr (of_decimal n)}
       | l:POS s:STRING                               => {notRef atr} :: (not_a_reference l) => {ignore atr (String (unescape_string s))}
       | l:POS c:CHAR                                 => {notRef atr} :: (not_a_reference l) => {ignore atr (Const  (Char.code c))}
@@ -1531,7 +1612,7 @@ module Expr =
                                                                                 )
                            in
                            function
-                           | Var "" -> Call (Var (Implicit.combinator kw (infix_name "@@")), [Array [String (escape (show(t) s)); s]; make_right sema])
+                           | Var "" -> Call (Var (Implicit.combinator kw (infix_name "@@")), [Array [String (escape (show(t) (strip_all s))); s]; make_right sema])
                            | acc    -> Call (Var (Implicit.combinator kw "seq"), [s; make_right acc])
                         ) ss (Var "")
       };
@@ -1756,7 +1837,8 @@ module Definition =
           | `Ok infix' -> unopt_mod m, op, name, infix', true
           | `Fail msg  -> report_error ~loc:(Some l) msg
       };
-      local_var[m][infix]: l:POS name:LIDENT value:(-"=" exprBasic[infix][Expr.Val])? {
+      (* the initial value of a variable is in Located with the span of the definition "x = v" *)
+      local_var[m][infix]: l:POS name:LIDENT value:(-"=" v:exprBasic[infix][Expr.Val] {Expr.span_to l v v})? {
         match m, value with
         | `Extern, Some _ -> report_error ~loc:(Some l) (Printf.sprintf "initial value for an external variable \"%s\" can not be specified" (Subst.subst name))
         | _               -> name, (m,`Variable value)
@@ -1765,8 +1847,10 @@ module Definition =
       parse[infix]:
         m:(%"var" {`Local} | %"public" e:(%"external")? {match e with None -> `Public | Some _ -> `PublicExtern} | %"external" {`Extern})
           locs:!(Lists.list (local_var m infix)) next:";" {Lists.items locs, infix}
-    | - <(m, orig_name, name, infix', flag)> : head[infix] -"(" -args:!(Lists.list0)[Pattern.located] -")"
-          (l:POS "{" body:exprScope[infix'][Expr.Weak] "}" {
+    (* the body of a function is in Located with the span of the definition, from its first token
+       (start) to the closing brace (where the stream e is) *)
+    | -start:POS - <(m, orig_name, name, infix', flag)> : head[infix] -"(" -args:!(Lists.list0)[Pattern.located] -")"
+          (l:POS "{" body:exprScope[infix'][Expr.Weak] "}" e:$ {
             let args = Lists.items args in
             if flag && List.length args != 2 then report_error ~loc:(Some l) "infix operator should accept two arguments";
             match m with
@@ -1785,7 +1869,7 @@ module Definition =
                    args
                    ([], body)
                in
-               [(name, (m, `Fun (args, body)))], infix'
+               [(name, (m, `Fun (args, Expr.Located ((start, e#coord), body))))], infix'
          } |
          l:POS ";" {
             let args = Lists.items args in
