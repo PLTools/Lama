@@ -65,20 +65,6 @@ let error_message ~source { message; position; file } =
   | Some (line, col) ->
       Printf.sprintf "%s at %s:%d:%d" message (Option.value file ~default:source) line col
 
-module Loc =
-  struct
-    @type t = int * int with show, html, foldl
-
-    module H = Hashtbl.Make (struct type t = string let hash = Hashtbl.hash let equal = (==) end)
-
-    let tab = (H.create 1024 : t H.t)
-
-    let attach s loc = H.add tab s loc
-    let get          = H.find_opt tab
-    let get_exn      = H.find tab
-
-  end
-
 (* The functions that "lazy" and "syntax" are expanded into calls of: makeLazy of unit Lazy and the
    combinators of unit Ostap. They are called by their names, so a definition of the program with
    such a name, where the construct is, is called instead, and the compiler warns about it
@@ -102,6 +88,27 @@ module Implicit =
     let combinator loc = name ~keyword:"syntax" ~unit:"Ostap" loc
 
     let find = H.find_opt tab
+
+  end
+
+module Loc =
+  struct
+    @type t = int * int with show, html, foldl
+
+    module H = Hashtbl.Make (struct type t = string let hash = Hashtbl.hash let equal = (==) end)
+
+    let tab = (H.create 1024 : t H.t)
+
+    let attach s loc = H.add tab s loc
+
+    (* the position of the name s: where it is in the source, or, for a name in a call that "lazy" or
+       "syntax" makes (Implicit), that of the keyword *)
+    let get s =
+      match H.find_opt tab s with
+      | Some _ as loc -> loc
+      | None          -> Option.map (fun { Implicit.loc; _ } -> loc) (Implicit.find s)
+
+    let get_exn      = H.find tab
 
   end
 
