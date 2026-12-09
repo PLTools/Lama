@@ -203,19 +203,26 @@ that the heap was collected in sprintf):
   > }
   > -- the address of x as [address / 16, address % 16]
   > fun addr (x) { var s = sprintf ("%08x", x); [hexval (s, 0, 7), hexval (s, 7, 8)] }
+  > -- allocates n bytes in strings of at most 256 MiB, with a header word and a zero byte each
+  > fun fill (n) {
+  >   var a = makeArray (5), i;
+  >   for i := 0, n > 268435456, i := i + 1 do a[i] := makeString (268435448); n := n - 268435456 od;
+  >   a[i] := makeString (n - 8);
+  >   a
+  > }
   > -- the start of the heap / 16: the first objects are in its first page; 0xC0000000 / 16
-  > var begin = addr ([0])[0] / 256 * 256, top = 201326592, filler, filler2;
+  > var begin = addr ([0])[0] / 256 * 256, top = 201326592;
   > fun test () {
   >   var a, aa, n, cur, was, now, s;
   >   -- the allocation goes on above 0xC0000000: an integer can be untagged into an address there
-  >   if begin < top then filler := makeString ((top - begin) * 16) fi;
+  >   if begin < top then fill ((top - begin) * 16) fi;
   >   a := [1, 2, 3];
   >   aa := addr (a);
   >   -- the address of a[1] as a signed 32-bit integer: a + 4 - 2^32
   >   n := (aa[0] - top) * 16 + aa[1] + 4 - 1073741823 - 1;
   >   -- the heap, 1 GiB, is filled up to a few hundred bytes before its end
   >   cur := addr ([0]);
-  >   filler2 := makeString ((begin + 67108864 - cur[0]) * 16 - cur[1] - 400);
+  >   fill ((begin + 67108864 - cur[0]) * 16 - cur[1] - 400);
   >   was := addr (a);
   >   -- the result does not fit: the heap is collected in sprintf, which has n among its arguments
   >   s := sprintf ("%d %1000d", n, 0);
@@ -228,6 +235,7 @@ that the heap was collected in sprintf):
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime32 -I ../../runtime32 untagged.lama -o untagged && ./untagged
   collected in sprintf: 1
   [1, 2, 3]
+
 
 hash gives the values of the shared runtime, so that a hash table of the standard library has the
 same layout (see stdlib/regression/test07):
@@ -293,4 +301,15 @@ open:
   > END
   $ run open
   *** FAILURE: fopen ("no/such/file", "r"): No such file or directory
+  exit 255
+
+A string or an array longer than its header can say is a failure (the legacy runtime made it with
+another length):
+
+  $ for e in 'write (length (makeString (536870912)))' 'write (length (makeArray (536870912)))' 'var s = makeString (270000000); write (length (s ++ s))'; do printf '%s\n' "$e" > long.lama; run long; done
+  *** FAILURE: string of length 536870912 is too large
+  exit 255
+  *** FAILURE: array of length 536870912 is too large
+  exit 255
+  *** FAILURE: string of length 540000000 is too large
   exit 255
