@@ -534,9 +534,24 @@ let closure_entry ~is_extern asm_name =
   then labeled_builtin ("closure_" ^ asm_name)
   else asm_name
 
-(* The entry of the closures of the function asm_name of the runtime that the unit makes: see
-   closure_stubs. Local to the assembler file, as the labels inside a function *)
-let closure_stub_label asm_name = ".Lclosure_" ^ asm_name
+(* The entry of the closures of the function asm_name of the runtime: see closure_stubs. Every unit
+   that makes such a closure defines this symbol, and the program has one of them
+   (shared_symbol_directives), so that the closures of a function of the runtime have the same code
+   in every unit, as those of a function of Lama. No other symbol has this name: the label of a
+   function or a variable of Lama and a name of the runtime (C) have no dot, the top-level code of a
+   unit is Init<unit>, a label inside a function starts with ".L" *)
+let closure_stub_label asm_name = asm_name ^ ".closure"
+
+(* The directives that make a symbol, which the code of several units of a program defines, one
+   symbol of the program: a weak definition, of which the linker keeps one and to which every
+   reference resolves, hidden outside the program (not exported by an executable or a shared
+   library) *)
+let shared_symbol_directives (target_os : os_t) symbol =
+  List.map
+    (fun d -> Printf.sprintf "\t%s\t%s" d symbol)
+    (match target_os with
+    | Linux -> [ ".weak"; ".hidden" ]
+    | Darwin -> [ ".globl"; ".weak_definition"; ".private_extern" ])
 
 (* The format of the failure of a call with a wrong number of arguments, as the runtime prints it *)
 let arity_failure_format =
@@ -1532,21 +1547,24 @@ class env prg mode topname =
    Lama does (a direct call is checked at compile time, see SM.runtime_arities): the entry checks it
    in r11 and jumps to the function (to its entry for a closure, closure_entry), or fails as that
    prologue does. It is called as the function, its return address on the stack: the failure, which
-   does not return, aligns the stack for the call of the C function *)
+   does not return, aligns the stack for the call of the C function. The entries of all the units
+   behave the same, and the program uses one of them (closure_stub_label). An entry has no label
+   inside, so that a linker that drops the entries it does not use (ld64) drops each one whole *)
 let closure_stubs env =
   List.fold_left
     (fun (env, code) (asm_name, name, n) ->
       let pattern, env = env#string arity_failure_format in
       let fname, env = env#string name in
-      let fail = closure_stub_label asm_name ^ "_fail" in
+      let stub = closure_stub_label asm_name in
       ( env,
         code
+        @ List.map
+            (fun d -> Meta d)
+            (shared_symbol_directives env#mode.target_os (env#prefixed stub))
         @ [
-            Label (closure_stub_label asm_name);
+            Label stub;
             Binop ("cmp", L n, r11);
-            CJmp ("ne", fail);
-            Jmp (closure_entry ~is_extern:true asm_name);
-            Label fail;
+            CJmp ("e", closure_entry ~is_extern:true asm_name);
             Mov (r11, rcx);
             Mov (L n, rdx);
             Mov (fname, rsi);

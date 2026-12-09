@@ -1,0 +1,4 @@
+-- closures of functions of Std made in another unit (see std_closures.t)
+public fun bLength () { length }
+public fun bString () { string }
+public fun bCons () { infix : }

@@ -109,7 +109,7 @@ type prg = insn list [@@deriving gt ~options:{ show }]
 (* The numbers of the arguments of the functions of the runtime, as its interface (Std.i) gives them
    (not for the variadic ones), by their names. A function of the runtime has no prologue that
    checks the number of the arguments of a call, as a function of Lama has: a closure of one is made
-   with an entry that checks it (see ByteCode.compile, X86_64.closure_stubs) *)
+   with an entry that checks it (see X86_64.closure_stubs; the VM has its own, op_ffi_closure_call) *)
 let runtime_arities cmd =
   List.filter_map
     (function `Fun (name, Some n) -> Some (name, n) | _ -> None)
@@ -188,14 +188,7 @@ module ByteCode = struct
   let magic = "LaMa"
   let format_version = 1
 
-  (* The label of the function that a closure of the function f of the runtime calls: a function of
-     the bytecode, which checks the number of the arguments in its BEGIN and calls f with them. No
-     label in the stack machine code has a dot *)
-  let closure_wrapper f = "_closure." ^ f
-
   let compile cmd insns =
-    let runtime_arities = runtime_arities cmd in
-    let wrappers = Stdlib.ref [] in
     let code = Buffer.create 256 in
     let st = StringTab.create () in
     let lmap = Hashtbl.create 32 in
@@ -348,13 +341,9 @@ module ByteCode = struct
       (* 0x54 l:32 n:32 d*:32 *)
       | CLOSURE (s, ds) ->
           add_code_bytes [ (5 * 16) + 4 ];
-          (* a closure of a function of the runtime (not one of the unit with the same name, which
-             is not external) gets a wrapper with the number of its arguments *)
-          (match List.assoc_opt s runtime_arities with
-          | Some n when ds = [] && S.mem s !extern_funcs ->
-              if not (List.mem_assoc s !wrappers) then wrappers := (s, n) :: !wrappers;
-              add_func_fixup (closure_wrapper s)
-          | _ -> add_func_fixup s);
+          (* a closure of a function of the runtime refers to it by its name: the VM gives it an
+             entry that checks the number of the arguments *)
+          add_func_fixup s;
           add_code_ints [ 0; List.length ds ];
           add_designations None ds
       (* 0x55 n:32            *)
@@ -397,13 +386,6 @@ module ByteCode = struct
             (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
     in
     List.iter insn_code insns;
-    List.iter
-      (fun (f, n) ->
-        List.iter insn_code
-          ([ LABEL (closure_wrapper f); BEGIN (closure_wrapper f, n, 0, [], [], []) ]
-          @ List.init n (fun i -> LD (Value.Arg i))
-          @ [ CALL (f, n, false); END ]))
-      (List.rev !wrappers);
     add_code_bytes [ 255 ];
     let code = Buffer.to_bytes code in
     List.iter

@@ -29,7 +29,12 @@ extern bool lama_tag_valid(const char *s);
 
 #define GLOBAL_PREFIX "global_"
 
-#define FFI_STUB_SIZE 2
+// The code of a function of the runtime, after the code of the units: for each
+// one, the stub that a CALL of it targets, [op_ffi_call][ffi_resolved *], then
+// the one that a CLOSURE of it targets, [op_ffi_closure_call][ffi_resolved *],
+// which checks the number of the arguments (the same stubs in every unit)
+#define FFI_STUB_SIZE 4
+#define FFI_CLOSURE_STUB 2
 
 typedef enum {
   INTERNAL, // internal call
@@ -1437,8 +1442,11 @@ static bool resolve_relocs(insn *all_code, decoded *dec, size_t code_offset,
       break;
     }
     case FFI: {
+      fn caller = all_code[slot - 1].func;
+      assert(caller == op_call || caller == op_closure);
       all_code[slot].target =
-          &all_code[ffi_call_offset + target_idx * FFI_STUB_SIZE];
+          &all_code[ffi_call_offset + target_idx * FFI_STUB_SIZE +
+                    (caller == op_closure ? FFI_CLOSURE_STUB : 0)];
       break;
     }
     }
@@ -1479,8 +1487,11 @@ static program *link_program(decoded *dec_arr, size_t n, size_t total_code_len,
   ffi_resolved *res;
   size_t ffi_idx = 0;
   while (ffi_call_table_emit_next(&ffi_iter, &res)) {
-    all_code[ffi_call_offset + ffi_idx * FFI_STUB_SIZE].func = op_ffi_call;
-    all_code[ffi_call_offset + ffi_idx * FFI_STUB_SIZE + 1].ptr = res;
+    insn *stub = &all_code[ffi_call_offset + ffi_idx * FFI_STUB_SIZE];
+    stub[0].func = op_ffi_call;
+    stub[1].ptr = res;
+    stub[FFI_CLOSURE_STUB].func = op_ffi_closure_call;
+    stub[FFI_CLOSURE_STUB + 1].ptr = res;
     ffi_idx++;
   }
 

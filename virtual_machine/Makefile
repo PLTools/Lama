@@ -30,6 +30,15 @@ $(BUILD_DIR):
 $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+# the numbers of the arguments of the functions of the runtime (a table in ffi.c), from its
+# interface: a line F,<name>,<number>; gives an entry {"<name>", <number>}, (a variadic function
+# has no number there)
+$(BUILD_DIR)/std_arities.h: $(RUNTIME_DIR)/Std.i | $(BUILD_DIR)
+	sed -n 's/^F,\([A-Za-z0-9_]*\),\([0-9][0-9]*\);$$/{"\1", \2},/p' $< > $@
+
+$(BUILD_DIR)/ffi.o: ffi.c $(BUILD_DIR)/std_arities.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -I$(BUILD_DIR) -c -o $@ $<
+
 clean:
 	$(MAKE) -C $(RUNTIME_DIR) BUILD_DIR=$(abspath $(BUILD_DIR)/runtime) clean
 	$(RM) -r $(BUILD_DIR) $(TARGET)

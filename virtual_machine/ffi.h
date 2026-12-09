@@ -13,6 +13,9 @@ typedef struct {
   void *fn_ptr;
   ffi_kind kind;
   int fixed_args;
+  // the number of the arguments of the function, as the interface of the
+  // runtime (Std.i) gives it; -1 if it gives none (a variadic function)
+  int arity;
 } ffi_resolved;
 
 typedef struct ffi_call_table ffi_call_table;

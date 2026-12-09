@@ -843,7 +843,7 @@ capture_* -> LD<mode>
 [op_closure][target][n_captured]
 ```
 
-Each capture designation is translated during decoding into a corresponding [LD](#ld) instruction. `target` is then resolved to a threaded-code instruction pointer.
+Each capture designation is translated during decoding into a corresponding [LD](#ld) instruction. `target` is then resolved to a threaded-code instruction pointer. A `target` that is a function of the runtime (a builtin, an external C function) is resolved to the entry of the closures of that function: one entry for the program, shared by all the units, so that the closures of a builtin made in different units are equal. Unlike a function of the bytecode, a builtin has no `BEGIN` that checks the number of the arguments: the entry checks it, if the interface of the runtime (`Std.i`) gives it (not for a variadic builtin), as `BEGIN` does and with the same failure, then calls the builtin.
 
 `op_closure` consumes the already loaded captured values from the stack. The runtime closure layout is:
 
@@ -884,7 +884,7 @@ CALLC = 0x55
 [op_callc][n_args]
 ```
 
-Checks that the value is a closure and fails otherwise with `*** FAILURE: called value is not a function: <value>` (the value as the function `string` shows it) and exit code `255`. A closure of a builtin (an external C function) is a closure whose entry point calls it; its number of arguments is not checked. Reads the entry point from `closure[0]`, pushes a new call frame, and transfers control to it; the number of the arguments is checked by the entry point ([BEGIN](#begin)).
+Checks that the value is a closure and fails otherwise with `*** FAILURE: called value is not a function: <value>` (the value as the function `string` shows it) and exit code `255`. Reads the entry point from `closure[0]`, pushes a new call frame, and transfers control to it; the number of the arguments is checked by the entry point ([BEGIN](#begin), or the entry of the closures of a builtin, see [CLOSURE](#closure)).
 
 `<ip, sp, bp>` → `<target, sp - 4, new_bp>`
 
@@ -922,7 +922,7 @@ The `target` operand uses the same external function reference encoding describe
 [op_call][target][n_args]
 ```
 
-`target` is resolved during decoding to a threaded-code instruction pointer.
+`target` is resolved during decoding to a threaded-code instruction pointer. A `CALL` of a builtin is not checked when it runs: the compiler checks the number of the arguments of a direct call.
 
 `<ip, sp, bp>` → `<target, sp - 4, new_bp>`
 
