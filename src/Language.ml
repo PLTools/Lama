@@ -406,8 +406,8 @@ module Builtin =
       | Value.Array a | Value.Sexp (_, a) -> check_index (Array.length a) i; a.(i)
       | _ -> closure_elements ()
 
-    (* x[j] := v, as the runtime assigns it (Bsta, which takes v, j and x): a string keeps the value
-       modulo 256 *)
+    (* x[j] := v, as the runtime assigns it (Bsta), with its checks in its order: the index, which is an
+       integer, then the aggregate; a string keeps the value modulo 256 *)
     let update_elem x j v =
       let i = unboxed ".sta:2" j in
       boxed ".sta:3" x;

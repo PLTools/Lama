@@ -1285,29 +1285,34 @@ extern intptr_t Bsexp_tag_patt (void *x) {
   return BOX(TAG(TO_DATA(x)->data_header) == SEXP_TAG);
 }
 
+// x[i] := v. The index is an integer, as in Belem (the compiler stores into a variable itself, never
+// through Bsta). The element 0 of a closure is its code, which the program can not assign; the
+// captured values, the elements that follow, it can
 extern void *Bsta (void *x, intptr_t i, void *v) {
-  if (UNBOXED(i)) {
-    ASSERT_BOXED(".sta:3", x);
-    data *d = TO_DATA(x);
+  ASSERT_UNBOXED(".sta:2", i);
+  ASSERT_BOXED(".sta:3", x);
+  data *d = TO_DATA(x);
 
-    if ((uintptr_t)UNBOX(i) >= LEN(d->data_header))
-      failure("index %" PRIdPTR " out of bounds [0, %" PRIuPTR ")\n", UNBOX(i), LEN(d->data_header));
+  if ((uintptr_t)UNBOX(i) >= LEN(d->data_header))
+    failure("index %" PRIdPTR " out of bounds [0, %" PRIuPTR ")\n", UNBOX(i), LEN(d->data_header));
 
-    switch (TAG(d->data_header)) {
-      case STRING_TAG: {
-        ((char *)x)[UNBOX(i)] = (char)UNBOX(v);
-        break;
-      }
-      case SEXP_TAG: {
-        ((intptr_t *)((sexp *)d)->contents)[UNBOX(i)] = (intptr_t)v;
-        break;
-      }
-      default: {
-        ((intptr_t *)x)[UNBOX(i)] = (intptr_t)v;
-      }
+  switch (TAG(d->data_header)) {
+    case STRING_TAG: {
+      ((char *)x)[UNBOX(i)] = (char)UNBOX(v);
+      break;
     }
-  } else {
-    *(void **)x = v;
+    case SEXP_TAG: {
+      ((intptr_t *)((sexp *)d)->contents)[UNBOX(i)] = (intptr_t)v;
+      break;
+    }
+    case CLOSURE_TAG: {
+      if (UNBOX(i) == 0) failure("the element 0 of a closure, its code, can not be assigned\n");
+      ((intptr_t *)x)[UNBOX(i)] = (intptr_t)v;
+      break;
+    }
+    default: {
+      ((intptr_t *)x)[UNBOX(i)] = (intptr_t)v;
+    }
   }
 
   return v;
