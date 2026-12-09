@@ -1161,7 +1161,15 @@ module Expr =
       | Ostap.Types.Parsed ((":=", _), _) -> if b then k () s else Ostap.Types.Failed None
       | _                                 -> if b then Ostap.Types.Failed None else k () s
 
+    (* p, or else q if p does not parse: Combinators.alt without its memo table, for a parser that is
+       applied once, at one place *)
+    let orelse p q s k =
+      match p s k with
+      | Ostap.Types.Parsed _ as r -> r
+      | r                         -> r <@> q s k
+
     let expr f ops opnd atr =
+      let lefta = Array.map (fun (assoc, _) -> assoc = `Lefta) ops in
       let ops =
         Array.map
           (fun (assoc, (atrs, list)) ->
@@ -1178,6 +1186,33 @@ module Expr =
       let id   x = x                in
       (* The level of ":=", whose left operand is a reference *)
       let assign i = not (nona i) && atrl i Val = Reff in
+      (* The right operand of a left-associative operator of level l: the rest of the chain of operands
+         that the operator starts, with c the expression on its left (which waits for its right
+         operand), atr the attribute of the rest and inner the rule below.
+         The rule parsed it with itself, as inner[l][o c x atr][atrr l atr], with a new function c for
+         every operand. So every operand made a new instance of the rule, with new memo tables, which
+         the extension of ostap looked for through all the earlier instances, and every expression went
+         to the continuation through the instances of all the operands on its left; and c built the
+         whole expression on its left again every time it was applied. As every prefix of a chain is
+         parsed (a comparison may follow it), a chain took time and memory quadratic in its length.
+         Here the chain is a loop, which folds the operands into the expression as it goes: the
+         expression on the left of an operator is built once, when the operator is parsed (c x), and
+         every expression goes to the continuation of the whole chain directly. ok tells if the guards
+         {notRef atr} of the operators on the left hold, but the first one, which is in the rule (the
+         rule checked them on the way to the continuation). The parses, their order and the failures
+         are those of the rule: the longer chain first, and the operand alone only if the longer chain
+         does not parse; every operand with the same attribute; the same expressions; Empty as Failed
+         None, which the rule made of it *)
+      let rec chain inner l c atr ok =
+        f (fun s k ->
+             match orelse (ostap (-x:inner[l+1][id][atrl l atr] -o:op[l]
+                                  !(chain inner l (o id (c x) atr) (atrr l atr) (ok && notRef atr))))
+                          (ostap (x:inner[l+1][id][atr] => {ok} => {c x}))
+                          s k
+             with
+             | Ostap.Types.Empty -> Ostap.Types.Failed None
+             | r                 -> r)
+      in
       (* An infix expression (an assignment too) is not a reference. The guard notRef atr follows the
          expression, so that the parser goes through the same parses in the same order as before.
          At the level of ":=":
@@ -1196,7 +1231,10 @@ module Expr =
       let ostap (
         inner[l][c][atr]: f[ostap (
           {n = l                } => x:opnd[atr] {c x}
-        | {n > l && not (nona l)} => (-x:inner[l+1][id][atrl l atr] -o:op[l] y:inner[l][o c x atr][atrr l atr] => {notRef atr} => {y} |
+        | {n > l && not (nona l)} => (-x:inner[l+1][id][atrl l atr] -o:op[l]
+                                       y:!(if lefta.(l)
+                                           then chain inner l (o c x atr) (atrr l atr) true
+                                           else inner l (o c x atr) (atrr l atr)) => {notRef atr} => {y} |
                                        !(if assign l
                                          then ostap (x:inner[l+1][id][atr] !(assignment_next false (ostap (INFIX))) {c x} |
                                                      {notRef atr} => start:POS x:inner[l+1][id][atr] => {not (is_reference x)} =>
