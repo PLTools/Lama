@@ -825,7 +825,9 @@ let[@ocaml.warning "-8-20"] rec eval env
      val run : file:string -> prg -> unit
 
    Takes the name of the source file (for the messages of the failures) and a program, and runs the
-   program, which reads the standard input and writes the standard output
+   program, which reads the standard input and writes the standard output. The stack of the program is
+   in the heap, but compare and string of a value nested too deep exhaust the stack of the
+   interpreter: that is a failure, as in Language.eval and in the virtual machine
 *)
 
 module M = Map.Make (String)
@@ -847,8 +849,9 @@ let run ~file p =
   (* a global variable holds 0 until it is assigned, as in the compiled program (a name that the
      program does not define is a compile-time error) *)
   let glob _ = Value.of_int 0 in
-  ignore
-  @@ eval
+  try
+    ignore
+    @@ eval
        (object
           inherit indexer p
           method file = file
@@ -863,6 +866,7 @@ let run ~file p =
          glob,
          { locals = [||]; args = [||]; closure = [||] } )
        p
+  with Stack_overflow -> Fail.fail "stack overflow"
 
 (* Stack machine compiler
 

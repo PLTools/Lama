@@ -73,3 +73,23 @@ machine keeps its stack in the heap, as large as the heap):
   1
   *** FAILURE: stack overflow
   -i: 255
+
+But compare recurses on the stack of the interpreter in both interpreters: comparing values nested
+too deep is a failure in the stack machine too, where it used to be an internal error of the compiler
+(exit code 2):
+
+  $ cat > nested.lama <<'EOF'
+  > var i = 0, a = 0, b = 0;
+  > while i < 100000 do a := A (a, 0); b := A (b, 0); i := i + 1 od;
+  > write (1);
+  > write (compare (a, b))
+  > EOF
+  $ for m in -i -s; do
+  >   (ulimit -s 1024 && ../../src/Driver.exe -runtime ../../runtime -I ../../runtime $m nested.lama < /dev/null); echo "$m: $?"
+  > done
+  1
+  *** FAILURE: stack overflow
+  -i: 255
+  1
+  *** FAILURE: stack overflow
+  -s: 255
