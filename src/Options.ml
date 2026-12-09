@@ -207,6 +207,15 @@ class options args =
     method private set_runtime_path path = explicit_runtime_path := Some path
           
     method march : [ `AMD64 | `X86_32 ] = !march
+
+    (* the maximal integer of the code that the driver generates, that a literal can have: 31-bit
+       in the native code of x86-32, 63-bit otherwise (the interpreters and the virtual machine run
+       the same code whatever the target) *)
+    method max_integer =
+      match (!march, !mode) with
+      | `X86_32, (`Default | `Compile) -> (1 lsl 30) - 1
+      | _ -> max_int
+
     method is_legacy_x32_runtime = !legacy_x32_runtime
     method get_mode = !mode
 

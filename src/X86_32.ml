@@ -403,9 +403,9 @@ let compile cmd env imports code =
              (env, pushr @ push_closure @ call @ [Mov (eax, s)] @ List.rev popr @ env#reload_closure)
 
   	  | CONST n ->
-             (* a boxed integer takes 31 bits on x86-32 *)
-             if n < - (1 lsl 30) || n >= 1 lsl 30
-             then Language.report_error (Printf.sprintf "integer constant %d does not fit into 31 bits (x86-32)" n);
+             (* a boxed integer takes 31 bits on x86-32: the parser rejects a literal out of this
+                range (see Language.run_parser), and the other constants are small *)
+             assert (n >= - (1 lsl 30) && n < 1 lsl 30);
              let s, env' = env#allocate in
 	     (env', [Mov (L (box n), s)])
 

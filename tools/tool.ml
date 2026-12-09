@@ -123,6 +123,7 @@ let () =
     method get_search_path _ = ["."; "./runtime"; "../runtime"]
     method get_infile = config.filename
     method is_workaround = false
+    method max_integer = max_int
   end
   in
   let (_,_), e = Language.run_parser cfg in
