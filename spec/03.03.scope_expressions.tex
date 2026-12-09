@@ -128,7 +128,9 @@ are shared by all functions. Other variables which a function uses but which are
 enclosing functions, the variables of nested scopes and the identifiers bound by patterns) are \emph{copied} into the closure when the closure
 is created: a lambda expression creates a closure each time it is evaluated, and a named function~--- each time its name is evaluated, in particular,
 at each call by this name. Thus an existing closure does not see later assignments to these variables, and an assignment to such a variable in
-the body of the function changes the copy of the closure only; the copy is kept between the calls of the same closure. For example,
+the body of the function changes the copy of the closure only; the copy is kept between the calls of the same closure. A function uses the
+variables which its body, including the functions defined in it, uses, and those which the functions of enclosing scopes that it refers to use
+(it creates their closures). For example,
 
 \begin{lstlisting}
     var g = 1;

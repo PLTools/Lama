@@ -323,15 +323,24 @@ module Builtin =
        integer 0 in the compiled program *)
     let truth = function Value.Int n -> n <> 0 | _ -> true
 
+    (* How an interpreter compares two closures (or builtins taken as values), as the runtime does:
+       first by their functions, in an order of the functions which is the same during a run (the
+       runtime orders them by the addresses of their code), then by the values that they capture,
+       as the compiled closures capture them (the values of the variables of the enclosing functions
+       that the function uses), in an order which is the same for the closures of a function *)
+    type ('a, 'b) closures = {
+      functions : ('a, 'b) Value.t -> ('a, 'b) Value.t -> int;
+      captured  : ('a, 'b) Value.t -> ('a, 'b) Value.t list;
+    }
+
     (* compare (x, y), as the runtime compares two values (Lcompare); "x = y" means that it is 0.
        It is 0 if they are equal, structurally, otherwise a number whose sign orders them. Two
        integers are compared by their difference (bounded by the range of the integers), and are
        less than the other values; these are ordered by their kinds (string, array, S-expression,
        closure), then strings by their bytes (as by strcmp), arrays by their lengths and then their
-       elements, and S-expressions by the hashes of their tags, their lengths and their elements.
-       The runtime compares two closures by the addresses of their code first, which the
-       interpreters do not have: a closure is equal only to itself, and greater than another one *)
-    let compare x y =
+       elements, S-expressions by the hashes of their tags, their lengths and their elements, and
+       closures by their functions and the values they capture (see closures) *)
+    let compare closures x y =
       let diff a b =
         let d = a - b in
         if (a >= 0) <> (b >= 0) && (d >= 0) <> (a >= 0)
@@ -362,7 +371,10 @@ module Builtin =
         | Value.Array a, Value.Array b -> fields a b
         | Value.Sexp (s, a), Value.Sexp (t, b) ->
            (match diff (Value.tag_hash s) (Value.tag_hash t) with 0 -> fields a b | d -> d)
-        | _ -> 1
+        | _ ->
+           (match closures.functions x y with
+            | 0 -> fields (Array.of_list (closures.captured x)) (Array.of_list (closures.captured y))
+            | d -> d)
       and fields a b =
         let n = Array.length a in
         (* the last fields by a tail call, so that a long list does not exhaust the stack *)
@@ -380,10 +392,10 @@ module Builtin =
        virtual machine calls for the operator): "==" compares any values, integers by value and the
        others by identity; the other operators take integers. "=", which has no function of its
        own, compares them structurally, as the runtime's compare *)
-    let binop op x y =
+    let binop closures op x y =
       let bool b = Value.of_int (if b then 1 else 0) in
       match op with
-      | "="  -> bool (compare x y = 0)
+      | "="  -> bool (compare closures x y = 0)
       | "==" -> bool (match x, y with
                       | Value.Int x, Value.Int y -> x = y
                       | Value.Int _, _ | _, Value.Int _ -> false
@@ -411,7 +423,7 @@ module Builtin =
        function in the compiled program (the compiler rejects such a direct call). As in the runtime,
        read prompts when it is called and reads a line of the standard input then, and write writes
        its line at once, so that the prompts and the output come in the order of the program *)
-    let eval args name =
+    let eval closures args name =
       (match arity name with
        | Some expected when expected <> List.length args ->
           Fail.arity (Some name) ~expected ~actual:(List.length args)
@@ -430,14 +442,14 @@ module Builtin =
                                           | _ -> Fail.fail "the length of a closure is not available in the interpreters")
       | "string", [x]    -> Value.of_string (Value.string_val x)
       (* ".compare" is the comparison of "=", which the compiler calls *)
-      | ("compare" | ".compare"), [x; y] -> Value.of_int (compare x y)
+      | ("compare" | ".compare"), [x; y] -> Value.of_int (compare closures x y)
       | ".elem" , [x; j] -> elem x j
       | ".array", _      -> Value.of_array (Array.of_list args)
       | _ ->
          (* the function of a built-in infix operator *)
          match List.assoc_opt name infixes, args with
          | Some ":", [x; y] -> Value.sexp "cons" [x; y]
-         | Some op , [x; y] -> binop op x y
+         | Some op , [x; y] -> binop closures op x y
          | _                -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
   end
 
@@ -516,6 +528,12 @@ module State =
       | I                       -> report_error "uninitialized state"
       | G (_, s)                -> s x
       | L (scope, s, enclosing) -> if in_scope x scope then s x else eval enclosing x
+
+    (* The value of x in the state s if x is a name of a local scope (not of the top level) *)
+    let rec local s x =
+      match s with
+      | L (scope, s, enclosing) -> if in_scope x scope then Some (s x) else local enclosing x
+      | _                       -> None
 
     (* Drops a scope *)
     let leave st st' =
@@ -720,6 +738,73 @@ module Expr =
     | 0 -> fun rest  -> [], rest
     | n -> function h::tl -> let tl', rest = take (n-1) tl in h :: tl', rest | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
 
+    (* The names which occur free in the function with the arguments args and the body e (which it
+       does not bind), in the order of their first occurrences *)
+    let free_names args e =
+      let add bound acc x = if List.mem x bound || List.mem x acc then acc else x :: acc in
+      let rec free bound acc = function
+      | Var x | Ref x                   -> add bound acc x
+      | Array es | Sexp (_, es)         -> List.fold_left (free bound) acc es
+      | Binop (_, a, b) | Elem (a, b) | ElemRef (a, b) | Assign (a, b) | Seq (a, b) | While (a, b) | DoWhile (a, b) ->
+         free bound (free bound acc a) b
+      | Call (f, args)                  -> List.fold_left (free bound) acc (f :: args)
+      | If (c, a, b)                    -> List.fold_left (free bound) acc [c; a; b]
+      | Case (e, bs, _, _)              -> List.fold_left (fun acc (p, b) -> free (Pattern.vars p @ bound) acc b) (free bound acc e) bs
+      | Ignore e                        -> free bound acc e
+      | Lambda (args, e)                -> free (args @ bound) acc e
+      | Scope (ds, e)                   ->
+         let bound = List.map fst ds @ bound in
+         free bound
+           (List.fold_left
+              (fun acc -> function
+               | _, (_, `Fun (args, b))      -> free (args @ bound) acc b
+               | _, (_, `Variable (Some v)) -> free bound acc v
+               | _, (_, `Variable None)     -> acc)
+              acc ds)
+           e
+      | Const _ | String _ | Skip | Unit | Leave | NotRef _ | Intrinsic _ | Control _ -> acc
+      in
+      List.rev (free args [] e)
+
+    (* The closures of the interpreter, compared as the runtime compares the compiled ones (see
+       Builtin.closures). A closure captures the values of the variables of the local scopes (not of
+       the top level) that its function uses, directly or through the functions of the local scopes
+       that it uses (of which it makes the closures), as the compiled closure does; the closure of
+       the interpreter keeps the whole state, and these are taken from it. The functions are ordered
+       by the order in which they are compared first, a builtin by its name *)
+    let closures : (t, t value State.t array) Builtin.closures =
+      let functions = Stdlib.ref [] in
+      (* the number of the function with the body body and its free names *)
+      let info args body =
+        match List.assq_opt body !functions with
+        | Some info -> info
+        | None      ->
+           let info = List.length !functions, free_names args body in
+           functions := (body, info) :: !functions;
+           info
+      in
+      let rec captured visited st args body acc =
+        List.fold_left
+          (fun (visited, acc) x ->
+            match State.local st x with
+            | Some (Value.FunRef (_, args, body, level)) ->
+               if List.memq body visited then visited, acc
+               else captured (body :: visited) (State.prune st level) args body acc
+            | Some v -> visited, v :: acc
+            | None   -> visited, acc)
+          (visited, acc)
+          (snd (info args body))
+      in
+      let code = function
+      | Value.Closure (_, args, body, _) -> `Function (fst (info args body))
+      | Value.Builtin name               -> `Builtin name
+      | _                                -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+      in
+      {Builtin.functions = (fun x y -> Stdlib.compare (code x) (code y));
+       captured  = (function
+                    | Value.Closure (_, args, body, [|st|]) -> List.rev (snd (captured [body] st args body []))
+                    | _ -> [])}
+
     (* file: the name of the source file, for the messages of the failures *)
     let rec eval file ((st, vs) as conf) k expr =
       let eval = eval file in
@@ -772,13 +857,13 @@ module Expr =
       | Ref x ->
          eval (st, (Value.Var (Value.Global x)) :: vs) Skip k (* only Value.Global is supported in interpretation *)
       | Array xs ->
-         eval conf k (schedule_list (xs @ [Intrinsic (fun (st, vs) -> let es, vs' = take (List.length xs) vs in (st, Builtin.eval (List.rev es) ".array" :: vs'))]))
+         eval conf k (schedule_list (xs @ [Intrinsic (fun (st, vs) -> let es, vs' = take (List.length xs) vs in (st, Builtin.eval closures (List.rev es) ".array" :: vs'))]))
       | Sexp (t, xs) ->
          eval conf k (schedule_list (xs @ [Intrinsic (fun (st, vs) -> let es, vs' = take (List.length xs) vs in (st, Value.Sexp (t, Array.of_list (List.rev es)) :: vs'))]))
       | Binop (op, x, y) ->
-         eval conf k (schedule_list [x; y; Intrinsic (function (st, y::x::vs) -> (st, Builtin.binop op x y :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [x; y; Intrinsic (function (st, y::x::vs) -> (st, Builtin.binop closures op x y :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | Elem (b, i) ->
-         eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, Builtin.eval [b; j] ".elem" :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
+         eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, Builtin.eval closures [b; j] ".elem" :: vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | ElemRef (b, i) ->
          eval conf k (schedule_list [b; i; Intrinsic (function (st, j::b::vs) -> (st, (Value.Elem (b, j))::vs) | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))])
       | Call (f, args) ->
@@ -788,7 +873,7 @@ module Expr =
             | f :: es ->
               (match f with
               | Value.Builtin name ->
-                  (st, Builtin.eval es name :: vs')
+                  (st, Builtin.eval closures es name :: vs')
               | Value.Closure (name, args, body, closure) ->
                   if List.length args <> List.length es then
                     Fail.arity name ~expected:(List.length args) ~actual:(List.length es);
