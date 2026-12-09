@@ -505,6 +505,15 @@ let safepoint_functions =
     (* Lsprintf, or Bsprintf is an extra dirty hack that probably works *)
   ]
 
+(* The entry of a closure of the function asm_name. A runtime function that takes its arguments as an
+   array (safepoint_functions) gets them so in a direct call; a closure is called as any Lama
+   function, with the arguments one by one, so the closure of such a function has an entry in the
+   runtime that takes them so and calls it *)
+let closure_entry asm_name =
+  if List.mem asm_name safepoint_functions && asm_name.[0] <> builtin_label.[0]
+  then labeled_builtin ("closure_" ^ asm_name)
+  else asm_name
+
 (* For vararg functions where we pass them in the stdlib function using va_list,
    we have to unbox values to print them correctly.
    For this we have special assemply functions in `printf.S`.
@@ -734,7 +743,7 @@ let compile cmd env imports code =
             | CLOSURE (name, closure) ->
                 let asm_name = env#asm_name name in
                 let ext = if env#is_external asm_name then E else I in
-                let address = M (F, ext, A, asm_name) in
+                let address = M (F, ext, A, closure_entry asm_name) in
                 let l, env = env#allocate in
                 let env, push_closure_code =
                   List.fold_left
