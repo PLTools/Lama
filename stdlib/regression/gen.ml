@@ -118,7 +118,6 @@ let () =
         done)
   in
   x32 "x32" "-32" "runtime/x32" ~skip:[];
-  (* the legacy runtime keeps its old behaviour: it raises SIGFPE on division by zero in the division
-     and the remainder passed as values (55, 56), and returns no value from printf, fprintf, fclose
-     and fwrite (61) *)
-  x32 "x32-legacy" "-m32-legacy" "runtime32" ~skip:[55; 56; 61]
+  (* the legacy runtime keeps its old behaviour: it returns no value from printf, fprintf, fclose and
+     fwrite (61) *)
+  x32 "x32-legacy" "-m32-legacy" "runtime32" ~skip:[61]
