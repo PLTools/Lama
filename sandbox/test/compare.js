@@ -1,6 +1,9 @@
 // Runs Lama programs with the compiler compiled to JavaScript (lamac.js, through lama.js, as the page
 // runs them) and with the native driver (Driver.exe), in both interpreters (-i and -s), and checks
-// that their standard output, standard error and exit code are the same.
+// that their standard output, standard error and exit code are the same. It also compiles each
+// program into the stack machine code with spans, as the page shows it (lama.sm), and checks that
+// the code is the dump of the native driver (lamac -s -dsl, program.sml), with its warnings, or that
+// both give the same error.
 //
 //   node compare.js --lamac FILE --lama FILE --driver FILE --runtime DIR --stdlib DIR [--jobs N] [--all]
 //                   FILE.lama...
@@ -23,11 +26,11 @@ const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { Worker, isMainThread, parentPort, workerData } = require("node:worker_threads");
 
-// The programs whose output in the sandbox differs from that of the native interpreters: the
-// integers of js_of_ocaml have 32 bits, those of OCaml on a 64-bit machine 63
+// The programs whose output in the sandbox differs from that of the native interpreters, and in
+// which modes: the integers of js_of_ocaml have 32 bits, those of OCaml on a 64-bit machine 63
 const DIFFERENT = {
-  test115: "integer constants of more than 32 bits",
-  test135: "integers of more than 32 bits in the input",
+  test115: { reason: "integer constants of more than 32 bits", modes: ["i", "s", "sm"] },
+  test135: { reason: "integers of more than 32 bits in the input", modes: ["i", "s"] },
 };
 
 // The programs that take seconds in the native interpreters, and minutes in JavaScript
@@ -36,13 +39,16 @@ const SLOW = {
   test084: "4-5 s in the native interpreters, 2 min in JavaScript",
 };
 
-const MODES = ["i", "s"];
+// the runs of the interpreters, and the stack machine code ("sm")
+const MODES = ["i", "s", "sm"];
 
+// mode "sm": lamac -s -dsl, and the dump it writes (null if it writes none)
 function runNative(options, source, input, mode) {
   const dir = fs.mkdtempSync(path.join(options.tmp, "run-"));
   try {
     fs.writeFileSync(path.join(dir, "program.lama"), source);
-    const args = ["-runtime", options.runtime, "-I", options.stdlib, "-" + mode, "program.lama"];
+    const flags = mode === "sm" ? ["-s", "-dsl"] : ["-" + mode];
+    const args = ["-runtime", options.runtime, "-I", options.stdlib, ...flags, "program.lama"];
     const r = spawnSync(options.driver, args, {
       cwd: dir,
       input,
@@ -50,10 +56,69 @@ function runNative(options, source, input, mode) {
       timeout: 120000,
     });
     if (r.error) throw r.error;
-    return { stdout: r.stdout, stderr: r.stderr, exitCode: r.status };
+    const result = { stdout: r.stdout, stderr: r.stderr, exitCode: r.status };
+    if (mode === "sm") {
+      const dump = path.join(dir, "program.sml");
+      result.sml = fs.existsSync(dump) ? fs.readFileSync(dump, "utf8") : null;
+    }
+    return result;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// The code that lama.sm gives, as lamac -dsl dumps it: its instructions in the order of their
+// numbers, each with its span after a tab. problems: what is wrong with the groups of the code
+function smText(sm) {
+  const problems = [];
+  const all = [];
+  for (const i of sm.declarations) {
+    if (!/^(IMPORT|PUBLIC|EXTERN) /.test(i.text)) problems.push(`not a declaration: ${i.text}`);
+    all.push(i);
+  }
+  for (const f of sm.functions) {
+    const [label, begin] = f.instructions;
+    if (!label || label.text !== `LABEL (${JSON.stringify(f.name)})` || !begin || !begin.text.startsWith(`BEGIN (${JSON.stringify(f.name)}, `)) {
+      problems.push(`function ${f.name} does not start with its label and BEGIN`);
+    }
+    f.instructions.forEach((i, k) => {
+      if (k > 0 && i.index !== f.instructions[k - 1].index + 1) problems.push(`function ${f.name}: instruction ${i.index} after ${f.instructions[k - 1].index}`);
+    });
+    all.push(...f.instructions);
+  }
+  all.sort((a, b) => a.index - b.index);
+  all.forEach((i, k) => {
+    if (i.index !== k) problems.push(`instruction ${k} is numbered ${i.index}`);
+  });
+  const text = all.map((i) => i.text + (i.span ? `\t${i.span[0]}:${i.span[1]}-${i.span[2]}:${i.span[3]}` : "") + "\n").join("");
+  return { text, problems };
+}
+
+// Whether the code of the sandbox (js, from lama.sm) is that of the native driver: the dump of
+// lamac -s -dsl and its warnings (the standard error before the program runs), or the same error.
+// The differences, if any
+function compareSm(native, js) {
+  const differences = [];
+  if (native.sml === null) {
+    if (js.sm !== null) differences.push("the native driver writes no code, the sandbox gives some");
+    if (js.stderr !== native.stderr) differences.push(`stderr, native: ${JSON.stringify(native.stderr)}\n  stderr, JavaScript: ${JSON.stringify(js.stderr)}`);
+    if (js.exitCode !== native.exitCode) differences.push(`exit code, native: ${native.exitCode}, JavaScript: ${js.exitCode}`);
+    return differences;
+  }
+  if (js.sm === null) return [`no code in the sandbox: ${JSON.stringify(js.stderr)}, exit code ${js.exitCode}`];
+  const { text, problems } = smText(js.sm);
+  differences.push(...problems);
+  if (text !== native.sml) {
+    const a = native.sml.split("\n");
+    const b = text.split("\n");
+    const k = a.findIndex((line, j) => line !== b[j]);
+    differences.push(`the code differs from line ${k + 1}: native ${JSON.stringify(a[k])}, JavaScript ${JSON.stringify(b[k])}`);
+  }
+  if (js.exitCode !== 0) differences.push(`exit code ${js.exitCode}`);
+  if (!native.stderr.startsWith(js.stderr) || !/^(Warning: .*\n)*$/.test(js.stderr)) {
+    differences.push(`warnings, native: ${JSON.stringify(native.stderr)}\n  warnings, JavaScript: ${JSON.stringify(js.stderr)}`);
+  }
+  return differences;
 }
 
 // The programs that import the units of the standard library, whose interfaces are in the directory
@@ -137,33 +202,36 @@ if (isMainThread) {
     fs.rmSync(values.tmp, { recursive: true, force: true });
     let failures = 0;
     results.sort((a, b) => (a.name + a.mode).localeCompare(b.name + b.mode));
+    let codes = 0;
     for (const r of results) {
-      const reason = DIFFERENT[r.name];
-      const same = ["stdout", "stderr", "exitCode"].every((k) => r.native[k] === r.js[k]);
-      if (same && !reason) continue;
-      if (!same && reason) {
+      const different = DIFFERENT[r.name];
+      const reason = different && different.modes.includes(r.mode) ? different.reason : null;
+      const differences =
+        r.mode === "sm"
+          ? compareSm(r.native, r.js)
+          : ["stdout", "stderr", "exitCode"]
+              .filter((k) => r.native[k] !== r.js[k])
+              .map((k) => `${k}, native:     ${JSON.stringify(r.native[k])}\n  ${k}, JavaScript: ${JSON.stringify(r.js[k])}`);
+      if (r.mode === "sm" && r.native.sml !== null) codes++;
+      if (differences.length === 0 && !reason) continue;
+      if (differences.length > 0 && reason) {
         console.log(`different, as expected (${reason}): ${r.file} -${r.mode}`);
         continue;
       }
       failures++;
-      if (same) {
+      if (differences.length === 0) {
         console.log(`FAIL ${r.file} -${r.mode}: the same output, but listed as different (${reason})`);
         continue;
       }
       console.log(`FAIL ${r.file} -${r.mode}:`);
-      for (const k of ["stdout", "stderr", "exitCode"]) {
-        if (r.native[k] !== r.js[k]) {
-          console.log(`  ${k}, native:     ${JSON.stringify(r.native[k])}`);
-          console.log(`  ${k}, JavaScript: ${JSON.stringify(r.js[k])}`);
-        }
-      }
+      for (const d of differences) console.log(`  ${d}`);
     }
     const slowest = [...results].sort((a, b) => b.time - a.time).slice(0, 5);
     console.log("slowest in JavaScript: " + slowest.map((r) => `${r.name} -${r.mode} ${(r.time / 1000).toFixed(1)} s`).join(", "));
     const programs = new Set(results.map((r) => r.file)).size;
     console.log(
-      `${programs} programs, ${results.length} runs: ${results.length - failures} as expected, ${failures} failed ` +
-        `(${((Date.now() - start) / 1000).toFixed(1)} s)`,
+      `${programs} programs, ${results.length} runs (-i, -s, and the stack machine code: ${codes} compiled): ` +
+        `${results.length - failures} as expected, ${failures} failed (${((Date.now() - start) / 1000).toFixed(1)} s)`,
     );
     process.exit(failures === 0 ? 0 : 1);
   });
@@ -172,8 +240,8 @@ if (isMainThread) {
   parentPort.on("message", (job) => {
     const native = runNative(workerData, job.source, job.input, job.mode);
     const t0 = performance.now();
-    const r = lama.run(job.source, job.input, job.mode);
-    const js = { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode };
+    const r = job.mode === "sm" ? lama.sm(job.source) : lama.run(job.source, job.input, job.mode);
+    const js = { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode, sm: r.sm };
     parentPort.postMessage({ name: job.name, file: job.file, mode: job.mode, native, js, time: performance.now() - t0 });
   });
 }

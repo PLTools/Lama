@@ -516,6 +516,22 @@ let show_prg p =
     p;
   Buffer.contents b
 
+(* The span of an instruction: "L:C-L:C", the line and the column where the expression starts and
+   where it ends (just after its last token) *)
+let show_span ((line, col), (line', col')) = Printf.sprintf "%d:%d-%d:%d" line col line' col'
+
+(* The program with the spans of the instructions (see compile_spans): each line of show_prg, followed
+   by a tab and the span if the instruction has one *)
+let show_prg_spans p =
+  let b = Buffer.create 512 in
+  List.iter
+    (fun (i, sp) ->
+      Buffer.add_string b (show insn i);
+      Option.iter (fun sp -> Buffer.add_string b ("\t" ^ show_span sp)) sp;
+      Buffer.add_string b "\n")
+    p;
+  Buffer.contents b
+
 (* Values *)
 type value = (string, value array) Value.t [@@deriving gt ~options:{ show }]
 
@@ -1160,6 +1176,8 @@ class env cmd imports =
     val decls = []
     val funinfo = new funinfo
     val line = None
+    (* the span of the innermost expression of the source being compiled, if any (see compile) *)
+    val span = (None : Loc.span option)
     val end_label = ""
     (* the numbers of the arguments of the functions defined in the unit, by their internal names *)
     val arities = M.empty
@@ -1211,6 +1229,8 @@ class env cmd imports =
       (lab, {<end_label = lab; label_index = label_index + 1>})
 
     method end_label = end_label
+    method span = span
+    method set_span span = {<span>}
     method nargs = scope.arg_index
     method nlocals = scope.nlocals
 
@@ -1423,8 +1443,11 @@ class env cmd imports =
       {<decls = (name, m, true) :: self#shadow_import name m
        ; scope = { scope with st = st' }>}
 
+    (* the body of a lambda is compiled with the span of the expression which makes it (that of
+       the lambda, of "eta" or of "lazy") *)
     method add_lambda (args : string list) (body : Expr.t) =
       let name' = lambda_name lam_index in
+      let body = match span with Some sp -> Expr.Located (sp, body) | None -> body in
       ( {<fundefs = add_fun fundefs (to_fundef name' args body scope.st)
          ; lam_index = lam_index + 1>}
           #register_fun name',
@@ -1568,7 +1591,7 @@ let rec mentions names = function
   | Expr.If (c, a, b) -> List.exists (mentions names) [ c; a; b ]
   | Expr.Case (e, bs, _, _) ->
       mentions names e || List.exists (fun (_, b) -> mentions names b) bs
-  | Expr.Ignore e | Expr.Lambda (_, e) -> mentions names e
+  | Expr.Ignore e | Expr.Lambda (_, e) | Expr.Located (_, e) -> mentions names e
   | Expr.Scope (ds, e) ->
       mentions names e
       || List.exists
@@ -1604,10 +1627,11 @@ let read_before_assigned ds e =
     | fs -> readers (List.map fst fs @ names)
   in
   (* a scope without definitions, such as the first part of a loop "for", does not change this *)
-  let rec sequence = function
+  let rec sequence e =
+    match Expr.strip e with
     | Expr.Seq (a, b) -> sequence a @ sequence b
     | Expr.Scope ([], e) -> sequence e
-    | e -> [ e ]
+    | _ -> [ e ]
   in
   let evaluated =
     List.filter_map
@@ -1617,10 +1641,22 @@ let read_before_assigned ds e =
       ds
     @ sequence e
   in
+  (* the variable that the expression assigns and the value, if it is "y := v" *)
+  let assigned e =
+    let assign e =
+      match Expr.strip e with
+      | Expr.Assign (r, v) -> (
+          match Expr.strip r with Expr.Ref y -> Some (y, v) | _ -> None)
+      | _ -> None
+    in
+    match Expr.strip e with Expr.Ignore e -> assign e | _ -> assign e
+  in
   let rec read x names = function
     | [] -> false
-    | (Expr.Assign (Expr.Ref y, v) | Expr.Ignore (Expr.Assign (Expr.Ref y, v))) :: _
-      when y = x && not (mentions names v) ->
+    | e :: _
+      when match assigned e with
+           | Some (y, v) -> y = x && not (mentions names v)
+           | None -> false ->
         false
     | e :: es -> mentions names e || read x names es
   in
@@ -1630,7 +1666,16 @@ let read_before_assigned ds e =
       | _ -> None)
     ds
 
-let compile cmd ((imports, _), p) =
+(* The stack machine code of the program, each instruction with the span of the innermost expression
+   of the source which it is compiled from (Expr.Located), if any: the code that the compiler emits
+   when it compiles an expression in Located and not in an inner one. The declarations and the code
+   of the top level outside its expressions (its prologue and epilogue) have none; the prologue and
+   the epilogue of a function have the span of its definition, or of the expression that makes it.
+   The code is the same as without the spans *)
+let compile_spans cmd ((imports, _), p) =
+  (* the instructions of the list is, with the span that env has: that of the innermost expression
+     being compiled *)
+  let emit env is = List.map (fun i -> (i, env#span)) is in
   let rec pattern env lfalse = function
     | Pattern.Wildcard -> (env, false, [ DROP ])
     | Pattern.Named (_, p) -> pattern env lfalse p
@@ -1735,7 +1780,7 @@ let compile cmd ((imports, _), p) =
     in
     (env, List.flatten code @ [ DROP ])
   and add_code (env, flag, s) l f s' =
-    (env, f, s @ (if flag then [ LABEL l ] else []) @ s')
+    (env, f, s @ (if flag then emit env [ LABEL l ] else []) @ s')
   and compile_list tail l env = function
     | [] -> (env, false, [])
     | [ e ] -> compile_expr tail l env e
@@ -1745,6 +1790,10 @@ let compile cmd ((imports, _), p) =
         let env, flag2, s2 = compile_list tail l env es in
         add_code (env, flag1, s1) les flag2 s2
   and[@ocaml.warning "-8"] compile_expr tail l env = function
+    | Expr.Located (sp, e) ->
+        let span = env#span in
+        let env, flag, code = compile_expr tail l (env#set_span (Some sp)) e in
+        (env#set_span span, flag, code)
     | Expr.Lambda (args, b) ->
         let env, lines =
           List.fold_left
@@ -1756,13 +1805,13 @@ let compile cmd ((imports, _), p) =
         let env, name = env#add_lambda args b in
         ( env#register_call name,
           false,
-          lines @ [ PROTO (name, env#current_function) ] )
+          emit env (lines @ [ PROTO (name, env#current_function) ]) )
     | Expr.Scope (ds, e) ->
         compile_scope env ds e (fun env e -> compile_expr tail l env e)
-    | Expr.Unit -> (env, false, [ CONST 0 ])
+    | Expr.Unit -> (env, false, emit env [ CONST 0 ])
     | Expr.Ignore s ->
         let ls, env = env#get_label in
-        add_code (compile_expr tail ls env s) ls false [ DROP ]
+        add_code (compile_expr tail ls env s) ls false (emit env [ DROP ])
     | Expr.ElemRef _ -> failwith "Should not happen: a reference out of the left side of an assignment"
     | Expr.Var x -> (
         let env, line = env#gen_line x in
@@ -1772,11 +1821,11 @@ let compile cmd ((imports, _), p) =
         | Value.Fun name ->
             ( env#register_call name,
               false,
-              line @ [ PROTO (name, env#current_function) ] )
-        | _ -> (env, false, line @ [ LD acc ]))
+              emit env (line @ [ PROTO (name, env#current_function) ]) )
+        | _ -> (env, false, emit env (line @ [ LD acc ])))
     | Expr.Ref _ -> failwith "Should not happen: a reference out of the left side of an assignment"
-    | Expr.Const n -> (env, false, [ CONST n ])
-    | Expr.String s -> (env, false, [ STRING s ])
+    | Expr.Const n -> (env, false, emit env [ CONST n ])
+    | Expr.String s -> (env, false, emit env [ STRING s ])
     (* "x = y" is the structural equality of the runtime, which no definition of the program can
        change: its compare is called as a builtin (Bcompare), not by the name compare, which a
        function of the program may have *)
@@ -1785,13 +1834,13 @@ let compile cmd ((imports, _), p) =
         add_code
           (compile_list false lop env [ x; y ])
           lop false
-          [ CALL (".compare", 2, false); CONST 0; BINOP "==" ]
+          (emit env [ CALL (".compare", 2, false); CONST 0; BINOP "==" ])
     | Expr.Binop (op, x, y) ->
         let lop, env = env#get_label in
-        add_code (compile_list false lop env [ x; y ]) lop false [ BINOP op ]
+        add_code (compile_list false lop env [ x; y ]) lop false (emit env [ BINOP op ])
     | Expr.Call (f, args) -> (
         let lcall, env = env#get_label in
-        match f with
+        match Expr.strip f with
         | Expr.Var name -> (
             let env, line = env#gen_line name in
             let env, acc = env#lookup name in
@@ -1808,37 +1857,37 @@ let compile cmd ((imports, _), p) =
                   add_code
                     (compile_list false lcall env args)
                     lcall false
-                    [ PCALLC (List.length args, tail) ]
+                    (emit env [ PCALLC (List.length args, tail) ])
                 in
-                (env, f, line @ (PPROTO (fname, env#current_function) :: code))
+                (env, f, emit env (line @ [ PPROTO (fname, env#current_function) ]) @ code)
             | _ ->
                 add_code
                   (compile_list false lcall env (f :: args))
                   lcall false
-                  [ CALLC (List.length args, tail) ])
+                  (emit env [ CALLC (List.length args, tail) ]))
         | _ ->
             add_code
               (compile_list false lcall env (f :: args))
               lcall false
-              [ CALLC (List.length args, tail) ])
+              (emit env [ CALLC (List.length args, tail) ]))
     | Expr.Array xs ->
         let lar, env = env#get_label in
         add_code
           (compile_list false lar env xs)
           lar false
-          [ CALL (".array", List.length xs, tail) ]
+          (emit env [ CALL (".array", List.length xs, tail) ])
     | Expr.Sexp (t, xs) ->
         let lsexp, env = env#get_label in
         add_code
           (compile_list false lsexp env xs)
           lsexp false
-          [ SEXP (t, List.length xs) ]
+          (emit env [ SEXP (t, List.length xs) ])
     | Expr.Elem (a, i) ->
         let lelem, env = env#get_label in
         add_code
           (compile_list false lelem env [ a; i ])
           lelem false
-          [ ELEM (* CALL (".elem", 2, tail) *) ]
+          (emit env [ ELEM (* CALL (".elem", 2, tail) *) ])
     | Expr.Assign (x, e) -> compile_assign l env env#names_level x e
     | Expr.Skip -> (env, false, [])
     | Expr.Seq (s1, s2) -> compile_list tail l env [ s1; s2 ]
@@ -1855,9 +1904,8 @@ let compile cmd ((imports, _), p) =
         let env = env#set_in_loop in_loop in
         ( env,
           false,
-          [ JMP cond; FLABEL loop ] @ s @ [ LABEL cond ] @ se
-          @ (if fe then [ LABEL lexp ] else [])
-          @ [ CJMP ("nz", loop) ] )
+          emit env [ JMP cond; FLABEL loop ] @ s @ emit env [ LABEL cond ] @ se
+          @ emit env ((if fe then [ LABEL lexp ] else []) @ [ CJMP ("nz", loop) ]) )
     | Expr.DoWhile (s, c) ->
         let lexp, env = env#get_label in
         let loop, env = env#get_label in
@@ -1869,11 +1917,10 @@ let compile cmd ((imports, _), p) =
         let env = env#set_in_loop in_loop in
         ( env,
           false,
-          [ LABEL loop ] @ body
-          @ (if flag then [ LABEL check ] else [])
+          emit env [ LABEL loop ] @ body
+          @ emit env (if flag then [ LABEL check ] else [])
           @ se
-          @ (if fe then [ LABEL lexp ] else [])
-          @ [ CJMP ("nz", loop) ] )
+          @ emit env ((if fe then [ LABEL lexp ] else []) @ [ CJMP ("nz", loop) ]) )
     | Expr.Leave -> (env, false, [])
     | Expr.Case (e, brs, loc, atr) ->
         compile_case l env e brs loc atr (fun env s -> compile_expr tail l env s)
@@ -1891,12 +1938,11 @@ let compile cmd ((imports, _), p) =
     ( env,
       true,
       se
-      @ (if fe then [ LABEL le ] else [])
-      @ [ CJMP ("z", l2) ]
+      @ emit env ((if fe then [ LABEL le ] else []) @ [ CJMP ("z", l2) ])
       @ s1
-      @ (if flag1 then [] else [ JMP l ])
-      @ [ LABEL l2 ] @ s2
-      @ if flag2 then [] else [ JMP l ] )
+      @ emit env ((if flag1 then [] else [ JMP l ]) @ [ LABEL l2 ])
+      @ s2
+      @ emit env (if flag2 then [] else [ JMP l ]) )
   (* "case e of brs esac", the bodies of the branches compiled by branch *)
   and compile_case l env e brs loc atr branch =
     let n = List.length brs - 1 in
@@ -1924,10 +1970,12 @@ let compile cmd ((imports, _), p) =
             ( env,
               Some lfalse,
               i + 1,
-              ((match lab with
-               | None -> [ SLABEL blab ]
-               | Some l -> [ SLABEL blab; LABEL l; DUP ])
-              @ pcode @ bindcode @ scode @ jmp @ [ SLABEL elab ])
+              (emit env
+                 ((match lab with
+                  | None -> [ SLABEL blab ]
+                  | Some l -> [ SLABEL blab; LABEL l; DUP ])
+                 @ pcode @ bindcode)
+              @ scode @ emit env (jmp @ [ SLABEL elab ]))
               :: code,
               lfalse',
               max used' env#used )
@@ -1938,13 +1986,13 @@ let compile cmd ((imports, _), p) =
     ( env,
       true,
       se
-      @ (if fe then [ LABEL lexp ] else [])
-      @ [ DUP ]
+      @ emit env ((if fe then [ LABEL lexp ] else []) @ [ DUP ])
       @ (List.flatten @@ List.rev code)
-      @ [ JMP l ]
-      @
-      if fail then [ LABEL lfail; FAIL (loc, atr != Expr.Void); JMP l ]
-      else [] )
+      @ emit env
+          ([ JMP l ]
+          @
+          if fail then [ LABEL lfail; FAIL (loc, atr != Expr.Void); JMP l ]
+          else []) )
   (* a scope with the definitions ds and the body e, compiled by body *)
   and compile_scope env ds e body =
     let blab, env = env#get_label in
@@ -1959,9 +2007,14 @@ let compile cmd ((imports, _), p) =
               (env#add_fun_name name m, e, (name, args, m, b) :: funs)
           | name, (m, `Variable None) -> (env#add_name name m Mut, e, funs)
           | name, (m, `Variable (Some v)) ->
-              ( env#add_name name m Mut,
-                Expr.Seq (Expr.Ignore (Expr.Assign (Expr.Ref name, v)), e),
-                funs ))
+              (* the store of the initial value is that of the definition "name = v", whose span the
+                 value has (see Language.Definition) *)
+              let init =
+                match v with
+                | Expr.Located (sp, v) -> Expr.Located (sp, Expr.Ignore (Expr.Assign (Expr.Ref name, v)))
+                | v -> Expr.Ignore (Expr.Assign (Expr.Ref name, v))
+              in
+              (env#add_name name m Mut, Expr.Seq (init, e), funs))
         (env, e, []) (List.rev ds)
     in
     (* the interpreters do not link other units: an external name has no definition there. This is
@@ -1998,7 +2051,7 @@ let compile cmd ((imports, _), p) =
       else (env, [])
     in
     let env, flag, code = body env e in
-    (env#pop_scope, flag, [ SLABEL blab ] @ zero @ code @ [ SLABEL elab ])
+    (env#pop_scope, flag, emit env ([ SLABEL blab ] @ zero) @ code @ emit env [ SLABEL elab ])
   (* The assignment of e to the reference x, in the scope of the level level. The left side is
      evaluated first, up to the reference it designates (the condition of "if", the scrutinee and
      the branch of "case", the expressions before the last one of a sequence, the array and the
@@ -2021,7 +2074,7 @@ let compile cmd ((imports, _), p) =
         (* the line of the assignment is before the code of the value, whose identifiers on the same
            line give no line of their own *)
         let env, flag, rhs = compile_rhs lassn env in
-        add_code (env, flag, line @ rhs) lassn false [ ST acc ]
+        add_code (env, flag, emit env line @ rhs) lassn false (emit env [ ST acc ])
     | Expr.ElemRef (a, i) ->
         let lassn, env = env#get_label in
         let la, env = env#get_label in
@@ -2032,12 +2085,11 @@ let compile cmd ((imports, _), p) =
         ( env,
           false,
           sa
-          @ (if fa then [ LABEL la ] else [])
+          @ emit env (if fa then [ LABEL la ] else [])
           @ si
-          @ (if fi then [ LABEL li ] else [])
+          @ emit env (if fi then [ LABEL li ] else [])
           @ se
-          @ (if fe then [ LABEL lassn ] else [])
-          @ [ STA ] )
+          @ emit env ((if fe then [ LABEL lassn ] else []) @ [ STA ]) )
     | Expr.Seq (s1, s2) ->
         let ls, env = env#get_label in
         let env, flag1, s1 = compile_expr false ls env s1 in
@@ -2050,6 +2102,8 @@ let compile cmd ((imports, _), p) =
     | Expr.Case (s, brs, loc, atr) ->
         compile_case l env s brs loc atr (fun env s ->
             compile_assign l env level s e)
+    (* the store is the code of the assignment, not of the reference *)
+    | Expr.Located (_, x) -> compile_assign l env level x e
     | _ ->
         failwith
           (Printf.sprintf "Should not happen: not a reference on the left side of an assignment: %s"
@@ -2064,7 +2118,9 @@ let compile cmd ((imports, _), p) =
     (*Printf.eprintf "Lookup: %s\n%!" (try show(Value.designation) @@ snd (env#lookup "inner") with _ -> "no inner..."); *)
     let env = List.fold_left (fun env arg -> env#add_arg arg) env args in
     let lend, env = env#get_end_label in
-    let env, _, code = compile_expr true lend env stmt in
+    (* the prologue and the epilogue are the code of the definition *)
+    let span = Expr.span stmt in
+    let env, _, code = compile_expr true lend (env#set_span span) stmt in
     let env, funcode = compile_fundefs [] env in
     (*Printf.eprintf "Function: %s, closure: %s\n%!" name (show(list) (show(Value.designation)) env#closure);*)
     let env = env#register_closure name in
@@ -2072,14 +2128,16 @@ let compile cmd ((imports, _), p) =
     let captured = env#captured in
     let env, scopes = env#close_fun_scope in
     let scopes = List.map (fun (s : scope) -> { s with captured }) scopes in
+    let at is = List.map (fun i -> (i, span)) is in
     let code =
-      ([
-         LABEL name;
-         BEGIN (name, nargs, nlocals, closure, args, scopes);
-         SLABEL blab;
-       ]
+      (at
+         [
+           LABEL name;
+           BEGIN (name, nargs, nlocals, closure, args, scopes);
+           SLABEL blab;
+         ]
       @ code
-      @ [ LABEL lend; SLABEL elab; END ])
+      @ at [ LABEL lend; SLABEL elab; END ])
       :: funcode
     in
     (env, code)
@@ -2093,20 +2151,21 @@ let compile cmd ((imports, _), p) =
   let fix_closures env prg =
     let rec inner state = function
       | [] -> []
-      | BEGIN (f, na, l, c, a, s) :: tl ->
-          BEGIN
-            (f, na, l, (try env#get_fun_closure f with Not_found -> c), a, s)
+      | (BEGIN (f, na, l, c, a, s), sp) :: tl ->
+          ( BEGIN
+              (f, na, l, (try env#get_fun_closure f with Not_found -> c), a, s),
+            sp )
           :: inner state tl
-      | PROTO (f, c) :: tl ->
-          CLOSURE (f, env#get_closure (f, c)) :: inner state tl
-      | PPROTO (f, c) :: tl -> (
+      | (PROTO (f, c), sp) :: tl ->
+          (CLOSURE (f, env#get_closure (f, c)), sp) :: inner state tl
+      | (PPROTO (f, c), sp) :: tl -> (
           match env#get_closure (f, c) with
           | [] -> inner (Some f :: state) tl
-          | closure -> CLOSURE (f, closure) :: inner (None :: state) tl)
-      | PCALLC (n, tail) :: tl -> (
+          | closure -> (CLOSURE (f, closure), sp) :: inner (None :: state) tl)
+      | (PCALLC (n, tail), sp) :: tl -> (
           match state with
-          | None :: state' -> CALLC (n, tail) :: inner state' tl
-          | Some f :: state' -> CALL (f, n, tail) :: inner state' tl
+          | None :: state' -> (CALLC (n, tail), sp) :: inner state' tl
+          | Some f :: state' -> (CALL (f, n, tail), sp) :: inner state' tl
           | _ ->
               failwith
                 (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__))
@@ -2114,18 +2173,20 @@ let compile cmd ((imports, _), p) =
     in
     inner [] prg
   in
+  (* the declarations and the code of the top level outside its expressions have no span *)
+  let none is = List.map (fun i -> (i, None)) is in
   (* the warnings about the program are reported when it is compiled, or when an error stops it,
      in the order of the source (see Language.flush_warnings) *)
   Fun.protect ~finally:flush_warnings @@ fun () ->
   let env = new env cmd imports in
   let lend, env = env#get_label in
   let env, flag, code = compile_expr false lend env p in
-  let code = if flag then code @ [ LABEL lend ] else code in
+  let code = if flag then code @ none [ LABEL lend ] else code in
   let topname = cmd#topname in
   let env, prg =
     compile_fundefs
       [
-        [
+        none [
           LABEL topname;
           BEGIN
             ( topname,
@@ -2136,7 +2197,7 @@ let compile cmd ((imports, _), p) =
               [],
               env#scopes );
         ]
-        @ code @ [ END ];
+        @ code @ none [ END ];
       ]
       env
   in
@@ -2144,8 +2205,8 @@ let compile cmd ((imports, _), p) =
     match cmd#get_mode with `BC -> [] | _ -> [ PUBLIC (topname, true) ]
   in
   let prg =
-    List.map (fun i -> IMPORT i) imports
-    @ top_public @ env#get_decls @ List.flatten prg
+    none (List.map (fun i -> IMPORT i) imports @ top_public @ env#get_decls)
+    @ List.flatten prg
   in
   (*Printf.eprintf "Before propagating closures:\n";
     Printf.eprintf "%s\n%!" env#show_funinfo;
@@ -2160,3 +2221,6 @@ let compile cmd ((imports, _), p) =
   (* the interpreter of the source (-i) only checks the program *)
   if cmd#get_mode <> `Eval then cmd#dump_SM prg;
   prg
+
+(* The stack machine code of the program (see compile_spans) *)
+let compile cmd prog = List.map fst (compile_spans cmd prog)

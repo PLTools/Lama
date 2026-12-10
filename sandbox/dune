@@ -1,6 +1,7 @@
 ; The compiler compiled to JavaScript with js_of_ocaml, for the sandbox (see README.md): lamac.js is
 ; the driver (src/Driver.ml, as it is) with the frontend and the interpreters, which web/lama.js runs
-; as "lamac -i program.lama" or "lamac -s program.lama".
+; as "lamac -i program.lama" or "lamac -s program.lama", or to compile a program into the stack
+; machine code (Sandbox_sm.ml).
 ;
 ; It is built only where js_of_ocaml is installed (optional), and in the release profile, which
 ; compiles the whole program, as --wrap-with-fun needs:
@@ -16,6 +17,17 @@
  (modules Sandbox_process)
  (optional)
  (libraries js_of_ocaml)
+ (library_flags (-linkall)))
+
+; the stack machine code of a program, for the page (a run with task "sm"): linked after
+; Sandbox_process, and before the driver, which does not run then
+(library
+ (name sandbox_sm)
+ (modules Sandbox_sm)
+ (optional)
+ (flags
+  (:standard -rectypes))
+ (libraries js_of_ocaml sandbox_process liba)
  (library_flags (-linkall)))
 
 ; --effects=cps: the code in continuation-passing style, whose calls in tail position use no stack.
@@ -40,7 +52,7 @@
   (= %{profile} release))
  (flags
   (:standard -rectypes))
- (libraries sandbox_process liba host_js unix)
+ (libraries sandbox_process sandbox_sm liba host_js unix)
  (js_of_ocaml
   (flags
    (:standard
