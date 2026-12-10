@@ -4,17 +4,17 @@
 \chapter{Implementation-dependent Limitations}
 \label{sec:limitations}
 
-The following limitations are in effect for \textsc{x86-64} platform implementation and for the bytecode virtual machine:
+The following limitations\index{limitations} are in effect for \textsc{x86-64} platform implementation and for the bytecode virtual machine:
 
 \begin{itemize}
-\item the range of representable integers is \newline [-4611686018427387904..4611686018427387903] (63-bit signed in two-complement representation);
+\item the range of representable integers\index{integer!range} is \newline [-4611686018427387904..4611686018427387903] (63-bit signed in two-complement representation);
   the arithmetic operations wrap around: a result which does not fit into this range is taken modulo $2^{63}$, for example,
   \lstinline|4611686018427387903 + 1| is $-4611686018427387904$;
 \item an integer literal outside this range is a compile-time error; the literal 4611686018427387904 is out of range, so the minimal integer
   cannot be written as \lstinline|-4611686018427387904| and has to be computed, for example as \lstinline|-4611686018427387903 - 1|;
 \item the maximal length of array/string/number of S-expression parameters is 2305843009213693951 (61-bit unsigned integer); in practice
   it is further limited by the size of the heap;
-\item the depth of recursion is limited by the size of the stack of the process (see \texttt{ulimit -s}): a stack overflow is a run-time
+\item the depth of recursion is limited by the size of the stack of the process (see \texttt{ulimit -s}): a stack overflow\index{stack overflow} is a run-time
   failure ``\texttt{stack overflow}'' (see Chapter~\ref{sec:debugging});
 \item the heap can grow up to 64 GiB, or up to half of the limit of the address space of the process (see \texttt{ulimit -v}) if
   that is less; a program which needs more memory is terminated with the message

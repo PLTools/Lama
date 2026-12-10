@@ -83,14 +83,12 @@
 \definecolor{light-gray}{gray}{0.90}
 \newcommand{\graybox}[1]{\colorbox{light-gray}{#1}}
 
-\newcommand{\defterm}[1]{\textit{#1}}
-\newcommand{\nonterm}[1]{\textit{#1}}
+% \defterm, \nonterm, \nontermstyle, \descr, \stdref and the index
+\input{lama-xrefs}
 \newcommand{\term}[1]{\graybox{#1}}
 \newcommand{\token}[1]{\textsc{#1}}
 \newcommand{\alt}{\s\mid\s}
 \newcommand{\s}{\:\:}
-
-\newcommand{\descr}[2]{\smallskip{#1}\begin{itemize}[noitemsep,topsep=0pt]\item[]{#2}\end{itemize}}
 
 \lstdefinelanguage{abslama}{
 keywords={skip,if,then,else,elif,fi,while,do,od,for,fun,public,import,let,in,
@@ -218,5 +216,7 @@ language=lama
 
 \bibliographystyle{plainurl}
 \bibliography{lama-spec}
+
+\printindexintoc
 
 \end{document}

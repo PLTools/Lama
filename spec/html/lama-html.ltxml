@@ -10,8 +10,11 @@
 #   - renders \lama as text instead of a math-mode construction;
 #   - renders every \descr entry of the standard library as a definition list item with a stable
 #     anchor ("#fun-printf", "#infix-plus-plus", "#var-sysargs", ...) and a self-link;
-#   - gives the HTML page a title, a link to the PDF version, and the bibliography a place in the
-#     table of contents of the navigation bar.
+#   - makes the cross-references of lama-xrefs.tex: the links of the non-terminals of the grammars
+#     to their productions ("#nt-scopeExpression") and of the names of the standard library to
+#     their entries, without the .aux file of the PDF;
+#   - gives the HTML page a title, a link to the PDF version, and the bibliography and the index a
+#     place in the table of contents of the navigation bar.
 package LaTeXML::Package::Pool;
 use strict;
 use warnings;
@@ -76,6 +79,22 @@ DefPrimitive('\lama@html@setup', sub {
       Let('\lama@html@orig@' . $cs, '\\' . $cs, 'global');
       DefMacro('\\' . $cs . '{}', '\lama@html@xmtext{\lama@html@orig@' . $cs . '{#1}}',
         scope => 'global'); }
+
+    # The cross-references of lama-xrefs.tex.  Its \defterm{x} is a target with the id "nt-x"
+    # (see the "html" target of spec/Makefile for its id in a formula), its \nonterm{x} a link to
+    # it, and its \stdref{code} a link which lamaCrossRefs directs to the entry of the name.  The
+    # links which have no target are found there as well.  In a formula, \lama@html@xmtext above
+    # does what \lama@text does in the PDF.
+    DefMacro('\lama@text{}',  '#1', scope => 'global');
+    DefMacro('\lama@ntdef{}', '\hypertarget{nt-#1}{\nontermstyle{#1}}', scope => 'global');
+    DefMacro('\lama@ntuse{}', '\lama@html@ref{nt-#1}{\nontermstyle{#1}}', scope => 'global');
+    DefConstructor('\lama@html@ref Semiverbatim {}',
+      "<ltx:ref idref='#idref' class='lama-ntref'>#2</ltx:ref>",
+      properties => sub { (idref => CleanID(ToString($_[1]))); }, scope => 'global');
+    DefConstructor('\stdref{}', "<ltx:ref class='lama-stdref'>#1</ltx:ref>", scope => 'global');
+    # The index of LaTeXML is made by latexmlpost, and lamaBackmatterInTOC puts it in the table of
+    # contents.
+    DefMacro('\printindexintoc', '\printindex', scope => 'global');
 
     # \descr{head}{description}: an item of a definition list.  The head goes to \item[...]
     # through \lama@descr@head, as \item puts its label in a \def, where a "#" of the head
@@ -210,11 +229,83 @@ sub lamaDescrAnchors {
     $link->appendText($pilcrow); }
   return; }
 
-# The bibliography goes to the table of contents of the navigation bar (not to that of the PDF).
-sub lamaBibliographyInTOC {
+# The bibliography goes to the table of contents of the navigation bar (not to that of the PDF), and
+# so does the index (which is in that of the PDF).
+sub lamaBackmatterInTOC {
   my ($document, $root) = @_;
-  foreach my $bibliography ($document->findnodes('descendant::ltx:bibliography', $root)) {
-    $bibliography->setAttribute(inlist => 'toc') unless $bibliography->hasAttribute('inlist'); }
+  foreach my $node ($document->findnodes('descendant::ltx:bibliography | descendant::ltx:index', $root)) {
+    $node->setAttribute(inlist => 'toc') unless $node->hasAttribute('inlist'); }
+  return; }
+
+#======================================================================
+# Cross-references (lama-xrefs.tex)
+#======================================================================
+# A \nonterm{x} links to the \defterm{x}.  A \stdref links to the entry of the name in its text: of
+# the function or the variable ("fun-printf", "var-sysargs") if it starts with a small letter or
+# "_", of the unit (the section labelled "sec:std:<unit>" or "sec:<unit>", in lower case) if it
+# starts with a capital letter, and of the infix operator ("infix-at-at") otherwise.  A link
+# without a target is a warning, and its text is left without a link, as in the PDF.  This runs
+# after lamaDescrAnchors, which gives the entries their labels.
+sub lamaCrossRefs {
+  my ($document, $root) = @_;
+  my %ids    = map { ($_->getAttribute('xml:id') => 1) }
+    $document->findnodes('descendant::ltx:anchor[starts-with(@xml:id, "nt-")]', $root);
+  my %labels = map { ($_ => 1) } map { split(/\s+/, $_->getAttribute('labels')) }
+    $document->findnodes('descendant::*[@labels]', $root);
+  foreach my $ref ($document->findnodes(
+      'descendant::ltx:ref[contains(concat(" ", @class, " "), " lama-ntref ")]', $root)) {
+    my $id = $ref->getAttribute('idref');
+    next if $ids{$id};
+    Warn('expected', 'nonterminal', undef, 'Non-terminal `' . substr($id, 3) . "' undefined");
+    lamaUnlink($ref); }
+  foreach my $ref ($document->findnodes(
+      'descendant::ltx:ref[contains(concat(" ", @class, " "), " lama-stdref ")]', $root)) {
+    my $name = $ref->textContent;
+    $name =~ s/[\s\x{A0}]+//g;
+    my @targets;
+    if ($name =~ /^[a-z_]/) {
+      @targets = ("fun-$name", "var-$name"); }
+    elsif ($name =~ /^[A-Z]/) {
+      @targets = ('sec:std:' . lc($name), 'sec:' . lc($name)); }
+    elsif (my $base = lamaDescrBase("infix $name")) {
+      @targets = ($base); }
+    my ($target) = grep { $labels{"LABEL:$_"} } @targets;
+    if ($target) {
+      $ref->setAttribute(labelref => "LABEL:$target"); }
+    else {
+      Warn('expected', 'stdref', undef, "Library name `$name' undefined");
+      lamaUnlink($ref); } }
+  return; }
+
+# An entry of the index refers to the element around it which has an id; latexmlpost shows the
+# number of that element, which for an item of a list is "4th item", without its section.  An
+# entry in a list refers to the paragraph of the list instead, shown as its section.
+sub lamaIndexOutOfLists {
+  my ($document, $root) = @_;
+  foreach my $mark ($document->findnodes('descendant::ltx:indexmark[ancestor::ltx:item]', $root)) {
+    my ($list) = $document->findnodes('ancestor::ltx:item[last()]/parent::*', $mark);
+    my ($text) = $document->findnodes('preceding-sibling::*[1][self::ltx:p]', $list);
+    if ($text) {
+      $text->appendChild($mark); }
+    else {
+      $list->parentNode->insertBefore($mark, $list); } }
+  return; }
+
+# Replaces a link by a text with its style (LaTeXML has given the link the font and the class of
+# the text inside it).
+sub lamaUnlink {
+  my ($ref) = @_;
+  my $text = $ref->ownerDocument->createElementNS($ref->namespaceURI,
+    ($ref->prefix ? $ref->prefix . ':' : '') . 'text');
+  foreach my $attribute ($ref->attributes) {
+    next unless $attribute->isa('XML::LibXML::Attr');
+    my $name = $attribute->nodeName;
+    next if $name =~ /^(?:idref|labelref|href)$|:/;
+    my $value = $attribute->value;
+    $value = join(' ', grep { !/^lama-(?:nt|std)ref$/ } split(/\s+/, $value)) if $name eq 'class';
+    $text->setAttribute($name => $value) if $value ne ''; }
+  $text->appendChild($_) foreach $ref->childNodes;
+  $ref->replaceNode($text);
   return; }
 
 # A space at an end of a formula in a listing ("lazy$\;e$" of mathescape) is lost in MathML: the
@@ -251,7 +342,9 @@ sub lamaFrontMatter {
 Tag('ltx:document', afterClose => sub {
     lamaFrontMatter(@_);
     lamaDescrAnchors(@_);
-    lamaBibliographyInTOC(@_);
+    lamaCrossRefs(@_);
+    lamaIndexOutOfLists(@_);
+    lamaBackmatterInTOC(@_);
     lamaListingMathSpaces(@_); });
 
 1;

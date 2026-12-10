@@ -4,10 +4,10 @@
 \chapter{Standard Library}
 \label{sec:stdlib}
 
-The standard library is comprised of the runtime for the language and a set of pre-shipped units written in \lama itself.
+The standard library\index{standard library} is comprised of the runtime for the language and a set of pre-shipped units written in \lama itself.
 
 \section{Unit \texttt{Std}}
-\label{sec:std}
+\label{sec:std}\index{Std@\texttt{Std}}
 
 The unit "\lstinline|Std|" provides the interface for the runtime of the language. The implementation of
 entities, defined in "\lstinline|Std|", resides in the runtime itself. The import of "\lstinline|Std|"
@@ -19,8 +19,8 @@ The following declarations are accessible:
 
 \descr{\lstinline|fun lowercase (n)|}{Convert \lstinline|n|, treated as ASCII code, into the code of the same symbol in lower case.}
 
-\descr{\lstinline|fun assert (n, s, ...)|}{Asserts that \lstinline|n| is non-zero; otherwise raises \lstinline|failure| with
-  the error message made of the format string \lstinline|s| and the remaining arguments, as by \lstinline|printf|. Returns 0.
+\descr{\lstinline|fun assert (n, s, ...)|}{Asserts that \lstinline|n| is non-zero; otherwise raises \stdref{\lstinline|failure|} with
+  the error message made of the format string \lstinline|s| and the remaining arguments, as by \stdref{\lstinline|printf|}. Returns 0.
   A call without the format string is a compile-time error.}
 
 \descr{\lstinline|fun string (x)|}{Converts \lstinline|x| into its string representation: an integer in decimal notation, a string in double quotes
@@ -63,7 +63,7 @@ A position outside the range from 0 to the length of "\lstinline|subj|" is a run
 
 \descr{\lstinline|fun sprintf (fmt, ...)|}{Takes a format string (as per GNU C Library~\cite{GNUCLib}) and a variable number of arguments and
 returns a string, acquired via processing these arguments according to the format string. Note: if the format string refers to the arguments by
-their positions (for example, "\texttt{\%1\$d}"), integer arguments are truncated to 32 bits, as for \lstinline|printf|, \lstinline|fprintf| and \lstinline|failure|.}
+their positions (for example, "\texttt{\%1\$d}"), integer arguments are truncated to 32 bits, as for \stdref{\lstinline|printf|}, \stdref{\lstinline|fprintf|} and \stdref{\lstinline|failure|}.}
 
 \descr{\lstinline|fun substring (str, pos, len)|}{Takes a string, an integer position and length, and returns a substring of requested length of
   given string starting from given position. It is a run-time failure if \lstinline|pos| or \lstinline|len| is negative, or if the original string is shorter
@@ -74,10 +74,10 @@ their positions (for example, "\texttt{\%1\$d}"), integer arguments are truncate
 \descr{\lstinline|fun clone (value)|}{Performs a shallow cloning of the argument value.}
 
 \descr{\lstinline|fun hash (value)|}{Returns integer hash for the argument value; also works for cyclic data structures. The hash of an
-  S-expression takes the whole name of its constructor into account, by its hash (see \lstinline|tagHash|).}
+  S-expression takes the whole name of its constructor into account, by its hash (see \stdref{\lstinline|tagHash|}).}
 
 \descr{\lstinline|fun tagHash (s)|}{Returns the hash of a constructor name given as a string \lstinline|s|: a non-negative integer computed
-  from all the characters of \lstinline|s|, which \lstinline|hash| takes for an S-expression with this constructor. It depends on the name
+  from all the characters of \lstinline|s|, which \stdref{\lstinline|hash|} takes for an S-expression with this constructor. It depends on the name
   only, so it is the same in every run of a program.}
 
 \descr{\lstinline|fun compare (value1, value2)|}{Performs a structural deep comparison of two values. Determines a
@@ -91,7 +91,7 @@ their positions (for example, "\texttt{\%1\$d}"), integer arguments are truncate
   them (see Section~\ref{sec:scope_expressions}) are equal; the order of two closures which are not equal is unspecified
   (it may depend on the addresses of their code). May not work for cyclic data structures.}
 
-\descr{\lstinline|fun flatCompare (x, y)|}{Performs a shallow comparison of two values. The result is similar to that for \lstinline|compare|.}
+\descr{\lstinline|fun flatCompare (x, y)|}{Performs a shallow comparison of two values. The result is similar to that for \stdref{\lstinline|compare|}.}
 
 \descr{\lstinline|fun fst (value)|}{Returns the first subvalue for a given boxed value.}
 
@@ -105,13 +105,13 @@ their positions (for example, "\texttt{\%1\$d}"), integer arguments are truncate
 "\lstinline|0|" if end of standard input was encountered.}
 
 \descr{\lstinline|fun printf (fmt, ...)|}{Takes a format string (as per GNU C Library~\cite{GNUCLib}) and a variable number of arguments and
-prints these arguments on the standard output, according to the format string; returns 0. A call of \lstinline|printf|, \lstinline|sprintf|,
-\lstinline|fprintf| or \lstinline|failure| without the format string (and, for \lstinline|fprintf|, the file) is a compile-time error.}
+prints these arguments on the standard output, according to the format string; returns 0. A call of \lstinline|printf|, \stdref{\lstinline|sprintf|},
+\stdref{\lstinline|fprintf|} or \stdref{\lstinline|failure|} without the format string (and, for \lstinline|fprintf|, the file) is a compile-time error.}
 
 \descr{\lstinline|fun fopen (fname, mode)|}{Opens a file of given name in a given mode. Both arguments are strings, the return value is
 an external pointer to file structure. A file which can not be opened is a run-time failure.}
 
-\descr{\lstinline|fun fclose (file)|}{Closes a file and returns 0. The file argument should be that acquired by "\lstinline|fopen|" function.
+\descr{\lstinline|fun fclose (file)|}{Closes a file and returns 0. The file argument should be that acquired by "\stdref{\lstinline|fopen|}" function.
 The output which is still buffered is written at this point: an error in writing it (a full disk, for example) is a run-time failure.}
 
 \descr{\lstinline|fun fread (fname)|}{Reads a file content up to its end, whatever size the system reports for the file (a pipe has none,
@@ -123,15 +123,15 @@ is automatically created and closed within the call. Returns 0. A file which can
 
 \descr{\lstinline|fun fexists (fname)|}{Checks if a file exists (and can be opened for reading). The argument is the file name. Returns 1 or 0.}
 
-\descr{\lstinline|fun fprintf (file, fmt, ...)|}{Same as "\lstinline|printf|" (and returns 0 as well), but outputs to a given file. The file argument should be that acquired
-  by \lstinline|fopen| function.}
+\descr{\lstinline|fun fprintf (file, fmt, ...)|}{Same as "\stdref{\lstinline|printf|}" (and returns 0 as well), but outputs to a given file. The file argument should be that acquired
+  by \stdref{\lstinline|fopen|} function.}
 
 \descr{\lstinline|fun regexp (string)|}{Compiles a string representation of a regular expression (as per POSIX-Extended Regular Expressions syntax) into
   an internal representation. The return value is an external pointer to the internal representation.}
 
 \descr{\lstinline|fun regexpMatch (pattern, subj, pos)|}{Matches a string "\lstinline{subj}", starting from the position "\lstinline|pos|",
   against a pattern "\lstinline{pattern}". The pattern is an external pointer to a compiled representation, returned by the
-  function "\lstinline|regexp|". A match has to start exactly at the position "\lstinline|pos|". The return value is the number of matched
+  function "\stdref{\lstinline|regexp|}". A match has to start exactly at the position "\lstinline|pos|". The return value is the number of matched
   characters (of the longest match), or $-1$ if there is no match. A position outside the range from 0 to the length of "\lstinline{subj}" is a
   run-time failure.}
 
@@ -149,14 +149,14 @@ return value is either "\lstinline|0|" (if no environment variable with given na
 The seed is auto-initialised by current time at program start time.}
 
 \descr{\lstinline|fun time ()|}{Returns the reading of a monotonic clock in microseconds; the reading itself is meaningless, only the differences of
-  the readings are (see unit \lstinline|Timer|, Section~\ref{sec:timer}). On \textsc{x86-32} the reading wraps around within the range of integers,
+  the readings are (see unit \stdref{\lstinline|Timer|}, Section~\ref{sec:timer}). On \textsc{x86-32} the reading wraps around within the range of integers,
   so only the differences less than $2^{30}$ microseconds (about 17 minutes) are meaningful.}
 
 \descr{\lstinline|fun kindOf (x)|}{Returns the kind of a value: 0 for a string, 1 for an array, 2 for an S-expression, 3 for a closure and 4 for
   an integer.}
 
 \descr{\lstinline|fun compareTags (x, y)|}{Compares the tags of two S-expressions, ignoring their arguments: returns 0 if the tags are equal,
-  and a negative or a positive integer otherwise, in the order of the constructors in which \lstinline|compare| orders S-expressions. An
+  and a negative or a positive integer otherwise, in the order of the constructors in which \stdref{\lstinline|compare|} orders S-expressions. An
   argument which is not an S-expression is a run-time failure.}
 
 \descr{\lstinline|fun disableGC ()|}{Disables the garbage collector: while it is disabled, the heap grows instead of being collected. Returns 0.}
@@ -164,7 +164,7 @@ The seed is auto-initialised by current time at program start time.}
 \descr{\lstinline|fun enableGC ()|}{Enables the garbage collector again. Returns 0.}
 
 \section{Unit \texttt{Data}}
-\label{sec:data}
+\label{sec:data}\index{Data@\texttt{Data}}
 
 Generic data manipulation.
 
@@ -175,11 +175,11 @@ Generic data manipulation.
   is printed. The number $c$ of a closure is its element 0, the code (see Section~\ref{sec:expressions}), printed as a value: it is derived
   from the address of the code, but it is not always that address.}
 
-\descr{\lstinline|infix =?= at < (x, y)|}{A generic comparison operator similar to \lstinline|compare|, but capable of handling cyclic/shared data structures.}
+\descr{\lstinline|infix =?= at < (x, y)|}{A generic comparison operator similar to \stdref{\lstinline|compare|}, but capable of handling cyclic/shared data structures.}
 \descr{\lstinline|infix === at == (x, y)|}{A generic equality operator capable of handling cyclic/shared data structures.}
 
 \section{Unit \texttt{Timer}}
-\label{sec:timer}
+\label{sec:timer}\index{Timer@\texttt{Timer}}
 
 A simple timer.
 
@@ -187,7 +187,7 @@ A simple timer.
 \descr{\lstinline|fun toSeconds (n)|}{Converts an integer value, interpreted as microseconds, into a floating-point string.}
 
 \section{Unit \texttt{Random}}
-\label{sec:random}
+\label{sec:random}\index{Random@\texttt{Random}}
 
 Random data structures generation functions.
 
@@ -212,7 +212,7 @@ Random data structures generation functions.
 \end{lrbox}
 
 \descr{\lstinline|fun structure (n, nodeSpec, leaf)|}{Generates a random tree-shaped data structure of size \lstinline|n|: the size of a tree is
-split among the subtrees of its root (as by \lstinline|split|), and a tree of size 1 is a leaf, so that, for example, a tree of size \lstinline|n|
+split among the subtrees of its root (as by \stdref{\lstinline|split|}), and a tree of size 1 is a leaf, so that, for example, a tree of size \lstinline|n|
 with binary interior nodes has \lstinline|n| leaves. \lstinline|nodeSpec| is an array of pairs \lstinline|[$k$, $f_k$]|, where $k$ is a non-negative integer and $f_k$ is a function which takes an array of length $k$ as its argument. Each pair describes a generator of a certain kind of interior node with degree $k$; only the kinds whose degree does not exceed the size of a subtree are chosen for it. \lstinline|leaf| is a zero-argument function which generates the leaves of the tree. For example, the following code
 
 \usebox\strubox
@@ -220,7 +220,7 @@ with binary interior nodes has \lstinline|n| leaves. \lstinline|nodeSpec| is an 
 can be used to generate a random arithmetic expression with 100 leaves.}
 
 \section{Unit \texttt{Array}}
-\label{sec:array}
+\label{sec:array}\index{Array@\texttt{Array}}
 
 Array processing functions:
 
@@ -252,13 +252,13 @@ Array processing functions:
   "\lstinline|Some (v)|" otherwise, where "\lstinline|v|"~--- the first value to satisfy "\lstinline|f|".}
 
 \section{Unit \texttt{Collection}}
-\label{sec:collection}
+\label{sec:collection}\index{Collection@\texttt{Collection}}
 
 Four types of collections are provided: sets of ordered elements, maps of ordered keys to other values, memo
 tables and hash tables. Sets and maps are immutable AVL-trees, ordered by the comparison function given when an empty set or map is created
-(for example, the generic "\lstinline|compare|" function from the unit "\lstinline|Std|"). Memo tables are mutable maps, ordered by the comparison
-function given to "\lstinline|emptyCustomMemo|" ("\lstinline|compare|" for "\lstinline|emptyMemo|"). Hash tables are mutable arrays of buckets,
-which use the hash and the comparison functions given to "\lstinline|emptyHashTab|".
+(for example, the generic "\stdref{\lstinline|compare|}" function from the unit "\stdref{\lstinline|Std|}"). Memo tables are mutable maps, ordered by the comparison
+function given to "\stdref{\lstinline|emptyCustomMemo|}" ("\lstinline|compare|" for "\stdref{\lstinline|emptyMemo|}"). Hash tables are mutable arrays of buckets,
+which use the hash and the comparison functions given to "\stdref{\lstinline|emptyHashTab|}".
 
 \descr{\lstinline|fun internalOf (c)|}{Returns the internal representation of a collection (for debugging).}
 
@@ -287,7 +287,7 @@ restores a value which was previously bound to "\lstinline|k|".}
 
 \descr{\lstinline|fun bindings (m)|}{Returns all bindings for the map "\lstinline|m|" as a list of key-value pairs, in key-ascending order.}
 
-\descr{\lstinline|fun listMap (l, compare)|}{Converts a list of key-value pairs into a map. The second argument is a comparison function as per \lstinline|emptyMap|.}
+\descr{\lstinline|fun listMap (l, compare)|}{Converts a list of key-value pairs into a map. The second argument is a comparison function as per \stdref{\lstinline|emptyMap|}.}
 
 \descr{\lstinline|fun iterMap (f, m)|}{Iterates a function "\lstinline|f|" over the bindings of map "\lstinline|m|". The function takes one
   argument, a pair "\lstinline|[key, value]|". The bindings are enumerated in an ascending order.}
@@ -322,7 +322,7 @@ there is no such element and non-zero otherwise.}
 \descr{\lstinline|fun diff (a, b)|}{Returns a difference between sets "\lstinline|a|" and "\lstinline|b|" (a set of those elements
   of "\lstinline|a|" which are not in "\lstinline|b|") as a new set.}
 
-\descr{\lstinline|fun listSet (l, compare)|}{Converts a list into a set. The second argument is a comparison function as per \lstinline|emptySet|.}
+\descr{\lstinline|fun listSet (l, compare)|}{Converts a list into a set. The second argument is a comparison function as per \stdref{\lstinline|emptySet|}.}
 
 \descr{\lstinline|fun iterSet (f, s)|}{Applies a function "\lstinline|f|" to each element of the set "\lstinline|s|". The elements are
 enumerated in ascending order.}
@@ -335,7 +335,7 @@ elements are enumerated in an ascending order.}
 
 \subsection{Memoisation Tables}
 
-Memoisation tables can be used for \emph{hash-consing}~\cite{hashConsing}~--- a data transformation which converts structurally equal
+Memoisation tables can be used for \emph{hash-consing}\index{hash-consing}~\cite{hashConsing}~--- a data transformation which converts structurally equal
 data structures into physically equal. Memoisation tables are mutable; they do not work for cyclic data structures.
 
 \descr{\lstinline|fun emptyCustomMemo (p, c)|}{Creates an empty customised memo table; \lstinline|p| is a predicate to filter out certain data structures (returns true on
@@ -370,6 +370,7 @@ if no binding is found and "\lstinline|Some (v)|" otherwise, where "\lstinline|v
   The previous binding for "\lstinline|k|" (if any) is restored.}
 
 \section{Unit \texttt{Fun}}
+\label{sec:fun}\index{Fun@\texttt{Fun}}
 
 The unit defines some generic functional stuff:
 
@@ -399,7 +400,7 @@ The unit defines some generic functional stuff:
 }
 
 \section{Unit \texttt{Lazy}}
-\label{sec:std:lazy}
+\label{sec:std:lazy}\index{Lazy@\texttt{Lazy}}
 
 The unit provides primitives for lazy evaluation.
 
@@ -413,7 +414,7 @@ The unit provides primitives for lazy evaluation.
   run-time failure does, so the computation is never repeated.}
 
 \section{Unit \texttt{List}}
-\label{sec:std:list}
+\label{sec:std:list}\index{List@\texttt{List}}
 
 The unit provides some list-manipulation functions.
 
@@ -459,7 +460,7 @@ fresh list of images in the same order.}
 "\lstinline|f|" should return integers, treated as booleans.}
 
 \section{Unit \texttt{Buffer}}
-\label{sec:std:buffer}
+\label{sec:std:buffer}\index{Buffer@\texttt{Buffer}}
 
 Mutable buffers.
 
@@ -475,19 +476,20 @@ Mutable buffers.
 
 \descr{\lstinline|fun concatBuffer (buf, x)|}{Adds buffer \lstinline|x| to the end of buffer \lstinline|buf| and returns the updated buffer. The buffer \lstinline|buf| can be updated in-place.}
 
-\descr{\lstinline|infixl <+> before + (b1, b2)|}{Infix synonym for \lstinline|concatBuffer|.}
+\descr{\lstinline|infixl <+> before + (b1, b2)|}{Infix synonym for \stdref{\lstinline|concatBuffer|}.}
 
-\descr{\lstinline|infix <+ at <+> (b, x)|}{Infix synonym for \lstinline|addBuffer|.}
+\descr{\lstinline|infix <+ at <+> (b, x)|}{Infix synonym for \stdref{\lstinline|addBuffer|}.}
 
 \section{Unit \texttt{Matcher}}
+\label{sec:matcher}\index{Matcher@\texttt{Matcher}}
 
 The unit provides some primitives for matching strings against regular patterns. Matchers are immutable structures which store
 string buffers with current positions. Matchers are designed to be used as stream representation for
-parsers written using combinators of "\lstinline|Ostap|"; in particular, return values for "\lstinline|endOf|", "\lstinline|matchString|"
-and "\lstinline|matchRegexp|" respect the conventions for such parsers.
+parsers written using combinators of "\stdref{\lstinline|Ostap|}"; in particular, return values for "\lstinline|endOf|", "\stdref{\lstinline|matchString|}"
+and "\stdref{\lstinline|matchRegexp|}" respect the conventions for such parsers.
 
 \descr{\lstinline|fun createRegexp (r, name)|}{Creates an internal representation of regular expression; argument "\lstinline|r|" is a
-  string representation of regular expression (as per function "\lstinline|regexp|"), "\lstinline|name|"~--- a string name for
+  string representation of regular expression (as per function "\stdref{\lstinline|regexp|}"), "\lstinline|name|"~--- a string name for
 diagnostic purposes.}
 
 \descr{\lstinline|fun initMatcher (buf)|}{Takes a string argument and returns a fresh matcher.}
@@ -495,13 +497,13 @@ diagnostic purposes.}
 \descr{\lstinline|fun showMatcher (m)|}{Returns a printable representation for a matcher "\lstinline|m|" (for debugging purposes).}
 
 \descr{\lstinline|fun endOfMatcher (m)|}{Tests if the matcher "\lstinline|m|" reached the end of string. Return value represents parsing
-result as per "\lstinline|Ostap|".}
+result as per "\stdref{\lstinline|Ostap|}".}
 
 \descr{\lstinline|fun matchString (m, s)|}{Tests if a matcher "\lstinline|m|" at current position matches the string "\lstinline|s|".
-Return value represents parsing result as per "\lstinline|Ostap|".}
+Return value represents parsing result as per "\stdref{\lstinline|Ostap|}".}
 
 \descr{\lstinline|fun matchRegexp (m, r)|}{Tests if a matcher "\lstinline|m|" at current position matches the regular expression "\lstinline|r|", which
-  has to be constructed using the function "\lstinline|createRegexp|". Return value represents parsing result as per "\lstinline|Ostap|".}
+  has to be constructed using the function "\stdref{\lstinline|createRegexp|}". Return value represents parsing result as per "\stdref{\lstinline|Ostap|}".}
 
 \descr{\lstinline|fun getLine (m)|}{Gets a line number for the current position of matcher "\lstinline|m|".}
 
@@ -511,9 +513,9 @@ Lines and columns are numbered from 1, and a tab is one column, as in the positi
 Section~\ref{sec:driver:diagnostics}).
 
 \section{Unit \texttt{Ostap}}
-\label{sec:ostap}
+\label{sec:ostap}\index{Ostap@\texttt{Ostap}}
 
-Unit "\lstinline|Ostap|" implements monadic parser combinators in continuation-passing style with memoisation~\cite{MonPC,MemoParsing,Meerkat}.
+Unit "\lstinline|Ostap|" implements monadic parser combinators\index{parser combinators} in continuation-passing style with memoisation~\cite{MonPC,MemoParsing,Meerkat}.
 A parser is a function of the shape
 
 \begin{lstlisting}
@@ -532,7 +534,7 @@ The unit describes some primitive parsers and combinators which allow to constru
 
 \descr{\lstinline|fun memo (f)|}{Takes a parser "\lstinline|f|" and returns its memoised version. Needed for some parsers (for example, left-recursive ones).}
 
-\descr{\lstinline|fun token (x)|}{Takes a string or a representation of regular expression, returned by "\lstinline|createRegexp|" (see unit \texttt{Matcher}),
+\descr{\lstinline|fun token (x)|}{Takes a string or a representation of regular expression, returned by "\stdref{\lstinline|createRegexp|}" (see unit \stdref{\texttt{Matcher}}),
   and returns a parser which recognises exactly this string/regular expression; the value of the parser is the recognised string.}
 
 \descr{\lstinline|fun eof (k)|}{A parser which recognises the end of stream; its value is the empty string.}
@@ -547,14 +549,14 @@ The unit describes some primitive parsers and combinators which allow to constru
   "\lstinline|a|" is a regular parser,  "\lstinline|b|" is a \emph{function} which takes the result of parsing by "\lstinline|a|" and
 returns a parser (\emph{monadicity}).}
 
-\descr{\lstinline|infixr \| before !! (a, b)|}{Infix synonym for "\lstinline|alt|".}
+\descr{\lstinline|infixr \| before !! (a, b)|}{Infix synonym for "\stdref{\lstinline|alt|}".}
     
-\descr{\lstinline|infixr \|> after \| (a, b)|}{Infix synonym for "\lstinline|seq|".}
+\descr{\lstinline|infixr \|> after \| (a, b)|}{Infix synonym for "\stdref{\lstinline|seq|}".}
 
 \descr{\lstinline|infix @ at * (a, f)|}{An operation which attaches a semantics action "\lstinline|f|" to a parser "\lstinline|a|". Returns a
 parser which behaves exactly as "\lstinline|a|", but additionally applies "\lstinline|f|" to the result if the parsing is successful.}
 
-\descr{\lstinline|infix @@ at * (p, f)|}{The same as "\lstinline|@|" for a pair "\lstinline|p|" of a string (which is ignored) and a parser.
+\descr{\lstinline|infix @@ at * (p, f)|}{The same as "\stdref{\lstinline|@|}" for a pair "\lstinline|p|" of a string (which is ignored) and a parser.
   It is used in the expansion of syntax expressions (see Section~\ref{sec:syntax}).}
 
 \descr{\lstinline|fun lift (f)|}{Lifts "\lstinline|f|" into a function which ignores its argument.}
@@ -588,9 +590,9 @@ parser which behaves exactly as "\lstinline|a|", but additionally applies "\lsti
   at the furthest position reached, "\lstinline|line|", "\lstinline|col|"~--- this position. This function fails if the parsing is ambiguous, that is, if
   the parser delivers more than one value.}
 
-\descr{\lstinline|fun parseString (p, s)|}{Parses a string "\lstinline|s|" with a parser "\lstinline|p|". Returns the same as \lstinline|parse|.}
+\descr{\lstinline|fun parseString (p, s)|}{Parses a string "\lstinline|s|" with a parser "\lstinline|p|". Returns the same as \stdref{\lstinline|parse|}.}
 
-\descr{\lstinline|fun left (op, f)|, \lstinline|fun right (op, f)|}{Auxiliary functions which \lstinline|expr| uses to apply the semantic action
+\descr{\lstinline|fun left (op, f)|, \lstinline|fun right (op, f)|}{Auxiliary functions which \stdref{\lstinline|expr|} uses to apply the semantic action
   \lstinline|f| of a left- (resp. right-) associative infix operator \lstinline|op|.}
 
 \descr{\lstinline|fun observe (name, p)|}{Returns a parser which behaves as the parser \lstinline|p|, but first prints \lstinline|name| and the
@@ -628,7 +630,7 @@ parser which behaves exactly as "\lstinline|a|", but additionally applies "\lsti
 }
 
 \section{Unit \texttt{Queue}}
-\label{sec:std:queue}
+\label{sec:std:queue}\index{Queue@\texttt{Queue}}
 
 The unit provides a functional queue: the operations return new queues and do not change their arguments.
 
@@ -641,6 +643,7 @@ The unit provides a functional queue: the operations return new queues and do no
 \descr{\lstinline|fun dequeue (q)|}{Takes the value at the front of a queue "\lstinline|q|". Returns a pair "\lstinline|[q', x]|" of the new queue and the value; fails if the queue is empty.}
 
 \section{Unit \texttt{Ref}}
+\label{sec:ref}\index{Ref@\texttt{Ref}}
 
 The unit provides an emulation for first-class references.
 
@@ -651,7 +654,7 @@ The unit provides an emulation for first-class references.
 \descr{\lstinline|infix ::= before := (x, y)|}{Assigns a value "\lstinline|y|" to a cell designated by the "\lstinline|x|". Returns "\lstinline|y|".}
 
 \section{Unit \texttt{STM}}
-\label{sec:std:stm}
+\label{sec:std:stm}\index{STM@\texttt{STM}}
 
 The unit provides a state monad. A \emph{state transformer} is a function which takes a state and returns a pair "\lstinline|[s, v]|" of a new state
 "\lstinline|s|" and a value "\lstinline|v|".
