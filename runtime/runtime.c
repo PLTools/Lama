@@ -188,23 +188,33 @@ intptr_t Ls__Infix_62 (void *p, void *q) {
   return BOX(UNBOX(p) > UNBOX(q));
 }
 
+// The arithmetic on integers wraps around (see "Implementation-dependent Limitations" in the
+// specification). An overflow of a signed C integer is undefined behaviour, so "+", "-" and "*"
+// compute on unsigned words, which wrap around modulo 2^WORD_SIZE, and BOX keeps the low bits of the
+// result, as the native code does: the result is the same as that of the signed operation, taken
+// modulo 2^(WORD_SIZE - 1). "/" and "%" need not: their operands have WORD_SIZE - 1 bits, so the
+// quotient fits into a word
+#define UNBOX_UNSIGNED(x) ((uintptr_t)UNBOX(x))
+
 // Functional synonym for built-in operator "+";
 intptr_t Ls__Infix_43 (void *p, void *q) {
   ASSERT_UNBOXED("captured +:1", p);
   ASSERT_UNBOXED("captured +:2", q);
 
-  return BOX(UNBOX(p) + UNBOX(q));
+  return BOX(UNBOX_UNSIGNED(p) + UNBOX_UNSIGNED(q));
 }
 
 // Functional synonym for built-in operator "-";
 intptr_t Ls__Infix_45 (void *p, void *q) {
   if (UNBOXED(p)) {
     ASSERT_UNBOXED("captured -:2", q);
-    return BOX(UNBOX(p) - UNBOX(q));
+    return BOX(UNBOX_UNSIGNED(p) - UNBOX_UNSIGNED(q));
   }
 
+  // the difference of two pointers into different objects is undefined in C, that of two addresses
+  // is not
   ASSERT_BOXED("captured -:2", q);
-  return BOX((char *)p - (char *)q);
+  return BOX((uintptr_t)p - (uintptr_t)q);
 }
 
 // Functional synonym for built-in operator "*";
@@ -212,7 +222,7 @@ intptr_t Ls__Infix_42 (void *p, void *q) {
   ASSERT_UNBOXED("captured *:1", p);
   ASSERT_UNBOXED("captured *:2", q);
 
-  return BOX(UNBOX(p) * UNBOX(q));
+  return BOX(UNBOX_UNSIGNED(p) * UNBOX_UNSIGNED(q));
 }
 
 // Functional synonym for built-in operator "/";
@@ -1505,6 +1515,15 @@ extern intptr_t Bfprintf (FILE *f, char *s, ...) {
     return BOX(0);
 }
 
+// A failure of a function of files on the file fname: closes the file f, unless it is NULL, and
+// reports the error of the C library, whose errno fclose may change
+_Noreturn static void file_failure (const char *fun, const char *fname, FILE *f) {
+  int err = errno;
+
+  if (f) fclose(f);
+  failure("%s (\"%s\"): %s\n", fun, fname, strerror(err));
+}
+
 extern FILE *Lfopen (char *f, char *m) {
   FILE *h;
 
@@ -1521,7 +1540,8 @@ extern FILE *Lfopen (char *f, char *m) {
 extern intptr_t Lfclose (FILE *f) {
   ASSERT_BOXED("fclose", f);
 
-  fclose(f);
+  // the output of fprintf, which the stream buffers, is written here, and that can fail (ENOSPC)
+  if (fclose(f) != 0) failure("fclose (...): %s\n", strerror(errno));
 
   return BOX(0);
 }
@@ -1556,51 +1576,67 @@ extern void *LreadLine () {
 }
 
 extern void *Lfread (char *fname) {
-  FILE *f;
+  FILE  *f;
+  char  *buf = NULL, *s;
+  size_t n = 0, cap = 0;
 
   ASSERT_STRING("fread", fname);
 
-  f = fopen(fname, "r");
+  if (!(f = fopen(fname, "r"))) file_failure("fread", fname, NULL);
 
-  if (f && fseek(f, 0l, SEEK_END) >= 0) {
-    long size = ftell(f);
+  // The file is read up to its end, into a buffer: the size that fseek and ftell give is not that
+  // of the contents for a file of /proc or /sys, there is none for a pipe, and for a directory,
+  // which fopen opens but which cannot be read (EISDIR), it is anything (LONG_MAX on ext4)
+  do {
+    if (n == cap) {
+      char *b = realloc(buf, cap = cap ? 2 * cap : BUFSIZ);
 
-    if (size < 0) failure("fread (\"%s\"): %s\n", fname, strerror(errno));
-
-    PRE_GC();
-
-    push_extra_root((void **)&fname);
-    void *s = ((data *)alloc_string((uintptr_t)size))->contents;
-    pop_extra_root((void **)&fname);
-
-    POST_GC();
-
-    rewind(f);
-
-    if (fread(s, 1, size, f) == (size_t)size) {
-      fclose(f);
-      return s;
+      if (!b) {
+        free(buf);
+        fclose(f);
+        failure("fread (\"%s\"): out of memory\n", fname);
+      }
+      buf = b;
     }
+    n += fread(buf + n, 1, cap - n, f);
+  } while (!feof(f) && !ferror(f));
+
+  if (ferror(f)) {
+    int err = errno;
+
+    free(buf);
+    errno = err;
+    file_failure("fread", fname, f);
   }
 
-  failure("fread (\"%s\"): %s\n", fname, strerror(errno));
+  fclose(f);
+
+  // the buffer is not in the heap: no pointer to the heap is live across the allocation
+  PRE_GC();
+
+  s = ((data *)alloc_string((uintptr_t)n))->contents;
+
+  POST_GC();
+
+  memcpy(s, buf, n);
+  free(buf);
+
+  return s;
 }
 
 extern intptr_t Lfwrite (char *fname, char *contents) {
-  FILE *f;
+  FILE     *f;
+  uintptr_t n;
 
   ASSERT_STRING("fwrite:1", fname);
   ASSERT_STRING("fwrite:2", contents);
 
-  f = fopen(fname, "w");
+  n = LEN(TO_DATA(contents)->data_header);
 
-  uintptr_t n = LEN(TO_DATA(contents)->data_header);
-
-  if (f && fwrite(contents, 1, n, f) == n) {
-    fclose(f);
-  } else {
-    failure("fwrite (\"%s\"): %s\n", fname, strerror(errno));
-  }
+  if (!(f = fopen(fname, "w"))) file_failure("fwrite", fname, NULL);
+  if (fwrite(contents, 1, n, f) != n) file_failure("fwrite", fname, f);
+  // the stream buffers the contents, and fclose writes them: that can fail too (ENOSPC)
+  if (fclose(f) != 0) file_failure("fwrite", fname, NULL);
 
   return BOX(0);
 }
@@ -1695,7 +1731,9 @@ extern intptr_t Ltime () {
 
   clock_gettime(CLOCK_MONOTONIC_RAW, &t);
 
-  return BOX(t.tv_sec * 1000000 + t.tv_nsec / 1000);
+  // on x86-32 the microseconds overflow a word after about 36 minutes: they are computed on unsigned
+  // words, which wrap around, as integers do (see UNBOX_UNSIGNED)
+  return BOX((uintptr_t)t.tv_sec * 1000000u + (uintptr_t)t.tv_nsec / 1000u);
 }
 
 // The entries of the closures of the runtime functions that take their arguments as an array (as
