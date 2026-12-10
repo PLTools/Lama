@@ -30,3 +30,9 @@ literal outside the range is a compile-time error (whatever its sign: the minima
 and has to be computed, for example as \lstinline|-1073741823 - 1|), only the first 5 characters of an S-expression constructor name
 are taken into account, and the heap can grow up to 1 GiB. These limits are those of the native code: the interpreter and bytecode modes
 run the same code for every target (see Chapter~\ref{sec:driver}), with the limits of \textsc{x86-64}. The legacy runtime library (option "\texttt{-m32-legacy}") has its own heap limits.
+
+The compiler itself is limited by the size of the stack of its process too: it parses a sequence (of expressions separated by
+``\lstinline|;|'', of the elements of a list or an array, or of the operands of an infix operator) with a recursion whose depth grows
+with its length. With the usual stack of 8 MiB on \textsc{GNU/Linux}, it compiles about a thousand expressions in a row, or a few
+thousand elements of a list literal; a longer sequence is reported as ``\texttt{Internal compiler error:\ Stack overflow}'' with the
+exit code 2, or the compiler is killed by a signal. A larger stack (for example, \texttt{ulimit -s unlimited}) lifts the limit.
