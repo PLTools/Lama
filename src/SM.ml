@@ -18,13 +18,17 @@ type scope = {
    can (an identifier starts with a letter), so that they never clash with the names of the program:
    - main_name, the top-level code of a program; the native code names it main, the entry point;
    - "_<f>_<k>", a function f defined in a local scope, k being the number of the scope, unique in
-     the unit: functions of different scopes may have the same name;
+     the unit: functions of different scopes may have the same name; the messages name it f, as in
+     the source (Subst);
    - "_lambda<n>", the lambda number n in the unit; with no "_" before the number, so that it is
      not the name of a function "lambda" of the local scope number n.
    The top-level code of a unit is "Init<unit>" (see Options.topname), exported to the other units:
    a name in a program, which starts with a lowercase letter, can not be that either *)
 let main_name = "_main"
-let scoped i s = "_" ^ s ^ "_" ^ string_of_int i
+let scoped i s =
+  let name = "_" ^ s ^ "_" ^ string_of_int i in
+  Subst.attach name (Subst.subst s);
+  name
 let lambda_name n = "_lambda" ^ string_of_int n
 let show_scope = show scope
 
@@ -106,14 +110,24 @@ type insn =
 (* The type for the stack machine program *)
 type prg = insn list [@@deriving gt ~options:{ show }]
 
-(* The numbers of the arguments of the functions of the runtime, as its interface (Std.i) gives them
-   (not for the variadic ones), by their names. A function of the runtime has no prologue that
-   checks the number of the arguments of a call, as a function of Lama has: a closure of one is made
-   with an entry that checks it (see X86_64.closure_stubs; the VM has its own, op_ffi_closure_call) *)
+(* The variadic functions of the standard library, which the runtime implements (runtime/printf.S,
+   virtual_machine/ffi.c), with the number of the arguments they take before the variadic ones *)
+let vararg_functions =
+  [ ("printf", 1); ("fprintf", 2); ("sprintf", 1); ("failure", 1); ("assert", 2) ]
+
+(* The numbers of the arguments of the functions of the runtime, by their names: exactly the number
+   its interface (Std.i) gives, or at least the number of the arguments before the variadic ones of a
+   variadic function. A function of the runtime has no prologue that checks the number of the
+   arguments of a call, as a function of Lama has: a closure of one is made with an entry that checks
+   it (see X86_64.closure_stubs; the VM has its own, op_ffi_closure_call) *)
 let runtime_arities cmd =
   List.filter_map
-    (function `Fun (name, Some n) -> Some (name, n) | _ -> None)
-    (snd (Interface.find "Std" cmd#get_include_paths))
+    (function
+      | `Fun (name, Some n) -> Some (name, `Exactly n)
+      | `Fun (name, None) ->
+          Option.map (fun n -> (name, `At_least n)) (List.assoc_opt name vararg_functions)
+      | _ -> None)
+    (snd (Interface.find "Std" (cmd#get_search_path "Std")))
 
 module ByteCode = struct
   module M = Map.Make (String)
@@ -853,17 +867,12 @@ let run ~file p =
    stack machine
 *)
 
-(* The variadic functions of the standard library, which the runtime implements (runtime/printf.S,
-   virtual_machine/ffi.c), with the number of the arguments they take before the variadic ones *)
-let vararg_functions =
-  [ ("printf", 1); ("fprintf", 2); ("sprintf", 1); ("failure", 1); ("assert", 2) ]
-
 (* A call of a variadic function f with fewer arguments would read arguments that are not there *)
 let check_vararg_call ~loc f nargs =
   match List.assoc_opt f vararg_functions with
   | Some n when nargs < n ->
       report_error ~loc
-        (Printf.sprintf "function \"%s\" expects at least %d argument%s, %d given" f n
+        (Printf.sprintf "function \"%s\" expects at least %d argument%s, %d given" (Subst.subst f) n
            (if n = 1 then "" else "s")
            nargs)
   | _ -> ()
@@ -1131,11 +1140,10 @@ class env cmd imports =
       match fundefs with Top _ -> cmd#topname | Item (fd, _, _) -> fd.name
 
     method private import_imports =
-      let paths = cmd#get_include_paths in
       let env =
         List.fold_left
           (fun env import ->
-            let _, intfs = Interface.find import paths in
+            let _, intfs = Interface.find import (cmd#get_search_path import) in
             List.fold_left
               (fun env -> function
                 | `Variable name -> env#add_name name `Extern Mut
@@ -2043,6 +2051,9 @@ let compile cmd ((imports, _), p) =
     in
     inner [] prg
   in
+  (* the warnings about the program are reported when it is compiled, or when an error stops it,
+     in the order of the source (see Language.flush_warnings) *)
+  Fun.protect ~finally:flush_warnings @@ fun () ->
   let env = new env cmd imports in
   let lend, env = env#get_label in
   let env, flag, code = compile_expr false lend env p in

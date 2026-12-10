@@ -45,8 +45,13 @@ The `-I` paths are searched in the order of the options; the first path that has
 You can also add directories to the list of searched paths for imported modules:
 
 ```bash
-./lama.exe -I stdlib/ -I lib/ Main
+./lama.exe -I lib/ -I stdlib/ Main
 ```
+
+`lamac` searches the paths given with its `-I` before its runtime directory, which holds the
+standard library: give the directory of the standard library last, as here, for the VM to take
+the units in the same order (a unit of the program may have the name of one of the standard
+library).
 
 Program arguments are passed after the unit name or `.bc` path:
 

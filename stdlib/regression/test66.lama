@@ -27,7 +27,7 @@ case matchRegexp (initMatcher ("aaab"), createRegexp ("a+", "as")) of
   Succ (s, _) -> write (compare (s, "aaa"))
 esac;
 case matchString (initMatcher ("ab"), "c") of
-  Fail (msg, _, _) -> write (compare (msg, """c"" expected at"))
+  Fail (msg, _, _) -> write (compare (msg, """c"" expected"))
 esac;
 case lookupMemo (emptyMemo (), [1, 2]) of
   [a, b] -> write (a + b)

@@ -118,28 +118,28 @@ A program with all the functions that "syntax" and "lazy" call:
   $ targets implicit_own
   [-b, vm]
   exit 0
+  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   stderr: Warning: "syntax" calls the variable "alt" of the program, not the function of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "infix @@" of the program, not that of unit Ostap at implicit_own.lama:11:9
-  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   exit 0
   stdout: 3
   stdout: 10
   [x32]
   exit 0
+  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   stderr: Warning: "syntax" calls the variable "alt" of the program, not the function of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "infix @@" of the program, not that of unit Ostap at implicit_own.lama:11:9
-  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   exit 0
   stdout: 3
   stdout: 10
   [x32-legacy]
   exit 0
+  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   stderr: Warning: "syntax" calls the variable "alt" of the program, not the function of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "infix @@" of the program, not that of unit Ostap at implicit_own.lama:11:9
-  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   exit 0
   stdout: 3
   stdout: 10

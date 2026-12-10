@@ -75,35 +75,35 @@ and "lazy" call, the operator @@ too, so it runs in every mode:
   $ modes implicit_own
   [x64]
   exit 0
+  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   stderr: Warning: "syntax" calls the variable "alt" of the program, not the function of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "infix @@" of the program, not that of unit Ostap at implicit_own.lama:11:9
-  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   exit 0
   stdout: 3
   stdout: 10
   [-b]
   exit 0
+  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   stderr: Warning: "syntax" calls the variable "alt" of the program, not the function of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "infix @@" of the program, not that of unit Ostap at implicit_own.lama:11:9
-  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   [-s]
   exit 0
   stdout: 3
   stdout: 10
+  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   stderr: Warning: "syntax" calls the variable "alt" of the program, not the function of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "infix @@" of the program, not that of unit Ostap at implicit_own.lama:11:9
-  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   [-i]
   exit 0
   stdout: 3
   stdout: 10
+  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
   stderr: Warning: "syntax" calls the variable "alt" of the program, not the function of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at implicit_own.lama:11:9
   stderr: Warning: "syntax" calls the function "infix @@" of the program, not that of unit Ostap at implicit_own.lama:11:9
-  stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at implicit_own.lama:9:3
 
 An argument of a function and the names that a syntax expression binds are visible in the rest of
 it, where it calls the combinators:
@@ -117,9 +117,9 @@ it, where it calls the combinators:
   > EOF
   $ streams lamac -c bound.lama
   exit 0
-  stderr: Warning: "syntax" calls the variable "rep" of the program, not the function of unit Ostap at bound.lama:5:9
-  stderr: Warning: "syntax" calls the variable "seq" of the program, not the function of unit Ostap at bound.lama:4:9
   stderr: Warning: "syntax" calls the variable "alt" of the program, not the function of unit Ostap at bound.lama:2:25
+  stderr: Warning: "syntax" calls the variable "seq" of the program, not the function of unit Ostap at bound.lama:4:9
+  stderr: Warning: "syntax" calls the variable "rep" of the program, not the function of unit Ostap at bound.lama:5:9
 
 A definition in the unit Lazy itself (Lazy.lama) at the top level is the function makeLazy of Lazy
 for "lazy": no warning there; a local one is not:

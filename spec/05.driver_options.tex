@@ -102,10 +102,11 @@ A unit is named after its source file: "\lstinline|import U|" refers to the unit
 its interface "\texttt{U.i}" and to its object file "\texttt{U.o}" (in the native modes) or bytecode file "\texttt{U.bc}" (for the virtual
 machine).
 
-The driver looks for the interface of each unit that the source file imports, including the implicit import of "\lstinline|Std|", in the
-\emph{search path}: first in the runtime directory, then in the directories given with "\texttt{-I}", in the order of the options.
-The first directory that has the interface is taken, in every mode. Neither the current directory nor the directory of the source file
-is searched unless it is given with "\texttt{-I}". In the native build mode the object file of each unit that the program imports,
+The driver looks for the interface of each unit that the source file imports in the \emph{search path}: first in the directories given
+with "\texttt{-I}", in the order of the options, then in the runtime directory. The first directory that has the interface is taken, in
+every mode. The interface of "\lstinline|Std|", which every unit imports implicitly, is only taken from the runtime directory; it is an
+error if it is not there. Neither the current directory nor the directory of the source file is searched unless it is given with
+"\texttt{-I}". In the native build mode the object file of each unit that the program imports,
 directly or through other units, is taken from the directory where its interface has been found, and linked with the program; thus the
 interface and the object file of a unit have to reside in the same directory.
 
@@ -120,7 +121,9 @@ The \emph{runtime directory} contains the runtime library "\texttt{runtime.a}" a
 \end{itemize}
 The installation puts the units of the standard library (see Chapter~\ref{sec:stdlib}), with their interface, object and, for
 \textsc{x86-64}, bytecode files, into the same directories as the runtime; thus they are accessible without any "\texttt{-I}" option. As the
-runtime directory is searched first, a unit there can not be replaced by a unit of the same name in a directory given with "\texttt{-I}".
+runtime directory is searched last, a unit of the program can have the name of a unit of the standard library: given in a directory with
+"\texttt{-I}", it replaces the latter in the whole program, so that the units of the standard library which import the latter can not be
+used with it.
 
 The top-level expression of each unit is compiled into the \emph{unit initialisation procedure}, which calls the unit initialisation
 procedures of all imported units in the same order these units were imported, and then evaluates the expression; each object file
@@ -142,7 +145,8 @@ and links them, and runs the program; "\lstinline|Std|" is the runtime, which is
 looked up as the file "\texttt{U.bc}" in the search path of the virtual machine: the directory of the bytecode file, if a file is given,
 then the directories given with "\texttt{-I}", in the order of the options. The first directory that has the file is taken. The virtual
 machine uses neither the variable "\texttt{LAMA}" nor the runtime directory: the units of the standard library are found through
-"\texttt{-I}" (for an installation, "\texttt{-I \$LAMA/x64}" with "\texttt{\$LAMA}" as above). The options are
+"\texttt{-I}" (for an installation, "\texttt{-I \$LAMA/x64}" with "\texttt{\$LAMA}" as above), which is given after the directories of
+the units of the program to take them in the same order as the driver. The options are
 \begin{itemize}
 \item "\texttt{-I $path$}" (or "\texttt{--include $path$}")~--- adds a directory to the search path;
 \item "\texttt{-d}" (or "\texttt{--disassemble}")~--- prints the contents of the bytecode file (a file has to be given, not a unit name)
@@ -180,7 +184,8 @@ is not of the form "$name$\texttt{.lama}"), a file that can not be read or writt
 directory}"), and a failure of the assembler or the linker, which report the problem themselves before.
 
 A warning is about a program which the driver compiles all the same, as it is: it does not stop the driver, and it does not change the
-exit code. It is reported on the standard error stream as soon as it is found, before the program runs in the interpreter modes, in the
+exit code. The warnings are reported on the standard error stream when the program has been compiled (before an error that stops the
+compilation, if any), before the program runs in the interpreter modes, in the order of the source (by file, line and column), in the
 form of an error with a position:
 \begin{lstlisting}[language={},basicstyle=\small\ttfamily]
     Warning: $message$ at $file$:$line$:$column$
@@ -202,8 +207,9 @@ So the exit codes of the driver, and of a program, are
 \begin{itemize}
 \item 0 on success, also for "\texttt{-v}" and "\texttt{-h}" (and for a program that terminates normally);
 \item 255 for an error, and for a run-time failure of a program;
-\item 2 for an internal error of the compiler, reported as an exception of \textsc{OCaml} ("\texttt{Fatal error:\ exception \ldots}"),
-  which is a bug of the compiler.
+\item 2 for an internal error of the compiler, an exception of \textsc{OCaml} which the compiler does not expect (a bug or a limitation
+  of the compiler, not an error in the program), reported on the standard error stream as "\texttt{Internal compiler error:\ $exception$}",
+  followed by where it was raised if the variable "\texttt{OCAMLRUNPARAM}" asks for it.
 \end{itemize}
 The virtual machine exits with code 1 if its command line is wrong or if a unit can not be loaded or linked (then it prints
 "\texttt{Error:\ $file$:\ $problem$}" on the standard error stream). A program which is killed by a signal (for example, a stack overflow

@@ -68,7 +68,7 @@ let pp fmt s =
 let options = object
   method is_workaround = false
   method get_infile = filename
-  method get_include_paths = [dirname; Printf.sprintf "%s/../runtime" dirname]
+  method get_search_path _ = [dirname; Printf.sprintf "%s/../runtime" dirname]
 end
 
 let () =

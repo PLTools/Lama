@@ -72,7 +72,7 @@
      "../../runtime"
      (setenv
       LAMAC
-      "../../src/Driver.exe -64 -I ../../runtime"
+      "../../src/Driver.exe -64 -runtime ../../runtime"
       (progn
        (run make -j2 -f ../Makefile obj)
        (run make -j2 -f ../Makefile bytecode))))))))

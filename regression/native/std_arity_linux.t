@@ -48,10 +48,10 @@ position:
   *** FAILURE: Function called with incorrect arguments count. Expected: 2. Actual: 1
   vm: 255
   1
-  *** FAILURE: Function s__Infix_58 called with incorrect arguments count. Expected: 2. Actual: 1
+  *** FAILURE: Function infix : called with incorrect arguments count. Expected: 2. Actual: 1
   x32: 255
   1
-  *** FAILURE: Function s__Infix_58 called with incorrect arguments count. Expected: 2. Actual: 1
+  *** FAILURE: Function infix : called with incorrect arguments count. Expected: 2. Actual: 1
   x32-legacy: 255
   $ run std_closure_tail
   1

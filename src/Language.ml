@@ -11,6 +11,9 @@ open GT
 open Ostap
 open Combinators
 
+(* The names of the definitions in the source, for the messages to the user. Inside the compiler,
+   the name of an infix operator is made of the codes of its characters (infix_name), and a quote in
+   an identifier is a dollar sign (see run_parser), which no identifier of the source has *)
 module Subst =
   struct
 
@@ -19,7 +22,13 @@ module Subst =
     let tab = (H.create 1024 : string H.t)
 
     let attach infix op = H.add tab infix op
-    let subst  id       = match H.find_opt tab id with None -> id | Some op -> op
+
+    (* the name in the source of the definition with the name id inside the compiler: "infix +" for
+       an infix operator, foo' for foo$ *)
+    let subst id =
+      match H.find_opt tab id with
+      | None    -> String.map (function '$' -> '\'' | c -> c) id
+      | Some op -> op
 
   end
 
@@ -102,19 +111,31 @@ let report_error ?(loc=None) ?file str =
   raise (Semantic_error { message = str; position = loc; file });;
 
 (* A warning is about a program which is compiled all the same, as it is. It has the form of an
-   error (error_message gives its text); the driver sets the function which reports it, as soon as
-   it is found *)
+   error (error_message gives its text); the driver sets the function which reports it *)
 let warning_handler : (error -> unit) Stdlib.ref = Stdlib.ref (fun _ -> ())
 
 let reported_warnings : (error, unit) Hashtbl.t = Hashtbl.create 16
 
+(* the warnings found and not reported yet *)
+let pending_warnings : error list Stdlib.ref = Stdlib.ref []
+
 (* Reports a warning with the message str at the position loc, in the source file being compiled
-   unless another file is given, and goes on; the same warning is reported once in a compilation *)
+   unless another file is given, and goes on; the same warning is reported once in a compilation.
+   The compiler does not find the warnings in the order of the source: they are reported by
+   flush_warnings *)
 let report_warning ?(loc=None) ?file str =
   let w = { message = str; position = loc; file } in
   if not (Hashtbl.mem reported_warnings w) then (
     Hashtbl.add reported_warnings w ();
-    !warning_handler w)
+    pending_warnings := w :: !pending_warnings)
+
+(* Reports the warnings found so far in the order of the source: by file (first the source file
+   being compiled), line and column; those at the same position in the order they were found *)
+let flush_warnings () =
+  let ws = List.rev !pending_warnings in
+  pending_warnings := [];
+  List.iter !warning_handler
+    (List.stable_sort (fun w w' -> Stdlib.compare (w.file, w.position) (w'.file, w'.position)) ws)
 
 (* The message of the error msg of an operation on the file "file" (Sys_error, whose message is
    "<file>: <reason>" or only "<reason>") as an error about the file "name": "<name>: <reason>" *)
@@ -284,10 +305,11 @@ module Fail =
     let match_failure ~file (line, col) v =
       fail (Printf.sprintf "match failure at %s:%d:%d, value '%s'" file line col (show v))
 
-    (* a function (named, or None for a lambda) called with a wrong number of arguments *)
+    (* a function (named as inside the compiler, or None for a lambda) called with a wrong number of
+       arguments *)
     let arity name ~expected ~actual =
       fail (Printf.sprintf "Function %scalled with incorrect arguments count. Expected: %d. Actual: %d"
-                (match name with Some f -> f ^ " " | None -> "") expected actual)
+                (match name with Some f -> Subst.subst f ^ " " | None -> "") expected actual)
 
     let not_a_function v = fail ("called value is not a function: " ^ show v)
 
@@ -899,7 +921,7 @@ module Expr =
          let v =
            match State.eval st x with
            | Value.FunRef (name, args, body, level) ->
-              Value.Closure (Some (Subst.subst name), args, body, [|State.prune st level|])
+              Value.Closure (Some name, args, body, [|State.prune st level|])
            | v -> v
          in
          eval (st, v :: vs) Skip k
@@ -1573,7 +1595,7 @@ module Definition =
       };
       local_var[m][infix]: l:POS name:LIDENT value:(-"=" exprBasic[infix][Expr.Val])? {
         match m, value with
-        | `Extern, Some _ -> report_error ~loc:(Some l) (Printf.sprintf "initial value for an external variable \"%s\" can not be specified" name)
+        | `Extern, Some _ -> report_error ~loc:(Some l) (Printf.sprintf "initial value for an external variable \"%s\" can not be specified" (Subst.subst name))
         | _               -> name, (m,`Variable value)
       };
 
@@ -1604,7 +1626,7 @@ module Definition =
          l:POS ";" {
             match m with
             | `Extern -> [(name, (m, `Fun ((List.map (fun _ -> env#get_tmp) args), Expr.Skip)))], infix'
-            | _       -> report_error ~loc:(Some l) (Printf.sprintf "missing body for the function/infix \"%s\"" orig_name)
+            | _       -> report_error ~loc:(Some l) (Printf.sprintf "missing body for the function/infix \"%s\"" (Subst.subst orig_name))
          })
     ) in parse
 
@@ -1694,7 +1716,13 @@ module Interface =
       in
       match inner paths with
       | Some (path, intfs) -> path, intfs
-      | None               -> report_error (Printf.sprintf "could not find an interface file for import \"%s\"" import)
+      | None               ->
+         report_error
+           (Printf.sprintf "could not find an interface file for import \"%s\"%s" import
+              (* that of Std is searched in the runtime directory only, see Options.get_search_path *)
+              (match import, paths with
+               | "Std", [dir] -> Printf.sprintf " in the runtime directory \"%s\"" dir
+               | _ -> ""))
 
   end
 
@@ -1710,7 +1738,7 @@ let check_public_definitions cmd imports defs =
       (fun import ->
         List.filter_map
           (function `Fun (name, _) | `Variable name -> Some (name, import) | _ -> None)
-          (snd (Interface.find import cmd#get_include_paths)))
+          (snd (Interface.find import (cmd#get_search_path import))))
       imports
   in
   List.iter
@@ -1759,7 +1787,7 @@ ostap (
              | _                             -> infix
           )
           infix
-          (snd (Interface.find import cmd#get_include_paths))
+          (snd (Interface.find import (cmd#get_search_path import)))
       )
       Infix.default
       is

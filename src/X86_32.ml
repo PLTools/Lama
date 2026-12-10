@@ -189,7 +189,7 @@ let compile cmd env imports code =
     else
       List.filter_map
         (function `Fun (name, _) -> Some (labeled name) | _ -> None)
-        (snd (Interface.find "Std" cmd#get_include_paths))
+        (snd (Interface.find "Std" (cmd#get_search_path "Std")))
   in
   let runtime_arities = SM.runtime_arities cmd in
   let suffix = function
@@ -359,8 +359,8 @@ let compile cmd env imports code =
              let asm_name, env =
                let asm_name = env#asm_name name in
                match List.assoc_opt name runtime_arities with
-               | Some n when env#is_external asm_name && closure = [] ->
-                   X86_64.closure_stub_label asm_name, env#closure_stub asm_name name n
+               | Some arity when env#is_external asm_name && closure = [] ->
+                   X86_64.closure_stub_label asm_name, env#closure_stub asm_name name arity
                | _ ->
                    if legacy then asm_name, env
                    else X86_64.closure_entry ~is_extern:(env#is_external asm_name) asm_name, env
@@ -586,7 +586,7 @@ let compile cmd env imports code =
                if f = cmd#topname then env, []
                else
                  let pattern, env = env#string X86_64.arity_failure_format in
-                 let name, env = env#string f in
+                 let name, env = env#string (Subst.subst f) in
                  let correct = X86_64.argc_correct_label asm_f in
                  env,
                  [Binop ("cmp", L nargs, ecx);
@@ -777,7 +777,7 @@ class env prg topname =
     method is_external name = S.mem name externs
 
     (* the functions of the runtime whose closures the unit makes, see X86_64.closure_stubs *)
-    val closure_stubs : (string * string * int) list = []
+    val closure_stubs : (string * string * [ `Exactly of int | `At_least of int ]) list = []
 
     method closure_stub asm_name name n =
       if List.exists (fun (f, _, _) -> f = asm_name) closure_stubs then self
@@ -965,9 +965,10 @@ class env prg topname =
    runtime takes the arguments of its functions one by one in every call *)
 let closure_stubs cmd env =
   List.fold_left
-    (fun (env, code) (asm_name, name, n) ->
-      let pattern, env = env#string X86_64.arity_failure_format in
-      let fname, env = env#string name in
+    (fun (env, code) (asm_name, name, arity) ->
+      let format, n, cond = X86_64.closure_arity_check arity in
+      let pattern, env = env#string format in
+      let fname, env = env#string (Subst.subst name) in
       let stub = X86_64.closure_stub_label asm_name in
       let entry =
         if cmd#is_legacy_x32_runtime then asm_name else X86_64.closure_entry ~is_extern:true asm_name
@@ -977,7 +978,7 @@ let closure_stubs cmd env =
       List.map (fun d -> Meta d) (X86_64.shared_symbol_directives Options.Linux stub) @
       [Label stub;
        Binop ("cmp", L n, ecx);
-       CJmp  ("e", entry);
+       CJmp  (cond, entry);
        Push  ecx;
        Push  (L n);
        Push  fname;
@@ -1023,7 +1024,7 @@ let genasm cmd prog =
 
 (* Builds a program: generates the assembler file and compiles it with the gcc toolchain *)
 let build cmd prog =
-  let find_objects imports paths =
+  let find_objects imports search_path =
     let module S = Set.Make (String) in
     let rec iterate acc s = function
     | []              -> acc
@@ -1031,7 +1032,7 @@ let build cmd prog =
        if S.mem import s
        then iterate acc s imports
        else
-         let path, intfs = Interface.find import paths in
+         let path, intfs = Interface.find import (search_path import) in
          iterate
            ((Filename.concat path (import ^ ".o")) :: acc)
            (S.add import s)
@@ -1046,7 +1047,7 @@ let build cmd prog =
   let inc  = cmd#get_runtime_path in
   match cmd#get_mode with
   | `Default ->
-     let objs = find_objects (fst @@ fst prog) cmd#get_include_paths in
+     let objs = find_objects (fst @@ fst prog) cmd#get_search_path in
      (* the code addresses data absolutely, so it is not position-independent; the stack is not
         executable (as on x86-64), which the object of the assembler file must say *)
      X86_64.run_assembler "gcc"

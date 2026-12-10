@@ -88,11 +88,12 @@ A missing source file, and a source file whose name does not end in ".lama":
   stderr: Error: the name of the source file "ok.txt" is not of the form <name>.lama
 
 A failure of the assembler or the linker, which reports the problem itself first (here, the runtime
-library is not found):
+library is not found: the runtime directory has the interface Std.i only):
 
   $ cp ok.txt ok.lama
+  $ mkdir nolib && cp "$R/runtime/Std.i" nolib
   $ for t in "" -32 -m32-legacy; do
-  >   "$R/src/Driver.exe" $t -runtime nowhere -I "$R/runtime" ok.lama 2> err; echo "exit $?"; grep '^Error' err
+  >   "$R/src/Driver.exe" $t -runtime nolib ok.lama 2> err; echo "exit $?"; grep '^Error' err
   > done
   exit 255
   Error: the assembler or the linker (gcc) failed with exit code 1
