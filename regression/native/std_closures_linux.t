@@ -2,7 +2,7 @@ The same as std_closures.t, for the VM and the x86-32 code (-32 with the shared 
 -m32-legacy with the legacy one), built on Linux only: closures of a function of Std made in
 different units are equal, a call of one with a wrong number of arguments fails wherever it was
 made. The VM has one entry for the closures of a function of the runtime, which checks the number
-of the arguments; the bytecode has no names of functions.
+of the arguments and names the function in its failure.
 
   $ R=$(cd ../.. && pwd)
   $ vm () { "$R/src/Driver.exe" -runtime "$R/runtime" -I "$R/runtime" -I . -b "$@"; }
@@ -35,7 +35,7 @@ StdClosuresB:
   $ run fail
   2
   2
-  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function length called with incorrect arguments count. Expected: 1. Actual: 2
   vm: 255
   2
   2
@@ -48,7 +48,7 @@ StdClosuresB:
   $ run fail a
   2
   2
-  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function length called with incorrect arguments count. Expected: 1. Actual: 2
   vm: 255
   2
   2
@@ -61,7 +61,7 @@ StdClosuresB:
   $ run fail "a b"
   2
   2
-  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function length called with incorrect arguments count. Expected: 1. Actual: 2
   vm: 255
   2
   2
@@ -74,7 +74,7 @@ StdClosuresB:
   $ run fail "a b c"
   2
   2
-  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 0
+  *** FAILURE: Function string called with incorrect arguments count. Expected: 1. Actual: 0
   vm: 255
   2
   2

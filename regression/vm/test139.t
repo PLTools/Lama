@@ -8,5 +8,5 @@
   2
   8
   3
-  *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function length called with incorrect arguments count. Expected: 1. Actual: 2
   [255]

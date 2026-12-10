@@ -60,8 +60,9 @@ A definition can also declare an \emph{external} function or variable, for examp
 
 An external declaration has neither a body nor an initial value: it makes visible a name which is defined elsewhere, in the runtime or
 in another unit of the program, without importing a unit. The definition is looked up when the program is linked (or, in the bytecode mode,
-loaded), and it is up to the programmer to make sure that it exists and that the unit which defines it is initialised. The source-level
-interpreter (option "\texttt{-i}") does not support external declarations.
+loaded), and it is up to the programmer to make sure that it exists and that the unit which defines it is initialised. The interpreters
+(options "\texttt{-i}" and "\texttt{-s}"), which do not link units, do not support external declarations: such a declaration is a
+compile-time error there.
 
 The public names of the units that a unit imports, including those of the unit "\lstinline|Std|" (see Section~\ref{sec:std}),
 which every unit imports implicitly, are visible in the whole unit as if they were defined in a scope enclosing its top level:

@@ -27,20 +27,20 @@ held in a parameter, and a closure called in tail position:
   *** FAILURE: Function called with incorrect arguments count. Expected: 2. Actual: 3
   vm: 255
   31
-  *** FAILURE: Function _lambda0 called with incorrect arguments count. Expected: 2. Actual: 3
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 2. Actual: 3
   x32: 255
   31
-  *** FAILURE: Function _lambda0 called with incorrect arguments count. Expected: 2. Actual: 3
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 2. Actual: 3
   x32-legacy: 255
   $ run call_shadow
   3
   *** FAILURE: Function called with incorrect arguments count. Expected: 1. Actual: 2
   vm: 255
   3
-  *** FAILURE: Function _lambda1 called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 1. Actual: 2
   x32: 255
   3
-  *** FAILURE: Function _lambda1 called with incorrect arguments count. Expected: 1. Actual: 2
+  *** FAILURE: Function lambda called with incorrect arguments count. Expected: 1. Actual: 2
   x32-legacy: 255
   $ run call_tail
   2
@@ -154,10 +154,8 @@ Calls of closures with the right number of arguments keep working, with the stan
   42
   20
 
-An imported function, whose number of arguments is not known at compile time (the native compiler
-makes the interface of the module, CallLib.i):
+An imported function, whose number of arguments is not known at compile time:
 
-  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -c CallLib.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b CallLib.lama
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -I . -b call_import.lama
   $ ../../virtual_machine/lama.exe call_import.bc

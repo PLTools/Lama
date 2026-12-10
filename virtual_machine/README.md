@@ -49,8 +49,10 @@ or a unit name:
 ./lama.exe Main
 ```
 
-The VM looks for a unit `U` as the file `U.bc` in its search path, and takes the first directory
-that has it:
+A path names exactly that file: if it does not exist, that is an error (`Error: Main.bc: No such
+file or directory`), even if a unit `Main` is in the search path. The VM looks for a unit `U` given
+by its name, and for the units that the program imports, as the file `U.bc` in its search path, and
+takes the first directory that has it:
 
 1. the directory of the `.bc` file, when a path is given rather than a unit name;
 2. the directories given with `-I`, in the order of the options:
@@ -71,7 +73,8 @@ its `-I` before its runtime directory: a unit of the program may have the name o
 standard library. The VM of the source tree is not installed: give it the standard library with
 `-I stdlib/x64` (built by `dune build`), or with `LAMA=$PWD/stdlib`.
 
-A unit that is in none of these directories is an error, which names them, with exit code 1:
+A unit that is in none of these directories is an error, which names them, with exit code 1, as
+is a circular import (`Error: B.bc: circular import of unit 'A'`):
 
 ```
 Error: Main.bc: could not find a bytecode file for import 'List' in ".", "lib"

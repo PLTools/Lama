@@ -157,7 +157,7 @@ of an assignment to a conditional, once for each branch):
   stderr: Warning: "lazy" calls the function "makeLazy" of the program, not that of unit Lazy at twice.lama:3:26
 
 A warning does not stop the compilation, an error found after it does; here the warning explains the
-error:
+error, which is at the keyword too:
 
   $ cat > arity.lama <<'EOF'
   > fun seq (a) {a}
@@ -167,7 +167,31 @@ error:
   $ streams lamac -i arity.lama
   exit 255
   stderr: Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at arity.lama:3:1
-  stderr: Error: function "seq" expects 1 argument, 2 given
+  stderr: Error: function "seq" expects 1 argument, 2 given at arity.lama:3:1
+
+In the interpreters, which have no units, the function that "lazy" or "syntax" calls is an undefined
+name, reported at the keyword:
+
+  $ cat > nolazy.lama <<'EOF'
+  > var z =
+  >   lazy 5;
+  > write (1)
+  > EOF
+  $ cat > nosyntax.lama <<'EOF'
+  > var a = 1, b = 2;
+  > var p =
+  >   syntax (x=a {x} | y=b {y});
+  > write (1)
+  > EOF
+  $ for m in -s -i; do streams lamac $m nolazy.lama; streams lamac $m nosyntax.lama; done
+  exit 255
+  stderr: Error: undefined name "makeLazy" at nolazy.lama:2:3
+  exit 255
+  stderr: Error: undefined name "alt" at nosyntax.lama:3:3
+  exit 255
+  stderr: Error: undefined name "makeLazy" at nolazy.lama:2:3
+  exit 255
+  stderr: Error: undefined name "alt" at nosyntax.lama:3:3
 
 The units imported implicitly are imported as the others: a public definition of the program can not
 have a public name of theirs, which would be defined twice in the program (at link time, or when the

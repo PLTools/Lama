@@ -1285,29 +1285,34 @@ extern intptr_t Bsexp_tag_patt (void *x) {
   return BOX(TAG(TO_DATA(x)->data_header) == SEXP_TAG);
 }
 
+// x[i] := v. The index is an integer, as in Belem (the compiler stores into a variable itself, never
+// through Bsta). The element 0 of a closure is its code, which the program can not assign; the
+// captured values, the elements that follow, it can
 extern void *Bsta (void *x, intptr_t i, void *v) {
-  if (UNBOXED(i)) {
-    ASSERT_BOXED(".sta:3", x);
-    data *d = TO_DATA(x);
+  ASSERT_UNBOXED(".sta:2", i);
+  ASSERT_BOXED(".sta:3", x);
+  data *d = TO_DATA(x);
 
-    if ((uintptr_t)UNBOX(i) >= LEN(d->data_header))
-      failure("index %" PRIdPTR " out of bounds [0, %" PRIuPTR ")\n", UNBOX(i), LEN(d->data_header));
+  if ((uintptr_t)UNBOX(i) >= LEN(d->data_header))
+    failure("index %" PRIdPTR " out of bounds [0, %" PRIuPTR ")\n", UNBOX(i), LEN(d->data_header));
 
-    switch (TAG(d->data_header)) {
-      case STRING_TAG: {
-        ((char *)x)[UNBOX(i)] = (char)UNBOX(v);
-        break;
-      }
-      case SEXP_TAG: {
-        ((intptr_t *)((sexp *)d)->contents)[UNBOX(i)] = (intptr_t)v;
-        break;
-      }
-      default: {
-        ((intptr_t *)x)[UNBOX(i)] = (intptr_t)v;
-      }
+  switch (TAG(d->data_header)) {
+    case STRING_TAG: {
+      ((char *)x)[UNBOX(i)] = (char)UNBOX(v);
+      break;
     }
-  } else {
-    *(void **)x = v;
+    case SEXP_TAG: {
+      ((intptr_t *)((sexp *)d)->contents)[UNBOX(i)] = (intptr_t)v;
+      break;
+    }
+    case CLOSURE_TAG: {
+      if (UNBOX(i) == 0) failure("the element 0 of a closure, its code, can not be assigned\n");
+      ((intptr_t *)x)[UNBOX(i)] = (intptr_t)v;
+      break;
+    }
+    default: {
+      ((intptr_t *)x)[UNBOX(i)] = (intptr_t)v;
+    }
   }
 
   return v;
@@ -1586,10 +1591,11 @@ extern void *Lfread (char *fname) {
 
   // The file is read up to its end, into a buffer: the size that fseek and ftell give is not that
   // of the contents for a file of /proc or /sys, there is none for a pipe, and for a directory,
-  // which fopen opens but which cannot be read (EISDIR), it is anything (LONG_MAX on ext4)
+  // which fopen opens but which cannot be read (EISDIR), it is anything (LONG_MAX on ext4). The
+  // capacity stops doubling before it wraps around, which a 32-bit size_t could: realloc fails then
   do {
     if (n == cap) {
-      char *b = realloc(buf, cap = cap ? 2 * cap : BUFSIZ);
+      char *b = realloc(buf, cap = cap == 0 ? BUFSIZ : cap > SIZE_MAX / 2 ? SIZE_MAX : 2 * cap);
 
       if (!b) {
         free(buf);

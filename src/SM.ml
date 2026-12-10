@@ -26,7 +26,8 @@ type scope = {
      the unit: functions of different scopes may have the same name; the messages name it f, as in
      the source (Subst);
    - "_lambda<n>", the lambda number n in the unit; with no "_" before the number, so that it is
-     not the name of a function "lambda" of the local scope number n.
+     not the name of a function "lambda" of the local scope number n; the messages name it lambda,
+     as the debug information does.
    The top-level code of a unit is "Init<unit>" (see Options.topname), exported to the other units:
    a name in a program, which starts with a lowercase letter, can not be that either *)
 let main_name = "_main"
@@ -34,7 +35,10 @@ let scoped i s =
   let name = "_" ^ s ^ "_" ^ string_of_int i in
   Subst.attach name (Subst.subst s);
   name
-let lambda_name n = "_lambda" ^ string_of_int n
+let lambda_name n =
+  let name = "_lambda" ^ string_of_int n in
+  Subst.attach name "lambda";
+  name
 let show_scope = show scope
 
 (* The type for the stack machine instructions *)
@@ -133,6 +137,28 @@ let runtime_arities cmd =
           Option.map (fun n -> (name, `At_least n)) (List.assoc_opt name vararg_functions)
       | _ -> None)
     (snd (Interface.find "Std" (cmd#get_search_path "Std")))
+
+(* The numbers of the arguments of the builtins of the interpreters (Language.Builtin.call), as the
+   interface of the runtime gives them, as for the functions of the runtime in the compiled program.
+   The interface has to give the number for each of them (but for those that only the compiler calls,
+   whose names start with "."): the interpreters need it to call the builtins *)
+let builtin_arity cmd =
+  let arities = runtime_arities cmd in
+  let arity f =
+    match List.assoc_opt f arities with Some (`Exactly n) -> Some n | _ -> None
+  in
+  List.iter
+    (fun f ->
+      if f.[0] <> '.' && arity f = None then
+        report_error
+          (Printf.sprintf
+             "the interface of the runtime \"%s\" gives no number of arguments of \"%s\", which the interpreters need"
+             (Filename.concat
+                (fst (Interface.find "Std" (cmd#get_search_path "Std")))
+                "Std.i")
+             (Subst.subst f)))
+    Builtin.list;
+  arity
 
 module ByteCode = struct
   module M = Map.Make (String)
@@ -558,10 +584,11 @@ let check_arity env f n =
 
 (* The closures of the stack machine, compared as the runtime compares the compiled ones (see
    Language.Builtin.closures): they are the same, a function at a label with the values of its
-   closure. The functions are ordered by their labels, a builtin by its name *)
+   closure. The functions are ordered by their labels, a builtin by its name (a closure of a builtin
+   has its name for the label, see run) *)
 let closures : (string, value array) Builtin.closures =
   let code = function
-    | Value.Closure (_, _, f, _) | Value.Builtin f -> f
+    | Value.Closure (_, _, f, _) -> f
     | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
   in
   {
@@ -622,17 +649,12 @@ let[@ocaml.warning "-8-20"] rec eval env
       | STI ->
           let (z :: Value.Var r :: stack') = stack in
           eval env (cstack, z :: stack', update glob loc z r, loc) prg'
-      | STA -> (
-          let (z :: j :: stack') = stack in
-          match j with
-          | Value.Var r ->
-              eval env
-                (cstack, z :: stack', update glob loc z r, loc)
-                prg'
-          | _ ->
-              let (x :: stack') = stack' in
-              Builtin.update_elem x j z;
-              eval env (cstack, z :: stack', glob, loc) prg')
+      (* x[j] := z, as the runtime assigns it (Bsta): the compiler stores into a variable itself
+         (ST), never through STA *)
+      | STA ->
+          let (z :: j :: x :: stack') = stack in
+          Builtin.update_elem x j z;
+          eval env (cstack, z :: stack', glob, loc) prg'
       | SLABEL _ | LABEL _ | FLABEL _ -> eval env conf prg'
       | JMP l -> eval env conf (env#labeled l)
       | CJMP (c, l) ->
@@ -680,11 +702,6 @@ let[@ocaml.warning "-8-20"] rec eval env
           let vs, stack' = split (n + 1) stack in
           let (f :: args) = List.rev vs in
           match f with
-          (* a builtin has no code in the program: Builtin.eval checks the number of the arguments *)
-          | Value.Builtin f ->
-              eval env
-                (cstack, env#builtin f (List.rev args) :: stack', glob, loc)
-                prg'
           | Value.Closure (_, _, f, closure) when env#is_label f ->
               check_arity env f n;
               eval env
@@ -825,7 +842,9 @@ let[@ocaml.warning "-8-20"] rec eval env
      val run : file:string -> prg -> unit
 
    Takes the name of the source file (for the messages of the failures) and a program, and runs the
-   program, which reads the standard input and writes the standard output
+   program, which reads the standard input and writes the standard output. The stack of the program is
+   in the heap, but compare and string of a value nested too deep exhaust the stack of the
+   interpreter: that is a failure, as in Language.eval and in the virtual machine
 *)
 
 module M = Map.Make (String)
@@ -842,19 +861,20 @@ class indexer prg =
     method labeled l = M.find l m
   end
 
-let run ~file p =
+let run ~file ~arity p =
   let module M = Map.Make (String) in
   (* a global variable holds 0 until it is assigned, as in the compiled program (a name that the
      program does not define is a compile-time error) *)
   let glob _ = Value.of_int 0 in
-  ignore
-  @@ eval
+  try
+    ignore
+    @@ eval
        (object
           inherit indexer p
           method file = file
 
           (* the builtin f applied to the arguments args, the last one first (as on the stack) *)
-          method builtin f args = Language.Builtin.eval closures (List.rev args) f
+          method builtin f args = Language.Builtin.call ~arity closures (List.rev args) f
        end)
        (* the globals are those of the program: a builtin is called by its name (CALL, or CALLC of
           a closure of it), and a global variable of the program may have the name of one *)
@@ -863,6 +883,7 @@ let run ~file p =
          glob,
          { locals = [||]; args = [||]; closure = [||] } )
        p
+  with Stack_overflow -> Fail.fail "stack overflow"
 
 (* Stack machine compiler
 
@@ -891,12 +912,21 @@ let check_assignable ~loc name = function
            (Subst.subst name))
   | _ -> ()
 
+(* A name defined twice in a scope is reported at the second definition, the one that comes later in
+   the source: the names of a scope are not added in the order of the source (those of a scope with
+   definitions are added the last one first, see compile_scope) *)
 let check_name_and_add names name mut =
-  if List.exists (fun (n, _) -> n = name) names then
-    report_error ~loc:(Loc.get name)
-      (Printf.sprintf "name \"%s\" is already defined in the scope"
-         (Subst.subst name))
-  else (name, mut) :: names
+  match List.find_opt (fun (n, _) -> n = name) names with
+  | Some (defined, _) ->
+      let later =
+        match (Loc.get defined, Loc.get name) with
+        | Some l, Some l' -> Some (max l l')
+        | l, None | None, l -> l
+      in
+      report_error ~loc:later
+        (Printf.sprintf "name \"%s\" is already defined in the scope"
+           (Subst.subst name))
+  | None -> (name, mut) :: names
 
 type funscope = {
   st : Value.designation State.t;
@@ -1303,7 +1333,7 @@ class env cmd imports =
       match m with
       | `Local -> ()
       | _ ->
-          report_error
+          report_error ~loc:(Loc.get name)
             (Printf.sprintf
                "external/public definitions (\"%s\") not allowed in local \
                 scopes"
@@ -1547,7 +1577,7 @@ let rec mentions names = function
              | _, (_, `Variable None) -> false)
            ds
   | Expr.Const _ | Expr.String _ | Expr.Skip | Expr.Unit | Expr.Leave
-  | Expr.NotRef _ | Expr.Intrinsic _ | Expr.Control _ ->
+  | Expr.NotRef _ | Expr.Invalid _ | Expr.Intrinsic _ | Expr.Control _ ->
       false
 
 (* The variables of the scope with the definitions ds and the body e which may be read before they
@@ -1613,6 +1643,8 @@ let compile cmd ((imports, _), p) =
     | Pattern.UnBoxed -> (env, true, [ PATT UnBoxed; CJMP ("z", lfalse) ])
     | Pattern.Boxed -> (env, true, [ PATT Boxed; CJMP ("z", lfalse) ])
     | Pattern.ClosureTag -> (env, true, [ PATT Closure; CJMP ("z", lfalse) ])
+    | Pattern.Invalid _ ->
+        failwith "Should not happen: an error in a pattern, which the parser reports"
     | Pattern.Array ps ->
         let lhead, env = env#get_label in
         let ldrop, env = env#get_label in
@@ -1677,6 +1709,7 @@ let compile cmd ((imports, _), p) =
             method c_Boxed _ _ = []
             method c_ArrayTag _ _ = []
             method c_ClosureTag _ _ = []
+            method c_Invalid _ _ _ _ = []
 
             method c_Array path _ ps =
               List.concat @@ List.mapi (fun i p -> fself (path @ [ i ]) p) ps
@@ -1914,17 +1947,6 @@ let compile cmd ((imports, _), p) =
       else [] )
   (* a scope with the definitions ds and the body e, compiled by body *)
   and compile_scope env ds e body =
-    (* the interpreters do not link other units: an external name has no definition there *)
-    if env#interpreted then
-      List.iter
-        (function
-          | name, (`Extern, _) ->
-              report_error
-                (Printf.sprintf
-                   "external names (\"%s\") not supported in evaluation"
-                   (Subst.subst name))
-          | _ -> ())
-        ds;
     let blab, env = env#get_label in
     let elab, env = env#get_label in
     let env = env#push_scope blab elab in
@@ -1942,6 +1964,19 @@ let compile cmd ((imports, _), p) =
                 funs ))
         (env, e, []) (List.rev ds)
     in
+    (* the interpreters do not link other units: an external name has no definition there. This is
+       checked once the names are added, as in a local scope the error is the one of the compiled
+       modes (see check_scope) *)
+    if env#interpreted then
+      List.iter
+        (function
+          | name, (`Extern, _) ->
+              report_error ~loc:(Loc.get name)
+                (Printf.sprintf
+                   "external names (\"%s\") not supported in evaluation"
+                   (Subst.subst name))
+          | _ -> ())
+        ds;
     let env =
       List.fold_left
         (fun env (name, args, m, b) -> env#add_fun name args m b)

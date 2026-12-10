@@ -144,8 +144,8 @@ A bytecode file is run by the virtual machine "\texttt{lamavm}" (built as "\text
     lamavm $\;options\;$ (file.bc | U) $\;arguments$
 \end{lstlisting}
 
-The virtual machine loads the main unit (the given bytecode file, or the unit "\texttt{U}") and, recursively, the units it imports, checks
-and links them, and runs the program; "\lstinline|Std|" is the runtime, which is a part of the virtual machine. A unit "\texttt{U}" is
+The virtual machine loads the main unit (the given bytecode file, which is not looked up in the search path, or the unit "\texttt{U}") and,
+recursively, the units it imports, checks and links them, and runs the program; "\lstinline|Std|" is the runtime, which is a part of the virtual machine. A unit "\texttt{U}" is
 looked up as the file "\texttt{U.bc}" in the search path of the virtual machine: the directory of the bytecode file, if a file is given,
 then the directories given with "\texttt{-I}", in the order of the options, then the directory of the standard library. The first
 directory that has the file is taken; if none has it, the virtual machine stops with an error which names the directories it has
@@ -189,8 +189,9 @@ such as a malformed interface file of an imported unit, it is that file as the d
 The first form is used for the errors without a position: some errors in the program, errors in the command line (an unknown option, a
 second source file or mode option, a missing argument of an option, "\texttt{-m32-legacy}" with "\texttt{-64}", a source file name which
 is not of the form "$name$\texttt{.lama}"), a runtime directory that is not found (see Section~\ref{sec:driver:units}), a file that
-can not be read or written (for example, "\texttt{Error:\ p.lama:\ No such file or directory}"), and a failure of the assembler or the
-linker, which report the problem themselves before.
+can not be read or written (for example, "\texttt{Error:\ p.lama:\ No such file or directory}"), \textsc{x86-32} code to be built on
+\textsc{macOS} with "\texttt{-32}" or "\texttt{-m32-legacy}" (reported after the errors in the program), and a failure of the assembler
+or the linker, which report the problem themselves before.
 
 A warning is about a program which the driver compiles all the same, as it is: it does not stop the driver, and it does not change the
 exit code. The warnings are reported on the standard error stream when the program has been compiled (before an error that stops the
@@ -210,7 +211,9 @@ at its keyword, for example
 A run-time failure of a program (see Chapter~\ref{sec:stdlib} for "\lstinline|failure|" and "\lstinline|assert|"; a match failure, a call
 with a wrong number of arguments and so on) is reported in the same way in every mode, in the native code, in the virtual machine and in the
 interpreter modes: the output of the program so far, then the line "\texttt{***\ FAILURE:\ $message$}" on the standard error stream, and the
-exit code 255.
+exit code 255. The messages are the same too, except that the virtual machine does not name a function of the bytecode called with a wrong
+number of arguments ("\texttt{Function called with incorrect arguments count.\ $\dots$}"; the other modes name it as the source does, and
+a lambda "\texttt{lambda}"), as the bytecode has no names of functions.
 
 So the exit codes of the driver, and of a program, are
 \begin{itemize}
@@ -220,11 +223,12 @@ So the exit codes of the driver, and of a program, are
   of the compiler, not an error in the program), reported on the standard error stream as "\texttt{Internal compiler error:\ $exception$}",
   followed by where it was raised if the variable "\texttt{OCAMLRUNPARAM}" asks for it.
 \end{itemize}
-The virtual machine exits with code 1 if its command line is wrong or if a unit can not be loaded or linked. Then it prints
-"\texttt{Error:\ $file$:\ $problem$}" on the standard error stream, where $file$ is the bytecode file that has the problem or imports a
-unit which is not found, for example
+The virtual machine exits with code 1 if its command line is wrong (it then prints the problem and its usage) or if a unit can not be
+loaded or linked. In the latter case it prints "\texttt{Error:\ $file$:\ $problem$}" on the standard error stream, where $file$ is the bytecode file that has the problem (a given file
+which does not exist, a malformed file, the main unit for too many global variables in the whole program) or imports a unit which is not
+found or which imports it back (a circular import), for example
 \begin{lstlisting}[language={},basicstyle=\small\ttfamily]
     Error: p.bc: could not find a bytecode file for import 'U' in ".", "lib"
 \end{lstlisting}
-or "\texttt{Error:\ $problem$}" if the main unit is not found. A program which is killed by a signal (for example, a segmentation
+or "\texttt{Error:\ $problem$}" if the main unit, given by its name, is not found. A program which is killed by a signal (for example, a segmentation
 fault in the native code, see Chapter~\ref{sec:debugging}) has no exit code; shells report it as 128 plus the number of the signal.

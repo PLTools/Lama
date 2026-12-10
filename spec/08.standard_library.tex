@@ -28,17 +28,21 @@ The following declarations are accessible:
   "\lstinline|$C$|" if it has no arguments (only the significant characters of the constructor name are shown, see Chapter~\ref{sec:limitations}),
   a non-empty list as "\lstinline|\{$a_1$, $\dots$, $a_k$\}|", or as "\lstinline+\{$a_1$, $\dots$, $a_k$ | $t$\}+" if its last tail $t$ is not a list,
   and a closure as "\lstinline|<closure 0x$c$, $v_1$, $\dots$, $v_n$>|", where $c$ is the address of its code in hexadecimal and $v_i$ are
-  the captured values. The empty list is the integer 0, so it is shown as "\lstinline|0|". Does not terminate on cyclic data structures.}
+  the captured values (the interpreters, options \lstinline|-i| and \lstinline|-s|, show a closure as "\lstinline|<closure>|"). The empty
+  list is the integer 0, so it is shown as "\lstinline|0|". Does not terminate on cyclic data structures.}
 
 \descr{\lstinline|fun length (x)|}{Returns the number of immediate subvalues for a reference value \lstinline|x|; in particular, for
   strings and arrays returns their lengths, for S-expressions~--- the number of their arguments (2 for a non-empty list), and for closures~---
-  the number of the captured values plus one (the code of the function, see Section~\ref{sec:expressions}). An integer argument is a run-time failure.}
+  the number of the captured values plus one (the code of the function, see Section~\ref{sec:expressions}). An integer argument is a run-time
+  failure, and so is a closure in the interpreters (options \lstinline|-i| and \lstinline|-s|), which have no elements of a closure.}
 
 \descr{\lstinline|fun stringInt (s)|}{Converts a string representation of a signed decimal number into integer; returns 0 if the string
   does not start with a number (after blanks). A number outside the range of integers (see Chapter~\ref{sec:limitations}) is a run-time failure.}
 
-\descr{\lstinline|fun read ()|}{Reads an integer value from the standard input, printing a prompt "\lstinline|>|" surrounded by blanks. The absence of an integer
-  and a number outside the range of integers (see Chapter~\ref{sec:limitations}) are run-time failures.}
+\descr{\lstinline|fun read ()|}{Reads an integer value from the standard input, printing a prompt "\lstinline|>|" surrounded by blanks: after the blanks
+  and line breaks before it, an optional sign and decimal digits. The rest of the line is left for the next call, so that a line can hold
+  several values. The absence of an integer and a number outside the range of integers (see Chapter~\ref{sec:limitations}) are run-time
+  failures.}
 
 \descr{\lstinline|fun write (int)|}{Writes an integer value to the standard output and returns 0.}
 
@@ -158,9 +162,10 @@ Generic data manipulation.
 
 \descr{\lstinline|fun trace (x)|}{Prints the structure of \lstinline|x| on the standard output, for debugging: each reference value as
   "\lstinline|[0x$a$: $k$; $\dots$]|", where $a$ is its address, $k$ is its kind ("\lstinline|a|" for an array, "\lstinline|s|" for an
-  S-expression, "\lstinline|f<0x$c$>|" for a closure with the code at the address $c$, "\lstinline|c<$s$>|" for a string $s$), followed by its
+  S-expression, "\lstinline|f<0x$c$>|" for a closure, "\lstinline|c<$s$>|" for a string $s$), followed by its
   subvalues; integers are not shown, and a value which contains itself is shown as "\lstinline|<knot: 0x$a$>|" where it occurs again. No newline
-  is printed.}
+  is printed. The number $c$ of a closure is its element 0, the code (see Section~\ref{sec:expressions}), printed as a value: it is derived
+  from the address of the code, but it is not always that address.}
 
 \descr{\lstinline|infix =?= at < (x, y)|}{A generic comparison operator similar to \lstinline|compare|, but capable of handling cyclic/shared data structures.}
 \descr{\lstinline|infix === at == (x, y)|}{A generic equality operator capable of handling cyclic/shared data structures.}

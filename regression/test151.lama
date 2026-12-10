@@ -1,0 +1,14 @@
+-- A chain of applications of a left-associative infix operator that the program defines, as a
+-- statement: each application but the last is the left operand of the next one, and only the value
+-- of the whole chain is dropped; also with a built-in operator of the same level, either way round
+
+infixl <<- before := (p, q) {write (p); write (q); p - q}
+infix +++ at + (p, q) {write (p); write (q); p + q}
+
+var a = 10, b = 2, c = 3;
+
+a <<- b <<- c;
+a <<- b <<- c <<- 1;
+a + b +++ c;
+a +++ b + c +++ 1;
+write (a <<- b <<- c)

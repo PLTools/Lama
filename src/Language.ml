@@ -65,20 +65,6 @@ let error_message ~source { message; position; file } =
   | Some (line, col) ->
       Printf.sprintf "%s at %s:%d:%d" message (Option.value file ~default:source) line col
 
-module Loc =
-  struct
-    @type t = int * int with show, html, foldl
-
-    module H = Hashtbl.Make (struct type t = string let hash = Hashtbl.hash let equal = (==) end)
-
-    let tab = (H.create 1024 : t H.t)
-
-    let attach s loc = H.add tab s loc
-    let get          = H.find_opt tab
-    let get_exn      = H.find tab
-
-  end
-
 (* The functions that "lazy" and "syntax" are expanded into calls of: makeLazy of unit Lazy and the
    combinators of unit Ostap. They are called by their names, so a definition of the program with
    such a name, where the construct is, is called instead, and the compiler warns about it
@@ -102,6 +88,27 @@ module Implicit =
     let combinator loc = name ~keyword:"syntax" ~unit:"Ostap" loc
 
     let find = H.find_opt tab
+
+  end
+
+module Loc =
+  struct
+    @type t = int * int with show, html, foldl, fmt
+
+    module H = Hashtbl.Make (struct type t = string let hash = Hashtbl.hash let equal = (==) end)
+
+    let tab = (H.create 1024 : t H.t)
+
+    let attach s loc = H.add tab s loc
+
+    (* the position of the name s: where it is in the source, or, for a name in a call that "lazy" or
+       "syntax" makes (Implicit), that of the keyword *)
+    let get s =
+      match H.find_opt tab s with
+      | Some _ as loc -> loc
+      | None          -> Option.map (fun { Implicit.loc; _ } -> loc) (Implicit.find s)
+
+    let get_exn      = H.find tab
 
   end
 
@@ -206,6 +213,12 @@ let unescape_string s =
   iterate 0;
   Buffer.contents buf;;
 
+(* The character of a character literal, given without its quotes: a byte, a doubled quote, or one of
+   the escapes of a string literal, "\n", "\t" and "\r" *)
+let unescape_char = function
+  | "''" -> '\''
+  | s    -> (unescape_string s).[0];;
+
 @type k = Mut | FVal with show, html, foldl
 
 (* Values *)
@@ -305,11 +318,11 @@ module Fail =
     let match_failure ~file (line, col) v =
       fail (Printf.sprintf "match failure at %s:%d:%d, value '%s'" file line col (show v))
 
-    (* a function (named as inside the compiler, or None for a lambda) called with a wrong number of
-       arguments *)
+    (* a function (named as inside the compiler, or None for a lambda, which is named lambda, as in
+       the compiled program) called with a wrong number of arguments *)
     let arity name ~expected ~actual =
-      fail (Printf.sprintf "Function %scalled with incorrect arguments count. Expected: %d. Actual: %d"
-                (match name with Some f -> Subst.subst f ^ " " | None -> "") expected actual)
+      fail (Printf.sprintf "Function %s called with incorrect arguments count. Expected: %d. Actual: %d"
+                (match name with Some f -> Subst.subst f | None -> "lambda") expected actual)
 
     let not_a_function v = fail ("called value is not a function: " ^ show v)
 
@@ -328,25 +341,36 @@ module Builtin =
     let list        = ["read"; "write"; ".elem"; "length"; ".array"; "string"; "compare"]
                       @ List.map fst infixes
     let bindings () = List.map (fun name -> name, Value.Builtin name) list
-    let names       = List.map (fun name -> name, FVal) list
 
-    (* The numbers of the arguments of the functions of Std that the interpreters implement (those of
-       the built-in infix operators too), as the interface of the runtime (Std.i) gives them: a call
-       with another number fails, as in the compiled program *)
-    let arity = function
-    | "read"                        -> Some 0
-    | "write" | "length" | "string" -> Some 1
-    | "compare"                     -> Some 2
-    | f                             -> if List.mem_assoc f infixes then Some 2 else None
-
-    (* A line of the input as an integer, as the runtime reads it: an optional sign and digits, in the
-       range of the integers (that of OCaml, as on x86-64) *)
-    let read_int line =
-      let s = String.trim line in
-      let n = String.length s in
-      let digits_from k = k < n && String.for_all (function '0' .. '9' -> true | _ -> false) (String.sub s k (n - k)) in
-      if not (digits_from 0 || (n > 0 && (s.[0] = '-' || s.[0] = '+') && digits_from 1))
-      then Fail.fail "read: integer expected"
+    (* An integer read from the standard input, as the runtime reads it (Lread): the blanks before it,
+       line breaks included, are skipped, then an optional sign and the digits after it are taken,
+       and the rest of the input, the rest of the line too, is left for the next read. There have to
+       be digits, and the number has to be in the range of the integers (that of OCaml, as on
+       x86-64). The input is read through the buffer of Scanf, which can look at the next character
+       without taking it, as the runtime does with ungetc *)
+    let read_int () =
+      let input = Scanf.Scanning.stdin in
+      let peek () = try Scanf.bscanf input "%0c" Option.some with End_of_file -> None in
+      let take () = Scanf.bscanf input "%c" ignore in
+      let number = Buffer.create 16 in
+      let rec skip_blanks () =
+        match peek () with
+        | Some (' ' | '\t' | '\n' | '\011' | '\012' | '\r') -> take (); skip_blanks ()
+        | _ -> ()
+      in
+      let rec digits () =
+        match peek () with
+        | Some ('0' .. '9' as c) -> Buffer.add_char number c; take (); digits ()
+        | _ -> ()
+      in
+      skip_blanks ();
+      (match peek () with
+       | Some ('-' | '+' as c) -> Buffer.add_char number c; take ()
+       | _ -> ());
+      let sign = Buffer.length number in
+      digits ();
+      let s = Buffer.contents number in
+      if String.length s = sign then Fail.fail "read: integer expected"
       else match int_of_string_opt s with
            | Some x -> x
            | None   -> Fail.fail (Printf.sprintf "read: integer %s is out of range" s)
@@ -372,8 +396,8 @@ module Builtin =
       | Value.Array a | Value.Sexp (_, a) -> check_index (Array.length a) i; a.(i)
       | _ -> closure_elements ()
 
-    (* x[j] := v, as the runtime assigns it (Bsta, which takes v, j and x): a string keeps the value
-       modulo 256 *)
+    (* x[j] := v, as the runtime assigns it (Bsta), with its checks in its order: the index, which is an
+       integer, then the aggregate; a string keeps the value modulo 256 *)
     let update_elem x j v =
       let i = unboxed ".sta:2" j in
       boxed ".sta:3" x;
@@ -482,21 +506,14 @@ module Builtin =
          | _    -> failwith (Printf.sprintf "Unknown binary operator %s" op)
 
     (* The result of the builtin name applied to the arguments args, which are checked as the runtime
-       checks them. A call with a wrong number of arguments fails, as that of a closure of the
-       function in the compiled program (the compiler rejects such a direct call). As in the runtime,
-       read prompts when it is called and reads a line of the standard input then, and write writes
-       its line at once, so that the prompts and the output come in the order of the program *)
+       checks them. As in the runtime, read prompts when it is called and reads the standard input
+       then, and write writes its line at once, so that the prompts and the output come in the order
+       of the program *)
     let eval closures args name =
-      (match arity name with
-       | Some expected when expected <> List.length args ->
-          Fail.arity (Some name) ~expected ~actual:(List.length args)
-       | _ -> ());
       match name, args with
       | "read"  , []     -> print_string " > ";
                             flush stdout;
-                            (match In_channel.input_line stdin with
-                             | Some line -> Value.of_int (read_int line)
-                             | None      -> Fail.fail "read: integer expected")
+                            Value.of_int (read_int ())
       | "write" , [x]    -> Printf.printf "%d\n%!" (unboxed "write" x); Value.of_int 0
       | "length", [x]    -> boxed ".length" x;
                             Value.of_int (match x with
@@ -514,6 +531,17 @@ module Builtin =
          | Some ":", [x; y] -> Value.sexp "cons" [x; y]
          | Some op , [x; y] -> binop closures op x y
          | _                -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+
+    (* A call of the builtin name (not ".elem" or ".array", which the compiler calls) with the
+       arguments args by a program: a call with a number of arguments other than that arity gives,
+       that of the interface of the runtime (Std.i, see SM.builtin_arity), fails, as that of a closure
+       of the function in the compiled program (the compiler rejects such a direct call) *)
+    let call ~arity closures args name =
+      (match arity name with
+       | Some expected when expected <> List.length args ->
+          Fail.arity (Some name) ~expected ~actual:(List.length args)
+       | _ -> ());
+      eval closures args name
   end
 
 (* States *)
@@ -565,22 +593,19 @@ module State =
     let is_var x s = try Mut = List.assoc x s with Not_found -> false
 
     (* Update: non-destructively "modifies" the state s by binding the variable x
-       to value v and returns the new state w.r.t. a scope
+       to value v and returns the new state w.r.t. a scope. x is a variable defined in the state:
+       SM.compile, which checks the program before the interpreter runs it, rejects an assignment
+       to an undefined name or to a name that is not a variable (check_assignable)
     *)
     let update x v s =
       let rec inner = function
       | I -> report_error "uninitialized state"
       | G (scope, s) ->
-         if is_var x scope
-         then G (scope, bind x v s)
-         else if in_scope x scope
-         then report_error ~loc:(Loc.get x) (Printf.sprintf "name \"%s\" does not designate a variable" (Subst.subst x))
-         else undefined x
+         assert (is_var x scope);
+         G (scope, bind x v s)
       | L (scope, s, enclosing) ->
          if in_scope x scope
-         then if is_var x scope
-              then L (scope, bind x v s, enclosing)
-              else report_error ~loc:(Loc.get x) (Printf.sprintf "name \"%s\" does not designate a variable" (Subst.subst x))
+         then (assert (is_var x scope); L (scope, bind x v s, enclosing))
          else L (scope, s, inner enclosing)
       in
       inner s
@@ -661,6 +686,14 @@ module State =
 
   end
 
+(* A decimal literal as the lexer reads it (DECIMAL, see run_parser): its value, or, for one whose
+   digits are outside the range of the integers of the target, the error, with the digits and their
+   position. The parser keeps such a literal in the program (Invalid), and the program is rejected
+   after the parsing (see Expr.check_errors), as a parser does not raise an error itself *)
+type decimal = In_range of int | Out_of_range of string * (int * int)
+
+let out_of_range digits = Printf.sprintf "integer constant %s is out of range" digits
+
 (* Patterns *)
 module Pattern =
   struct
@@ -679,7 +712,20 @@ module Pattern =
     (* any sexp value   *) | SexpTag
     (* any array value  *) | ArrayTag
     (* any closure      *) | ClosureTag
+    (* an error (message and position), reported after the parsing *) | Invalid of string * Loc.t
     with show, foldl, html, fmt
+
+    (* The pattern of a literal *)
+    let of_decimal = function
+    | In_range n                 -> Const n
+    | Out_of_range (digits, loc) -> Invalid (out_of_range digits, loc)
+
+    (* The errors (positions and messages) of a parsed pattern, added to acc *)
+    let rec errors acc = function
+    | Invalid (message, loc)        -> (loc, message) :: acc
+    | Sexp (_, ps) | Array ps       -> List.fold_left errors acc ps
+    | Named (_, p)                  -> errors acc p
+    | _                             -> acc
 
     (* Pattern parser *)
     ostap (
@@ -703,7 +749,7 @@ module Pattern =
                                                       | _  -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) ps (Const 0)
                                                      }
       | x:LIDENT y:(-"@" parse)?                     {match y with None -> Named (x, Wildcard) | Some y -> Named (x, y)}
-      | s:("-")? c:DECIMAL                           {Const (match s with None -> c | _ -> ~-c)}
+      | s:("-")? c:DECIMAL                           {of_decimal (match s, c with Some _, In_range c -> In_range (~-c) | _ -> c)}
       | s:STRING                                     {String (unescape_string s)}
       | c:CHAR                                       {Const  (Char.code c)}
       | %"true"                                      {Const 1}
@@ -754,6 +800,7 @@ module Expr =
     (* function call              *) | Call      of t * t list
     (* assignment                 *) | Assign    of t * t
     (* not a reference (an error) *) | NotRef    of Loc.t
+    (* an error (message, position), reported after the parsing *) | Invalid of string * Loc.t
     (* composition                *) | Seq       of t * t
     (* empty statement            *) | Skip
     (* conditional                *) | If        of t * t * t
@@ -772,6 +819,11 @@ module Expr =
 
     let notRef = function Reff -> false | _ -> true
     let isVoid = function Void | Weak -> true  | _ -> false
+
+    (* The expression of a literal *)
+    let of_decimal = function
+    | In_range n                 -> Const n
+    | Out_of_range (digits, loc) -> Invalid (out_of_range digits, loc)
 
     (* Available binary operators:
         !!                   --- disjunction
@@ -833,7 +885,7 @@ module Expr =
                | _, (_, `Variable None)     -> acc)
               acc ds)
            e
-      | Const _ | String _ | Skip | Unit | Leave | NotRef _ | Intrinsic _ | Control _ -> acc
+      | Const _ | String _ | Skip | Unit | Leave | NotRef _ | Invalid _ | Intrinsic _ | Control _ -> acc
       in
       List.rev (free args [] e)
 
@@ -877,8 +929,9 @@ module Expr =
                     | _ -> [])}
 
     (* file: the name of the source file, for the messages of the failures *)
-    let rec eval file ((st, vs) as conf) k expr =
-      let eval = eval file in
+    (* arity: the numbers of the arguments of the builtins (see Builtin.call) *)
+    let rec eval file arity ((st, vs) as conf) k expr =
+      let eval = eval file arity in
       (* let print_values vs =
         Printf.eprintf "Values:\n%!";
         List.iter (fun v -> Printf.eprintf "%s\n%!" @@ show(Value.t) (fun _ -> "<expr>") (fun _ -> "<state>") v) vs;
@@ -896,12 +949,9 @@ module Expr =
               | (name, (_, `Fun (args, b)))  -> (name, FVal) :: vs, bd, (name, Value.FunRef (name, args, b, 1 + State.level st)) :: bnd
              )
              ([], body, [])
-             (List.rev @@
-              List.map (function
-                        | (name, (`Extern, _)) -> report_error (Printf.sprintf "external names (\"%s\") not supported in evaluation" (Subst.subst name))
-                        | x -> x
-                       )
-              defs)
+             (* SM.compile, which checks the program before the interpreter runs it, rejects an
+                external definition *)
+             (List.rev defs)
          in
          eval (State.push st (State.from_list bnds) vars, vs) k (Seq (body, Leave))
       | Unit ->
@@ -944,7 +994,7 @@ module Expr =
             | f :: es ->
               (match f with
               | Value.Builtin name ->
-                  (st, Builtin.eval closures es name :: vs')
+                  (st, Builtin.call ~arity closures es name :: vs')
               | Value.Closure (name, args, body, closure) ->
                   if List.length args <> List.length es then
                     Fail.arity name ~expected:(List.length args) ~actual:(List.length es);
@@ -1045,8 +1095,17 @@ module Expr =
     | Weak -> Seq (expr, Const 0)
     | _    -> expr
 
-  (* semantics for infixes created in runtime *)
-  let sem s = (fun x atr y -> ignore atr (Call (Var s, [x; y]))), (fun _ -> Val, Val)
+  (* The semantics of an infix operator that a program defines or imports: a call of its function.
+     In a chain of a left-associative operator, "a op b op c", the application to the first operands
+     gets the attribute of the whole chain, and the last one gets that of an operand (see expr): as
+     sem_init does for the built-in operators, an Ignore of the left operand, which a chain that is a
+     statement gets so, is moved to the whole application, whose value is the one to drop *)
+  let sem s =
+    (fun x atr y ->
+      match x with
+      | Ignore x -> Ignore (Call (Var s, [x; y]))
+      | _        -> ignore atr (Call (Var s, [x; y]))),
+    (fun _ -> Val, Val)
 
   let sem_init s = fun x atr y ->
     let p x y =
@@ -1117,7 +1176,7 @@ module Expr =
          - the last alternative takes a left operand which is not a reference, ":=" and the right
            operand. The assignment is kept, with NotRef (the place where the left operand starts)
            instead of the left operand, and the program is rejected after the parsing (see
-           check_references). So a program whose only errors are such left operands is parsed, and
+           check_errors). So a program whose only errors are such left operands is parsed, and
            the first of them is reported where it starts; a program with another syntax error still
            fails to parse, with that error.
            This alternative must never succeed where another parse of the same text can: memoised
@@ -1149,31 +1208,34 @@ module Expr =
       | Ostap.Types.Parsed _ -> Ostap.Types.Failed None
       | _                    -> k () s
 
-    (* The places where the left sides of ":=" which are not references start (NotRef, which only the
-       parser makes) in a parsed expression, added to acc *)
-    let rec not_references acc = function
-    | NotRef l                     -> l :: acc
-    | Array es | Sexp (_, es)      -> List.fold_left not_references acc es
+    (* The errors that the parser keeps in a parsed expression, with their positions, added to acc: the
+       places where the left sides of ":=" which are not references start (NotRef) and the other
+       errors (Invalid, in the expressions and in the patterns), which only the parser makes *)
+    let rec errors acc = function
+    | NotRef l                     -> (l, "the left side of \":=\" is not a reference") :: acc
+    | Invalid (message, l)         -> (l, message) :: acc
+    | Array es | Sexp (_, es)      -> List.fold_left errors acc es
     | Binop (_, a, b) | Elem (a, b) | ElemRef (a, b) | Assign (a, b) | Seq (a, b) | While (a, b) | DoWhile (a, b) ->
-       not_references (not_references acc a) b
-    | Call (f, args)               -> List.fold_left not_references (not_references acc f) args
-    | If (c, a, b)                 -> not_references (not_references (not_references acc c) a) b
-    | Case (e, bs, _, _)           -> List.fold_left (fun acc (_, b) -> not_references acc b) (not_references acc e) bs
-    | Ignore e | Lambda (_, e)     -> not_references acc e
+       errors (errors acc a) b
+    | Call (f, args)               -> List.fold_left errors (errors acc f) args
+    | If (c, a, b)                 -> errors (errors (errors acc c) a) b
+    | Case (e, bs, _, _)           -> List.fold_left (fun acc (p, b) -> errors (Pattern.errors acc p) b) (errors acc e) bs
+    | Ignore e | Lambda (_, e)     -> errors acc e
     | Scope (ds, e)                ->
        List.fold_left
          (fun acc -> function
-          | _, (_, (`Fun (_, e) | `Variable (Some e))) -> not_references acc e
+          | _, (_, (`Fun (_, e) | `Variable (Some e))) -> errors acc e
           | _, (_, `Variable None)                     -> acc)
-         (not_references acc e)
+         (errors acc e)
          ds
     | Const _ | String _ | Var _ | Ref _ | Skip | Unit | Leave | Intrinsic _ | Control _ -> acc
 
-    (* A left side of ":=" which is not a reference is an error, reported where the first one starts *)
-    let check_references e =
-      match List.sort Stdlib.compare (not_references [] e) with
-      | l :: _ -> report_error ~loc:(Some l) "the left side of \":=\" is not a reference"
-      | []     -> ()
+    (* The first of the errors that the parser keeps in the parsed expression e, in the order of the
+       source, is reported where it is *)
+    let check_errors e =
+      match List.sort Stdlib.compare (errors [] e) with
+      | (l, message) :: _ -> report_error ~loc:(Some l) message
+      | []                -> ()
 
     (* The parser of an infix operator s. In a case expression "| pattern ->" starts the next branch:
        a custom infix operator "|" is not applied there, even if "->" is a custom infix operator too *)
@@ -1247,7 +1309,7 @@ module Expr =
          alternative above takes postfix forms, and "base" a negative literal *)
       | l:POS "-" b:base[infix][Val] => {notRef atr} :: (not_a_reference l) => {ignore atr (Binop ("-", Const 0, b))};
       base[infix][atr]:
-        l:POS n:DECIMAL                              => {notRef atr} :: (not_a_reference l) => {ignore atr (Const n)}
+        l:POS n:DECIMAL                              => {notRef atr} :: (not_a_reference l) => {ignore atr (of_decimal n)}
       | l:POS s:STRING                               => {notRef atr} :: (not_a_reference l) => {ignore atr (String (unescape_string s))}
       | l:POS c:CHAR                                 => {notRef atr} :: (not_a_reference l) => {ignore atr (Const  (Char.code c))}
 
@@ -1394,7 +1456,7 @@ module Expr =
     (* Workaround until Ostap starts to memoize properly *)
     ostap (
       constexpr:
-        n:DECIMAL                                          {Const n}
+        n:DECIMAL                                          {of_decimal n}
       | s:STRING                                           {String (unescape_string s)}
       | c:CHAR                                             {Const (Char.code c)}
       | %"true"                                            {Const 1}
@@ -1760,8 +1822,8 @@ let check_public_definitions cmd imports defs =
    program, which reads the standard input and writes the standard output. A recursion too deep for
    the stack of the interpreter is a failure, as in the virtual machine
 *)
-let eval ~file (_, expr) =
-  try ignore (Expr.eval file (State.empty, []) Skip expr)
+let eval ~file ~arity (_, expr) =
+  try ignore (Expr.eval file arity (State.empty, []) Skip expr)
   with Stack_overflow -> Fail.fail "stack overflow"
 
 (* Top-level parser *)
@@ -1853,6 +1915,7 @@ let parse cmd =
    is raised as Semantic_error *)
 let run_parser cmd =
   let s   = read_file cmd#get_infile in
+  let max_integer = cmd#max_integer in
   let kws = [
     "skip";
     "if"; "then"; "else"; "elif"; "fi";
@@ -1869,7 +1932,6 @@ let run_parser cmd =
     (object (self)
        inherit Matcher.t s
        inherit Util.Lexers.string s
-       inherit Util.Lexers.char   s
        inherit Util.Lexers.infix  s
        inherit Util.Lexers.lident kws s as lident
        inherit Util.Lexers.uident kws s
@@ -1894,13 +1956,23 @@ let run_parser cmd =
        method getPOS : 'b. ((int * int) -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
          fun k -> self#proceed (fun _ coord -> k coord self)
 
-       (* as Util.Lexers.decimal, but a constant outside the integer range is an error, not an exception *)
-       method getDECIMAL : 'b. (int -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
+       (* as Util.Lexers.char, but with the escapes of a string literal: "\r" too *)
+       method getCHAR : 'b. (Char.t -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
+         fun k -> self#regexp "character constant" "'\\([^']\\|''\\|\\\\[ntr]\\)'"
+                    (fun (m, _) s -> k (unescape_char (String.sub m 1 (String.length m - 2))) s)
+
+       (* as Util.Lexers.decimal, but a literal whose digits, without the sign, are greater than the
+          maximal integer of the target is an error (see decimal), whatever the sign: the minimal
+          integer has to be computed, and -N, which is both a literal and the minus of one, is the same
+          constant either way *)
+       method getDECIMAL : 'b. (decimal -> 'self -> ('self, 'b, Reason.t) Types.result) -> ('self, 'b, Reason.t) Types.result =
          fun k -> self#regexp "decimal constant" "-?[0-9]+"
-                    (fun (m, loc) s ->
-                       match int_of_string_opt m with
-                       | Some n -> k n s
-                       | None   -> report_error ~loc:(Some loc) (Printf.sprintf "integer constant %s is out of range" m))
+                    (fun (m, (line, col)) s ->
+                       let negative = m.[0] = '-' in
+                       let digits   = if negative then String.sub m 1 (String.length m - 1) else m in
+                       match int_of_string_opt digits with
+                       | Some n when n <= max_integer -> k (In_range (if negative then - n else n)) s
+                       | _ -> k (Out_of_range (digits, (line, if negative then col + 1 else col))) s)
      end
     )
     (if cmd#is_workaround then ostap (p:!(constparse cmd) -EOF)  else ostap (p:!(parse cmd) -EOF))
@@ -1910,5 +1982,5 @@ let run_parser cmd =
   (match prog with
    | (imports, _), Expr.Scope (defs, _) -> check_public_definitions cmd imports defs
    | _                                   -> ());
-  Expr.check_references e;
+  Expr.check_errors e;
   prog

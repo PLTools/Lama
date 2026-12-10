@@ -27,7 +27,7 @@ The lack of a type system (a vital feature for a real-world language
 for software engineering) is an intensional decision that allows showing the unchained diversity of runtime behaviors, including those that a typical type system is called to prevent.
 On the other hand the language can be used in the future as a raw substrate to apply various ways of software verification (including type systems).
 
-The current implementation contains a native code compiler for **x86-64**, written in **OCaml**, a runtime library with garbage-collection support and a bytecode virtual machine written in **C**, and a small standard library, written in ![lama](lama.svg) itself.
+The current implementation contains native code compilers for **x86-64** (GNU/Linux and macOS) and for **x86-32** (GNU/Linux only, with either the current runtime library or the legacy one), written in **OCaml**, a runtime library with garbage-collection support and a bytecode virtual machine written in **C**, and a small standard library, written in ![lama](lama.svg) itself.
 
 In addition, a source-level reference interpreter is implemented as well as a compiler to a small abstract stack machine.
 This abstract stack machine code can in turn be serialized as bytecode for execution by the virtual machine, or used as an intermediate representation by the native code compiler.
@@ -217,6 +217,9 @@ on Linux `tutorial/x32/Hello.x32.exe`, in the clone.
 ### Changes in Lama 1.3
 
 * Migrated from x86-32 to x86-64 architecture.
+* The x86-32 target is still there on GNU/Linux: `lamac -32` links the program with the same runtime
+  library built for x86-32, and `lamac -m32-legacy` with the legacy runtime library of the previous
+  versions.
 * Added `let ... in ...` construct.
 * Added `-g` mode
 * Changed regex syntax ...

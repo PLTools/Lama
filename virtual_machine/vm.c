@@ -98,14 +98,14 @@ static bool reserve_stack(virtual_machine *vm, size_t globals_count) {
   }
 }
 
-virtual_machine *vm_create(const char *main_unit_name, const char **paths,
-                           size_t total_paths_len) {
+virtual_machine *vm_create(const char *main_unit_name, const char *main_path,
+                           const char **paths, size_t total_paths_len) {
   search_paths search_paths = {.paths = paths, .len = total_paths_len};
 
   virtual_machine *vm = ALLOC(virtual_machine);
   memset(vm, 0, sizeof(virtual_machine));
 
-  load_result lr = load(main_unit_name, &search_paths);
+  load_result lr = load(main_unit_name, main_path, &search_paths);
   if (!lr.units) {
     vm_destroy(vm);
     return NULL;
@@ -116,8 +116,11 @@ virtual_machine *vm_create(const char *main_unit_name, const char **paths,
   // Compute total globals and place them at the top of the stack
   vm->total_globals = bytecode_count_globals(lr.units, lr.units_len);
   if (vm->total_globals > MAX_GLOBALS) {
-    fprintf(stderr, "Error: too many global variables (%zu, at most %zu)\n",
-            vm->total_globals, MAX_GLOBALS);
+    // the main unit, which is loaded last, imports all the others
+    bytecode_error(lr.units[lr.units_len - 1]->path,
+                   "too many global variables in the program (%zu, at most "
+                   "%zu)",
+                   vm->total_globals, MAX_GLOBALS);
     vm_destroy(vm);
     return NULL;
   }

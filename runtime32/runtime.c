@@ -1543,21 +1543,21 @@ extern int Bsexp_tag_patt (void *x) {
   return BOX(TAG(TO_DATA(x)->tag) == SEXP_TAG);
 }
 
+// x[i] := v, as in the shared runtime: the index is an integer, and the element 0 of a closure, its
+// code, can not be assigned
 extern void* Bsta (void *v, int i, void *x) {
-  if (UNBOXED(i)) {
-    ASSERT_BOXED(".sta:3", x);
+  ASSERT_UNBOXED(".sta:2", i);
+  ASSERT_BOXED(".sta:3", x);
 
-    // as in Belem
-    if ((unsigned) UNBOX(i) >= LEN(TO_DATA(x)->tag))
-      failure ("index %d out of bounds [0, %u)\n", UNBOX(i), LEN(TO_DATA(x)->tag));
+  // as in Belem
+  if ((unsigned) UNBOX(i) >= LEN(TO_DATA(x)->tag))
+    failure ("index %d out of bounds [0, %u)\n", UNBOX(i), LEN(TO_DATA(x)->tag));
 
-    if (TAG(TO_DATA(x)->tag) == STRING_TAG)((char*) x)[UNBOX(i)] = (char) UNBOX(v);
-    else ((int*) x)[UNBOX(i)] = (int) v;
+  if (TAG(TO_DATA(x)->tag) == CLOSURE_TAG && UNBOX(i) == 0)
+    failure ("the element 0 of a closure, its code, can not be assigned\n");
 
-    return v;
-  }
-
-  * (void**) x = v;
+  if (TAG(TO_DATA(x)->tag) == STRING_TAG)((char*) x)[UNBOX(i)] = (char) UNBOX(v);
+  else ((int*) x)[UNBOX(i)] = (int) v;
 
   return v;
 }

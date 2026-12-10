@@ -26,5 +26,7 @@ The following limitations are in effect for \textsc{x86-64} platform implementat
 
 For \textsc{x86-32} (options "\texttt{-32}" and "\texttt{-m32-legacy}") the same holds with 32-bit words: the range of
 representable integers is [-1073741824..1073741823] (31-bit), the arithmetic operations wrap around modulo $2^{31}$, an integer
-constant outside the range is a compile-time error, only the first 5 characters of an S-expression constructor name are taken into
-account, and the heap can grow up to 1 GiB. The legacy runtime library (option "\texttt{-m32-legacy}") has its own heap limits.
+literal outside the range is a compile-time error (whatever its sign: the minimal integer cannot be written as \lstinline|-1073741824|
+and has to be computed, for example as \lstinline|-1073741823 - 1|), only the first 5 characters of an S-expression constructor name
+are taken into account, and the heap can grow up to 1 GiB. These limits are those of the native code: the interpreter and bytecode modes
+run the same code for every target (see Chapter~\ref{sec:driver}), with the limits of \textsc{x86-64}. The legacy runtime library (option "\texttt{-m32-legacy}") has its own heap limits.

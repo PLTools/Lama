@@ -10,6 +10,16 @@
  (action
   (run make -j2)))
 
+; the interface of the runtime, the same as that of the shared runtime, of which it is a copy, as
+; for ../runtime/x32
+
+(rule
+ (target Std.i)
+ (enabled_if
+  (= %{system} "linux"))
+ (action
+  (copy ../runtime/Std.i Std.i)))
+
 (install
  (section share)
  (enabled_if
