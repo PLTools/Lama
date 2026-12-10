@@ -1,6 +1,6 @@
 % !TEX root = lama-spec.tex
 % Cross-references of the specification: the links of the non-terminals of the grammars to their
-% productions and of the names of the standard library to their entries.
+% productions and of the names of the standard library to their entries, and the index.
 %
 % This is the implementation for the PDF.  html/lama-html.ltxml redefines the macros marked [HTML]
 % for the HTML version, which LaTeXML makes without the .aux file.  The names of the targets are
@@ -189,5 +189,16 @@
 \def\lama@stdident{%
   \@ifundefined{r@var-\lama@stdstring}%
     {\edef\lama@stdlabel{fun-\lama@stdstring}}{\edef\lama@stdlabel{var-\lama@stdstring}}}
+
+%-------------------------------------------------------------------------------------------------
+% The index
+%-------------------------------------------------------------------------------------------------
+% \printindexintoc: the index, in the table of contents as well.  Without lama-spec.ind (before the
+% first makeindex) the index is empty but there, so that the table of contents does not change
+% when it is made.  [HTML]
+\makeindex
+\newcommand\printindexintoc{%
+  \clearpage\phantomsection\addcontentsline{toc}{chapter}{\indexname}%
+  \IfFileExists{\jobname.ind}{\printindex}{\begin{theindex}\end{theindex}}}
 
 \makeatother

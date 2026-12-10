@@ -30,7 +30,7 @@ an error into a warning of the run.
     PDF.
 - `lama-html.css` — the style of the page, on top of that of LaTeXML.
 
-## Cross-references
+## Cross-references and the index
 
 `spec/lama-xrefs.tex` defines them for the PDF; the binding does the same in the HTML version.
 
@@ -41,6 +41,7 @@ an error into a warning of the run.
   capital letter, to the unit (the section labelled `sec:std:<unit>` or `sec:<unit>`).
 - A non-terminal or a name without a target is a warning of the build (in the log of LaTeX:
   "Non-terminal `x' undefined", "Library name `x' undefined"), and its text is not a link.
+- `\index{...}` entries make the index: `makeindex` for the PDF, `latexmlpost` for the HTML page.
 
 The links keep the font and the colour of the text: in the PDF they have no border, in the HTML
 page a faint dotted underline. The anchor of a non-terminal is also a named destination of the PDF

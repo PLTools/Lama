@@ -12,7 +12,7 @@ the POSIX-Extended Regular Expressions in lexical definitions.
 
 \subsection{Whitespaces and Comments}
 
-Whitespaces and comments are sequences of characters which serve as delimiters for other tokens but otherwise are
+Whitespaces and comments\index{whitespace}\index{comment} are sequences of characters which serve as delimiters for other tokens but otherwise are
 ignored.
 
 The following characters are treated as whitespaces:
@@ -53,7 +53,7 @@ Similarly, an end-of-line comment encountered inside a block comment is escaped:
 
 \subsection{Identifiers and Constants}
 
-The language distinguishes identifiers, signed decimal literals, string and character literals (see Fig.~\ref{idents_and_consts}). There are
+The language distinguishes identifiers\index{identifier}, signed decimal literals\index{integer!literal}, string and character literals\index{string!literal}\index{character literal} (see Fig.~\ref{idents_and_consts}). There are
 two kinds of identifiers: those beginning with uppercase characters (\token{UIDENT}) and lowercase characters (\token{LIDENT}).
 After its first character an identifier can contain quotes ('): for example, "\lstinline|x'|" and "\lstinline|x''|" are identifiers
 different from "\lstinline|x|", and a public definition can have such a name.
@@ -86,7 +86,7 @@ denote a newline, a tabulation and a carriage return character respectively.
 
 \subsection{Keywords}
 
-The following identifiers are reserved for keywords:
+The following identifiers are reserved for keywords\index{keywords}:
 
 \begin{lstlisting}
     after    array    at       before   box      case     do       elif     else
@@ -97,7 +97,7 @@ The following identifiers are reserved for keywords:
 
 \subsection{Infix Operators}
 
-Infix operators defined as follows:
+Infix operators\index{infix operator} defined as follows:
 
 \[
 \token{INFIX}=\mbox{\texttt{[+*/\%\$\#@!|\&\^{}\textasciitilde{}?<>:=\textbackslash-]+}}
@@ -117,7 +117,7 @@ defined due to lexical conventions.
 
 \subsection{Delimiters}
 
-The following symbols are treated as delimiters:
+The following symbols are treated as delimiters\index{delimiter}:
 
 \begin{lstlisting}[mathescape=false]
     .       ,         (        )        {        }        [        ]

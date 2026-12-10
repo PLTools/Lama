@@ -4,7 +4,7 @@
 \chapter{Driver Options and Separate Compilation}
 \label{sec:driver}
 
-Driver is a command-line utility "\texttt{lamac}" which controls the invocation of the compiler. The
+Driver is a command-line utility "\texttt{lamac}"\index{driver}\index{lamac@\texttt{lamac}|see{driver}} which controls the invocation of the compiler. The
 general format of invocation is
 
 \begin{lstlisting}
@@ -18,17 +18,17 @@ $name$ (the base name of the file without "\texttt{.lama}") is the name of the u
 The driver operates in one of the following modes, chosen by at most one mode option:
 
 \begin{itemize}
-\item Interpreter mode. Performs an interpretation of a source program using the reference source-level interpreter ("\texttt{-i}") or
+\item Interpreter mode.\index{interpreter mode}\index{driver options!i@\texttt{-i}}\index{driver options!s@\texttt{-s}} Performs an interpretation of a source program using the reference source-level interpreter ("\texttt{-i}") or
   compiles and runs a source on the stack machine ("\texttt{-s}"). In this mode separate compilation is not supported, thus no external
   units can be accessed (including "\stdref{\lstinline|Std|}"), only the standard set of builtins is available: the functions "\stdref{\lstinline|read|}",
   "\stdref{\lstinline|write|}", "\stdref{\lstinline|length|}", "\stdref{\lstinline|string|}" and "\stdref{\lstinline|compare|}", and the built-in infix operators taken as
   values (see Fig.~\ref{builtin_infixes}); any other name of another unit is undefined. A program is checked as in the other modes, and
   its compile-time errors are reported before it runs.
-\item Native mode, compilation ("\lstinline{-c}"). Compiles a source file into native code and writes an object file. All referenced
+\item Native mode, compilation ("\lstinline{-c}").\index{native mode}\index{driver options!c@\texttt{-c}} Compiles a source file into native code and writes an object file. All referenced
   external unit interfaces have to be accessible; however, no linking is performed and no executable is built.
 \item Native mode, build (default). Same as for the native compilation, but additionally performs linking with the runtime library and
   the object files of all the units the program imports, directly or through other units, generating an executable.
-\item Bytecode mode ("\lstinline{-b}"). Compiles a source file into a bytecode file ("\texttt{.bc}") for the virtual machine
+\item Bytecode mode ("\lstinline{-b}").\index{bytecode mode}\index{driver options!b@\texttt{-b}} Compiles a source file into a bytecode file ("\texttt{.bc}") for the virtual machine
   (see Section~\ref{sec:driver:vm}). As for the native compilation, all referenced external unit interfaces have to be accessible; the
   virtual machine links the units of a program when it loads them.
 \end{itemize}
@@ -40,7 +40,7 @@ directory in these modes (see Section~\ref{sec:driver:units}).
 \section{Output Files}
 \label{sec:driver:files}
 
-The driver writes its output files into the \emph{current directory}, not into the directory of the source file, and names them after the
+The driver writes its output files\index{output files} into the \emph{current directory}, not into the directory of the source file, and names them after the
 base name of the source file: for "\texttt{src/p.lama}" they are "\texttt{p.s}", "\texttt{p.i}" and so on. Existing files are overwritten.
 The files each mode writes are:
 
@@ -56,7 +56,7 @@ The files each mode writes are:
 \end{center}
 
 Here "\texttt{.s}" is the assembly code, "\texttt{.o}" the object file and "\texttt{.bc}" the bytecode. "\texttt{.i}" is the interface of the
-unit: its public names, the infix operators it exports and the units it imports. The interface is the same in the native and bytecode
+unit\index{interface of a unit}: its public names, the infix operators it exports and the units it imports. The interface is the same in the native and bytecode
 modes, and the units that import this one are compiled against it. In addition, the option "\texttt{-dp}" writes "$name$\texttt{.html}" in
 every mode, and "\texttt{-ds}" writes "$name$\texttt{.sm}" in every mode except "\texttt{-i}" (see below).
 
@@ -66,27 +66,27 @@ every mode, and "\texttt{-ds}" writes "$name$\texttt{.sm}" in every mode except 
 Additionally, the following options can be given to the driver:
 
 \begin{itemize}
-\item "\texttt{-o $filename$}"~--- specifies an alternative file name for the executable in the native build mode. In the other modes the
+\item "\texttt{-o $filename$}"\index{driver options!o@\texttt{-o}}~--- specifies an alternative file name for the executable in the native build mode. In the other modes the
   option is ignored, with the warning "\texttt{Output file option ignored in this mode.}" on the standard error stream; in particular, the
   native compilation mode always writes the object file "$name$\texttt{.o}".
-\item "\texttt{-I $path$}"~--- adds a directory to the search path for units (see Section~\ref{sec:driver:units}). Multiple instances of
+\item "\texttt{-I $path$}"\index{driver options!I@\texttt{-I}}~--- adds a directory to the search path for units (see Section~\ref{sec:driver:units}). Multiple instances of
   this option can be given, and the directories are searched in the order of the options.
-\item "\texttt{-runtime $path$}"~--- sets the runtime directory (see Section~\ref{sec:driver:units}).
-\item "\texttt{-64}"~--- generate \textsc{x86-64} code (the default).
-\item "\texttt{-32}"~--- generate \textsc{x86-32} code (\textsc{GNU/Linux} only), linked with the same runtime library built for \textsc{x86-32}
+\item "\texttt{-runtime $path$}"\index{driver options!runtime@\texttt{-runtime}}~--- sets the runtime directory (see Section~\ref{sec:driver:units}).
+\item "\texttt{-64}"\index{driver options!64@\texttt{-64}}~--- generate \textsc{x86-64} code (the default).
+\item "\texttt{-32}"\index{driver options!32@\texttt{-32}}~--- generate \textsc{x86-32} code (\textsc{GNU/Linux} only), linked with the same runtime library built for \textsc{x86-32}
   (see Chapter~\ref{sec:limitations} for its limitations).
-\item "\texttt{-m32-legacy}"~--- generate \textsc{x86-32} code for the legacy runtime library of the previous versions, which is
+\item "\texttt{-m32-legacy}"\index{driver options!m32-legacy@\texttt{-m32-legacy}}~--- generate \textsc{x86-32} code for the legacy runtime library of the previous versions, which is
   kept for reference (\textsc{GNU/Linux} only). Together with "\texttt{-32}", in any order, it is the same as "\texttt{-m32-legacy}" alone;
   together with "\texttt{-64}" it is an error. Of "\texttt{-64}" and "\texttt{-32}" the last one given is in effect.
-\item "\texttt{-g}"~--- in the native modes, adds debug information about the source program in the \textsc{DWARF} format: its lines,
+\item "\texttt{-g}"\index{driver options!g@\texttt{-g}}~--- in the native modes, adds debug information about the source program in the \textsc{DWARF} format: its lines,
   functions and variables (see Chapter~\ref{sec:debugging}); for \textsc{x86-64} it also writes the state of the symbolic stack of the
   code generator into the assembly file as comments. The option has no effect in the other modes.
-\item "\texttt{-dp}"~--- forces the driver to dump the AST of the compiled unit in \textsc{html} representation. The dump is written in
+\item "\texttt{-dp}"\index{driver options!dp@\texttt{-dp}}~--- forces the driver to dump the AST of the compiled unit in \textsc{html} representation. The dump is written in
   the file "$name$\texttt{.html}", in every mode.
-\item "\texttt{-ds}"~--- forces the driver to dump the stack machine code of the unit. The option is in effect in every mode except the
+\item "\texttt{-ds}"\index{driver options!ds@\texttt{-ds}}~--- forces the driver to dump the stack machine code of the unit. The option is in effect in every mode except the
   source-level interpreter ("\texttt{-i}"), where it is ignored. The dump is written in the file "$name$\texttt{.sm}".
-\item "\texttt{-v}"~--- makes the driver print the version of the compiler on the standard output.
-\item "\texttt{-h}"~--- makes the driver print the help on the options on the standard output.
+\item "\texttt{-v}"\index{driver options!v@\texttt{-v}}~--- makes the driver print the version of the compiler on the standard output.
+\item "\texttt{-h}"\index{driver options!h@\texttt{-h}}~--- makes the driver print the help on the options on the standard output.
 \end{itemize}
 
 With "\texttt{-v}" or "\texttt{-h}" and no source file, the driver stops after printing, with exit code 0; with a source file, it then
@@ -100,7 +100,7 @@ A unit is named after its source file: "\lstinline|import U|" refers to the unit
 its interface "\texttt{U.i}" and to its object file "\texttt{U.o}" (in the native modes) or bytecode file "\texttt{U.bc}" (for the virtual
 machine).
 
-The driver looks for the interface of each unit that the source file imports in the \emph{search path}: first in the directories given
+The driver looks for the interface of each unit that the source file imports in the \emph{search path}\index{search path}: first in the directories given
 with "\texttt{-I}", in the order of the options, then in the runtime directory. The first directory that has the interface is taken, in
 every mode. The interface of "\stdref{\lstinline|Std|}", which every unit imports implicitly, is only taken from the runtime directory; it is an
 error if it is not there. Neither the current directory nor the directory of the source file is searched unless it is given with
@@ -108,13 +108,13 @@ error if it is not there. Neither the current directory nor the directory of the
 directly or through other units, is taken from the directory where its interface has been found, and linked with the program; thus the
 interface and the object file of a unit have to reside in the same directory.
 
-The \emph{runtime directory} contains the runtime library "\texttt{runtime.a}" and the interface "\texttt{Std.i}" of the unit
+The \emph{runtime directory}\index{runtime directory} contains the runtime library "\texttt{runtime.a}" and the interface "\texttt{Std.i}" of the unit
 "\stdref{\lstinline|Std|}", which the runtime implements (see Section~\ref{sec:std}). It is
 \begin{itemize}
 \item the directory given with "\texttt{-runtime}", if any;
 \item otherwise "\texttt{\$LAMA/x64}", "\texttt{\$LAMA/x32}" or "\texttt{\$LAMA/x32-legacy}" for the targets "\texttt{-64}", "\texttt{-32}"
-  and "\texttt{-m32-legacy}" respectively, where "\texttt{\$LAMA}" is the value of the environment variable "\texttt{LAMA}" or, if it is
-  not set, the directory of the installation of the driver: "\texttt{$prefix$/share/Lama}" for the driver "\texttt{$prefix$/bin/lamac}".
+  and "\texttt{-m32-legacy}" respectively, where "\texttt{\$LAMA}" is the value of the environment variable "\texttt{LAMA}"\index{LAMA@\texttt{LAMA}} or, if it is
+  not set, the directory of the installation of the driver\index{installation}: "\texttt{$prefix$/share/Lama}" for the driver "\texttt{$prefix$/bin/lamac}".
   This directory is found from the executable of the driver, with the symbolic links to it resolved, and not fixed when the driver is
   built: an installation can be moved, and its driver can be run through a symbolic link in another directory.
 \end{itemize}
@@ -129,7 +129,7 @@ runtime directory is searched last, a unit of the program can have the name of a
 "\texttt{-I}", it replaces the latter in the whole program, so that the units of the standard library which import the latter can not be
 used with it.
 
-The top-level expression of each unit is compiled into the \emph{unit initialisation procedure}, which calls the unit initialisation
+The top-level expression of each unit is compiled into the \emph{unit initialisation procedure}\index{unit initialisation}, which calls the unit initialisation
 procedures of all imported units in the same order these units were imported, and then evaluates the expression; each object file
 references the units it imports. It is guaranteed that the unit initialisation procedure of each unit is called only once (regardless of
 the imports' shape for the whole application), in the native code and in the virtual machine alike.
@@ -137,7 +137,7 @@ the imports' shape for the whole application), in the native code and in the vir
 \section{The Virtual Machine}
 \label{sec:driver:vm}
 
-A bytecode file is run by the virtual machine "\texttt{lamavm}" (built as "\texttt{virtual\_machine/lama.exe}" in the source tree;
+A bytecode file is run by the virtual machine "\texttt{lamavm}"\index{virtual machine}\index{lamavm@\texttt{lamavm}|see{virtual machine}} (built as "\texttt{virtual\_machine/lama.exe}" in the source tree;
 \textsc{GNU/Linux} only):
 
 \begin{lstlisting}[language={},basicstyle=\small\ttfamily]
@@ -154,7 +154,7 @@ searched. The directory of the standard library is "\texttt{\$LAMA/x64}" if the 
 exists. The virtual machine finds this directory from its executable, with the symbolic links to it resolved, as the driver finds its
 installation (see Section~\ref{sec:driver:units}); a virtual machine which is not installed, such as the one in the source tree, has none unless
 "\texttt{LAMA}" is set, and is given the standard library with "\texttt{-I}". The standard library is searched last, as in the driver, so
-that the units are taken in the same order and a unit of the program can have the name of a unit of the standard library. The options are
+that the units are taken in the same order and a unit of the program can have the name of a unit of the standard library. The options are\index{virtual machine!options}
 \begin{itemize}
 \item "\texttt{-I $path$}" (or "\texttt{--include $path$}")~--- adds a directory to the search path;
 \item "\texttt{-d}" (or "\texttt{--disassemble}")~--- prints the contents of the bytecode file (a file has to be given, not a unit name)
@@ -171,7 +171,7 @@ followed by these arguments, as it holds the name of an executable followed by i
 The driver prints on the standard output only the version ("\texttt{-v}"), the help ("\texttt{-h}") and, in the interpreter modes, the
 output of the program. Everything else goes to the standard error stream.
 
-An error stops the driver. It is reported on the standard error stream as one line
+An error stops the driver.\index{error} It is reported on the standard error stream as one line
 \begin{lstlisting}[language={},basicstyle=\small\ttfamily]
     Error: $message$
     Error: $message$ at $file$:$line$:$column$
@@ -193,7 +193,7 @@ can not be read or written (for example, "\texttt{Error:\ p.lama:\ No such file 
 \textsc{macOS} with "\texttt{-32}" or "\texttt{-m32-legacy}" (reported after the errors in the program), and a failure of the assembler
 or the linker, which report the problem themselves before.
 
-A warning is about a program which the driver compiles all the same, as it is: it does not stop the driver, and it does not change the
+A warning is about a program\index{warning} which the driver compiles all the same, as it is: it does not stop the driver, and it does not change the
 exit code. The warnings are reported on the standard error stream when the program has been compiled (before an error that stops the
 compilation, if any), before the program runs in the interpreter modes, in the order of the source (by file, line and column), in the
 form of an error with a position:
@@ -208,14 +208,14 @@ at its keyword, for example
 \end{lstlisting}
 (The message about an ignored "\texttt{-o}", see Section~\ref{sec:driver:options}, has a form of its own.)
 
-A run-time failure of a program (see Chapter~\ref{sec:stdlib} for "\stdref{\lstinline|failure|}" and "\stdref{\lstinline|assert|}"; a match failure, a call
+A run-time failure of a program\index{run-time failure} (see Chapter~\ref{sec:stdlib} for "\stdref{\lstinline|failure|}" and "\stdref{\lstinline|assert|}"; a match failure, a call
 with a wrong number of arguments and so on) is reported in the same way in every mode, in the native code, in the virtual machine and in the
 interpreter modes: the output of the program so far, then the line "\texttt{***\ FAILURE:\ $message$}" on the standard error stream, and the
 exit code 255. The messages are the same too, except that the virtual machine does not name a function of the bytecode called with a wrong
 number of arguments ("\texttt{Function called with incorrect arguments count.\ $\dots$}"; the other modes name it as the source does, and
 a lambda "\texttt{lambda}"), as the bytecode has no names of functions.
 
-So the exit codes of the driver, and of a program, are
+So the exit codes of the driver\index{exit code}, and of a program, are
 \begin{itemize}
 \item 0 on success, also for "\texttt{-v}" and "\texttt{-h}" (and for a program that terminates normally);
 \item 255 for an error, and for a run-time failure of a program;

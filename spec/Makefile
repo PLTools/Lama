@@ -1,8 +1,10 @@
-# the second run reads the bibliography, the third one the numbers of its entries
+# The second run reads the bibliography and the table of contents, the third one the numbers of the
+# entries of the bibliography, and the index, which makeindex makes from the pages of the second run.
 all: metagen
 	pdflatex lama-spec.tex
 	bibtex lama-spec
 	pdflatex lama-spec.tex
+	makeindex lama-spec
 	pdflatex lama-spec.tex
 
 metagen:
@@ -40,6 +42,6 @@ site: all html
 	cp lama-spec.pdf $(HTML_DIR)/
 
 clean:
-	rm -Rf *~ *.log *.aux *.toc *.bbl *.blg *.out *.bak *.pdf $(HTML_DIR) $(XML_DIR)
+	rm -Rf *~ *.log *.aux *.toc *.bbl *.blg *.out *.idx *.ind *.ilg *.bak *.pdf $(HTML_DIR) $(XML_DIR)
 
 .PHONY: all metagen html site clean

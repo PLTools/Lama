@@ -83,7 +83,7 @@
 \definecolor{light-gray}{gray}{0.90}
 \newcommand{\graybox}[1]{\colorbox{light-gray}{#1}}
 
-% \defterm, \nonterm, \nontermstyle, \descr and \stdref
+% \defterm, \nonterm, \nontermstyle, \descr, \stdref and the index
 \input{lama-xrefs}
 \newcommand{\term}[1]{\graybox{#1}}
 \newcommand{\token}[1]{\textsc{#1}}
@@ -216,5 +216,7 @@ language=lama
 
 \bibliographystyle{plainurl}
 \bibliography{lama-spec}
+
+\printindexintoc
 
 \end{document}
