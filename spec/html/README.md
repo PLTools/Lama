@@ -36,8 +36,11 @@ an error into a warning of the run.
 
 - `\defterm{x}` is the left-hand side of the production of a non-terminal, the target `#nt-x`;
   `\nonterm{x}` is a use of it, a link to the production. `\nontermstyle{x}` has the style alone.
-- A non-terminal without a target is a warning of the build (in the log of LaTeX: "Non-terminal
-  `x' undefined"), and its text is not a link.
+- `\stdref{\lstinline|printf|}` is a mention of a name of the standard library, a link to its
+  entry: to the function or variable of that name, to the infix operator, or, for a name with a
+  capital letter, to the unit (the section labelled `sec:std:<unit>` or `sec:<unit>`).
+- A non-terminal or a name without a target is a warning of the build (in the log of LaTeX:
+  "Non-terminal `x' undefined", "Library name `x' undefined"), and its text is not a link.
 
 The links keep the font and the colour of the text: in the PDF they have no border, in the HTML
 page a faint dotted underline. The anchor of a non-terminal is also a named destination of the PDF
@@ -60,4 +63,5 @@ The characters of an operator are spelled out (`+` plus, `-` minus, `*` star, `/
 `?` question, `<` lt, `>` gt, `:` colon, `=` eq, `\` backslash, `.` dot), so `<+>` is
 `#infix-lt-plus-gt`. A name described more than once gets the title of its (sub)section as well:
 `#fun-compareOf-maps`, `#fun-compareOf-sets`, `#fun-compareOf-hash-tables`. Each entry has a `¶`
-link to itself.
+link to itself. These anchors are also the named destinations of the PDF
+(`lama-spec.pdf#fun-printf`) and labels of LaTeX.

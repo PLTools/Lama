@@ -10,8 +10,9 @@
 #   - renders \lama as text instead of a math-mode construction;
 #   - renders every \descr entry of the standard library as a definition list item with a stable
 #     anchor ("#fun-printf", "#infix-plus-plus", "#var-sysargs", ...) and a self-link;
-#   - makes the cross-references of lama-xrefs.tex, the links of the non-terminals of the grammars
-#     to their productions ("#nt-scopeExpression"), without the .aux file of the PDF;
+#   - makes the cross-references of lama-xrefs.tex: the links of the non-terminals of the grammars
+#     to their productions ("#nt-scopeExpression") and of the names of the standard library to
+#     their entries, without the .aux file of the PDF;
 #   - gives the HTML page a title, a link to the PDF version, and the bibliography a place in the
 #     table of contents of the navigation bar.
 package LaTeXML::Package::Pool;
@@ -81,14 +82,16 @@ DefPrimitive('\lama@html@setup', sub {
 
     # The cross-references of lama-xrefs.tex.  Its \defterm{x} is a target with the id "nt-x"
     # (see the "html" target of spec/Makefile for its id in a formula), its \nonterm{x} a link to
-    # it; lamaCrossRefs finds the links which have no target.  In a formula, \lama@html@xmtext
-    # above does what \lama@text does in the PDF.
+    # it, and its \stdref{code} a link which lamaCrossRefs directs to the entry of the name.  The
+    # links which have no target are found there as well.  In a formula, \lama@html@xmtext above
+    # does what \lama@text does in the PDF.
     DefMacro('\lama@text{}',  '#1', scope => 'global');
     DefMacro('\lama@ntdef{}', '\hypertarget{nt-#1}{\nontermstyle{#1}}', scope => 'global');
     DefMacro('\lama@ntuse{}', '\lama@html@ref{nt-#1}{\nontermstyle{#1}}', scope => 'global');
     DefConstructor('\lama@html@ref Semiverbatim {}',
       "<ltx:ref idref='#idref' class='lama-ntref'>#2</ltx:ref>",
       properties => sub { (idref => CleanID(ToString($_[1]))); }, scope => 'global');
+    DefConstructor('\stdref{}', "<ltx:ref class='lama-stdref'>#1</ltx:ref>", scope => 'global');
 
     # \descr{head}{description}: an item of a definition list.  The head goes to \item[...]
     # through \lama@descr@head, as \item puts its label in a \def, where a "#" of the head
@@ -233,18 +236,41 @@ sub lamaBibliographyInTOC {
 #======================================================================
 # Cross-references (lama-xrefs.tex)
 #======================================================================
-# A \nonterm{x} links to the \defterm{x}.  A link without a target is a warning, and its text is
-# left without a link, as in the PDF.
+# A \nonterm{x} links to the \defterm{x}.  A \stdref links to the entry of the name in its text: of
+# the function or the variable ("fun-printf", "var-sysargs") if it starts with a small letter or
+# "_", of the unit (the section labelled "sec:std:<unit>" or "sec:<unit>", in lower case) if it
+# starts with a capital letter, and of the infix operator ("infix-at-at") otherwise.  A link
+# without a target is a warning, and its text is left without a link, as in the PDF.  This runs
+# after lamaDescrAnchors, which gives the entries their labels.
 sub lamaCrossRefs {
   my ($document, $root) = @_;
   my %ids    = map { ($_->getAttribute('xml:id') => 1) }
     $document->findnodes('descendant::ltx:anchor[starts-with(@xml:id, "nt-")]', $root);
+  my %labels = map { ($_ => 1) } map { split(/\s+/, $_->getAttribute('labels')) }
+    $document->findnodes('descendant::*[@labels]', $root);
   foreach my $ref ($document->findnodes(
       'descendant::ltx:ref[contains(concat(" ", @class, " "), " lama-ntref ")]', $root)) {
     my $id = $ref->getAttribute('idref');
     next if $ids{$id};
     Warn('expected', 'nonterminal', undef, 'Non-terminal `' . substr($id, 3) . "' undefined");
     lamaUnlink($ref); }
+  foreach my $ref ($document->findnodes(
+      'descendant::ltx:ref[contains(concat(" ", @class, " "), " lama-stdref ")]', $root)) {
+    my $name = $ref->textContent;
+    $name =~ s/[\s\x{A0}]+//g;
+    my @targets;
+    if ($name =~ /^[a-z_]/) {
+      @targets = ("fun-$name", "var-$name"); }
+    elsif ($name =~ /^[A-Z]/) {
+      @targets = ('sec:std:' . lc($name), 'sec:' . lc($name)); }
+    elsif (my $base = lamaDescrBase("infix $name")) {
+      @targets = ($base); }
+    my ($target) = grep { $labels{"LABEL:$_"} } @targets;
+    if ($target) {
+      $ref->setAttribute(labelref => "LABEL:$target"); }
+    else {
+      Warn('expected', 'stdref', undef, "Library name `$name' undefined");
+      lamaUnlink($ref); } }
   return; }
 
 # Replaces a link by a text with its style (LaTeXML has given the link the font and the class of
@@ -258,7 +284,7 @@ sub lamaUnlink {
     my $name = $attribute->nodeName;
     next if $name =~ /^(?:idref|labelref|href)$|:/;
     my $value = $attribute->value;
-    $value = join(' ', grep { !/^lama-ntref$/ } split(/\s+/, $value)) if $name eq 'class';
+    $value = join(' ', grep { !/^lama-(?:nt|std)ref$/ } split(/\s+/, $value)) if $name eq 'class';
     $text->setAttribute($name => $value) if $value ne ''; }
   $text->appendChild($_) foreach $ref->childNodes;
   $ref->replaceNode($text);

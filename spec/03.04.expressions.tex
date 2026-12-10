@@ -34,7 +34,7 @@ example, "\lstinline|-7 / 2|" is $-3$ and "\lstinline|-7 % 2|" is $-1$. Division
 arithmetic operations which do not fit into the range of integers wrap around (see Chapter~\ref{sec:limitations}).
 
 The operator "\lstinline|=|" compares values of any kind structurally: "\lstinline|x = y|" is 1 if the generic comparison of the runtime, the
-function "\lstinline|compare|" of the unit "\lstinline|Std|" (see Section~\ref{sec:std}), gives 0 for "\lstinline|x|" and "\lstinline|y|", and 0
+function "\stdref{\lstinline|compare|}" of the unit "\stdref{\lstinline|Std|}" (see Section~\ref{sec:std}), gives 0 for "\lstinline|x|" and "\lstinline|y|", and 0
 otherwise. It is always this comparison: a definition named "\lstinline|compare|" in the program does not change the meaning of "\lstinline|=|".
 Unlike other built-in infix operators, "\lstinline|=|" has no functional value: "\lstinline|infix =|" can not be taken (see below).
 
@@ -103,8 +103,8 @@ There are two postfix forms of expressions:
 \end{itemize}
 
 A call of a function with a number of arguments other than that of its parameters is an error: a compile-time error if the function is called
-directly, by the name of a function defined in the same compilation unit or in "\lstinline|Std|", and a run-time failure otherwise (for example, for a functional value
-held in a variable). A variadic function of "\lstinline|Std|", such as \lstinline|printf| (see Section~\ref{sec:std}), takes any number of
+directly, by the name of a function defined in the same compilation unit or in "\stdref{\lstinline|Std|}", and a run-time failure otherwise (for example, for a functional value
+held in a variable). A variadic function of "\lstinline|Std|", such as \stdref{\lstinline|printf|} (see Section~\ref{sec:std}), takes any number of
 arguments, but at least those before the variadic ones; a call with fewer is an error in the same way. A call of a value which is not a function (for example, of an integer or a string) is a run-time failure as well.
 
 Also, see postfix ``dot'' notation (Section~\ref{sec:dot-notation}).
@@ -202,7 +202,7 @@ There are three forms of expressions to specify composite values: arrays, lists 
 Each evaluation of such an expression creates a fresh value. An array "\lstinline|[$e_1$, $\dots$, $e_k$]|" has $k$ elements. An
 S-expression "\lstinline|$C$ ($e_1$, $\dots$, $e_k$)|" has the tag $C$ and $k$ arguments; "\lstinline|$C$|" alone is an S-expression without
 arguments. The tag is the whole name of the constructor: two S-expressions have the same tag if and only if their constructors have the same
-name, whichever compilation units create them, and the operator "\lstinline|=|", the function \lstinline|compare| and the patterns of
+name, whichever compilation units create them, and the operator "\lstinline|=|", the function \stdref{\lstinline|compare|} and the patterns of
 S-expressions (see Fig.~\ref{pattern}) compare tags so. The elements of arrays and the arguments of S-expressions can be assigned (see
 Section~\ref{sec:expressions}).
 
@@ -211,7 +211,7 @@ arguments, the head and the tail, and with an internal tag which can not be writ
 (see Fig.~\ref{builtin_infixes}) creates a list with the head $h$ and the tail $t$, and "\lstinline|{$e_1$, $\dots$, $e_k$}|" is the same as
 "\lstinline|$e_1$ : $\dots$ : $e_k$ : {}|". This representation can be observed: for example, "\lstinline|{}|" is matched by the pattern
 "\lstinline|#val|", and a non-empty list by "\lstinline|#sexp|"; "\lstinline|{} == 0|" is 1, and the length of a non-empty list (as
-delivered by the function "\lstinline|length|", see Section~\ref{sec:std}) is 2.
+delivered by the function "\stdref{\lstinline|length|}", see Section~\ref{sec:std}) is 2.
 
 \FloatBarrier
 

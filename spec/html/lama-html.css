@@ -102,15 +102,15 @@ math mtext { white-space: nowrap; }
 :target { scroll-margin-top: 1em; }
 .ltx_figure:target { background: #fffbe6; }
 
-/* The links of a non-terminal to its production (lama-xrefs.tex) keep the colour and the font of
-   the text, as in the PDF; a faint dotted line shows them.  The production is highlighted when it
-   is the target. */
-a.lama-ntref {
+/* The links of a non-terminal to its production and of a name of the standard library to its
+   entry (lama-xrefs.tex) keep the colour and the font of the text, as in the PDF; a faint dotted
+   line shows them.  The production is highlighted when it is the target. */
+a.lama-ntref, a.lama-stdref {
   color: inherit;
   text-decoration: underline dotted rgba(0, 0, 0, 0.35);
   text-underline-offset: 0.2em;
 }
-a.lama-ntref:hover {
+a.lama-ntref:hover, a.lama-stdref:hover {
   color: var(--lama-accent);
   text-decoration: underline solid;
 }

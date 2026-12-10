@@ -55,8 +55,8 @@ jobs:
             esac
           done
 
-      # undefined references, citations and non-terminals of the grammars (spec/lama-xrefs.tex), in
-      # the log of the last run of pdflatex
+      # undefined references, citations, non-terminals of the grammars and names of the standard
+      # library (spec/lama-xrefs.tex), in the log of the last run of pdflatex
       - name: Report the undefined references of the PDF
         run: |
           grep -E "^(LaTeX|Package hyperref) Warning: .*undefined" spec/lama-spec.log |

@@ -64,7 +64,7 @@ loaded), and it is up to the programmer to make sure that it exists and that the
 (options "\texttt{-i}" and "\texttt{-s}"), which do not link units, do not support external declarations: such a declaration is a
 compile-time error there.
 
-The public names of the units that a unit imports, including those of the unit "\lstinline|Std|" (see Section~\ref{sec:std}),
+The public names of the units that a unit imports, including those of the unit "\stdref{\lstinline|Std|}" (see Section~\ref{sec:std}),
 which every unit imports implicitly, are visible in the whole unit as if they were defined in a scope enclosing its top level:
 a definition of a function, a variable or an infix operator with the same name, at the top level or in a nested scope, overrides
 the imported one in its scope. A public definition, however, cannot have the name of a public name of an imported unit, as both

@@ -81,7 +81,7 @@ where $e$~--- a \nonterm{primary} (see Fig.~\ref{expressions})~--- is converted 
     makeLazy (fun () {$e$})    
 \end{lstlisting}
 
-where "\lstinline|makeLazy|"~--- a function from standard unit "\lstinline|Lazy|" (see Section~\ref{sec:std:lazy}). An import for
+where "\stdref{\lstinline|makeLazy|}"~--- a function from standard unit "\stdref{\lstinline|Lazy|}" (see Section~\ref{sec:std:lazy}). An import for
 "\lstinline|Lazy|" is added implicitly. The function is called by its name: where a definition of the program named "\lstinline|makeLazy|"
 (a function or a variable, at the top level or local) is visible, it shadows that of "\lstinline|Lazy|", and "\lstinline|lazy|" calls it
 instead; the compiler warns about it (see Section~\ref{sec:driver:diagnostics}).
@@ -151,7 +151,7 @@ as a case expression without a matching branch is.
 \section{Syntax Definitions}
 \label{sec:syntax}
 
-Syntax definition extension represents an alternative simplified syntax for parsers written using standard unit \lstinline|Ostap| (see Section~\ref{sec:ostap}).
+Syntax definition extension represents an alternative simplified syntax for parsers written using standard unit \stdref{\lstinline|Ostap|} (see Section~\ref{sec:ostap}).
 The syntax for syntax definition expressions is shown in Fig.~\ref{syntax_expressions}.
 
 \begin{figure}[h]
@@ -170,9 +170,9 @@ The syntax for syntax definition expressions is shown in Fig.~\ref{syntax_expres
   \label{syntax_expressions}
 \end{figure}
 
-Syntax expressions can be used wherever general expressions are allowed. Each syntax expression is expanded in a certain combination of \lstinline|Ostap| primitives;
-an import for "\lstinline|Ostap|" is added implicitly. The combinators are called by their names ("\lstinline|seq|", "\lstinline|alt|",
-"\lstinline|opt|", "\lstinline|rep|", "\lstinline|rep0|" and the infix operator "\lstinline|@@|"): where a definition of the program
+Syntax expressions can be used wherever general expressions are allowed. Each syntax expression is expanded in a certain combination of \stdref{\lstinline|Ostap|} primitives;
+an import for "\lstinline|Ostap|" is added implicitly. The combinators are called by their names ("\stdref{\lstinline|seq|}", "\stdref{\lstinline|alt|}",
+"\stdref{\lstinline|opt|}", "\stdref{\lstinline|rep|}", "\stdref{\lstinline|rep0|}" and the infix operator "\stdref{\lstinline|@@|}"): where a definition of the program
 with such a name is visible, also a name bound in the syntax expression itself, it shadows the combinator, and the syntax expression calls
 it instead; the compiler warns about it (see Section~\ref{sec:driver:diagnostics}). For example,
 
@@ -210,7 +210,7 @@ means a sequential composition of \lstinline|x| and \lstinline|y|, not a combina
 "\lstinline|x [y]|". 
 
 A primitive parser can be followed by one of postfix operators ("\term{*}", "\term{+}", or "\term{?}"), corresponding
-to "\lstinline|rep0|",  "\lstinline|rep|", or "\lstinline|opt|" combinators of \lstinline|Ostap| respectively, for example
+to "\stdref{\lstinline|rep0|}",  "\stdref{\lstinline|rep|}", or "\stdref{\lstinline|opt|}" combinators of \stdref{\lstinline|Ostap|} respectively, for example
 
 \begin{lstlisting}
    token["a"]+
@@ -234,7 +234,7 @@ the default result. Thus,
    parse -eof
 \end{lstlisting}
 
-returns what "\lstinline|parse|" recognised; the input stream is parsed against "\lstinline|eof|", but the result of "\lstinline|eof|"
+returns what "\lstinline|parse|" recognised; the input stream is parsed against "\stdref{\lstinline|eof|}", but the result of "\lstinline|eof|"
 is omitted. The value of a parser "\lstinline|token[$s$]|" is the recognised string, and that of "\lstinline|eof|" is the empty string; a parser
 followed by "\term{?}" returns "\lstinline|None|" or "\lstinline|Some ($v$)|", and a parser followed by "\term{*}" or "\term{+}" returns
 the list of the values of the repetitions (see Section~\ref{sec:ostap}).
