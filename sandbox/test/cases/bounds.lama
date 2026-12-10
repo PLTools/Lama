@@ -1,0 +1,4 @@
+-- a failure at run time, after the output so far
+var a = [1, 2, 3];
+write (a[1]);
+write (a[3])

@@ -1,0 +1,26 @@
+-- Lists are S-expressions: {1, 2, 3} is 1 : 2 : 3 : {}
+fun map (f, l) {
+  case l of
+    {}     -> {}
+  | h : tl -> f (h) : map (f, tl)
+  esac
+}
+
+fun iter (f, l) {
+  case l of
+    {}     -> skip
+  | h : tl -> f (h); iter (f, tl)
+  esac
+}
+
+fun foldl (f, acc, l) {
+  case l of
+    {}     -> acc
+  | h : tl -> foldl (f, f (acc, h), tl)
+  esac
+}
+
+var squares = map (fun (x) { x * x }, {1, 2, 3, 4, 5});
+
+iter (write, squares);
+write (foldl (infix +, 0, squares))

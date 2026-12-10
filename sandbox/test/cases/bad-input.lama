@@ -1,0 +1,2 @@
+-- reads a line which is not an integer
+write (read ())

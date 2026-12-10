@@ -1,0 +1,5 @@
+-- reads the input to its end: its last line has no newline, and the read after it fails
+var s = 0, n = 0;
+while n < 3 do s := s + read (); n := n + 1 od;
+write (s);
+write (read ())

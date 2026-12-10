@@ -1,0 +1,9 @@
+-- A function is a value; a closure captures the variables of its scope
+fun counter (start) {
+  var n = start;
+  fun () { n := n + 1; n }
+}
+
+var c1 = counter (0), c2 = counter (100);
+
+write (c1 ()); write (c1 ()); write (c2 ()); write (c1 ())

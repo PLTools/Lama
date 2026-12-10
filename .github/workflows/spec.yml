@@ -1,21 +1,40 @@
 name: Specification
 
-# Builds the PDF and the HTML version of the language specification (spec/) and publishes both on
-# GitHub Pages, https://pltools.github.io/Lama/ (index.html and lama-spec.pdf).  On pull requests and
-# on a manual run the result is an artifact of the run; a push to 1.30, or a manual run on it,
-# deploys it, once GitHub Pages is enabled for the repository (Settings > Pages > Source: GitHub
-# Actions); until then the deploy job only reports that it is not.
+# Builds the PDF and the HTML version of the language specification (spec/) and the sandbox, the
+# interpreters of the compiler compiled to JavaScript with their web page (sandbox/), and publishes
+# them on GitHub Pages, https://pltools.github.io/Lama/ (index.html, lama-spec.pdf and sandbox/).
+# On pull requests and on a manual run the result is an artifact of the run; a push to 1.30, or a
+# manual run on it, deploys it, once GitHub Pages is enabled for the repository (Settings > Pages >
+# Source: GitHub Actions); until then the deploy job only reports that it is not.
 
+# the sandbox is the compiler (src/, with the interfaces of the runtime and of the standard library,
+# which the native compiler makes) compiled to JavaScript
 on:
   pull_request:
     paths:
       - "spec/**"
+      - "sandbox/**"
+      - "src/**"
+      - "runtime/Std.i"
+      - "stdlib/*.lama"
+      - "stdlib/Makefile"
+      - "stdlib/x64/dune"
+      - "dune-project"
+      - "Lama.opam"
       - ".github/workflows/spec.yml"
   push:
     branches:
       - "1.30"
     paths:
       - "spec/**"
+      - "sandbox/**"
+      - "src/**"
+      - "runtime/Std.i"
+      - "stdlib/*.lama"
+      - "stdlib/Makefile"
+      - "stdlib/x64/dune"
+      - "dune-project"
+      - "Lama.opam"
       - ".github/workflows/spec.yml"
   workflow_dispatch:
 
@@ -35,6 +54,35 @@ jobs:
       - name: Checkout tree
         uses: actions/checkout@v7
 
+      - name: Set up OCaml
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 4.14.2
+
+      # opam installs the system packages (depexts) as well, and the ostap that Lama.opam pins
+      # (pin-depends), with which the sandbox parses several times faster than with ostap 0.6.1
+      - name: Install the dependencies of the compiler, and js_of_ocaml
+        env:
+          OPAMCONFIRMLEVEL: unsafe-yes
+        run: |
+          opam pin add Lama.dev . --no-action
+          opam install . --deps-only
+          opam install "js_of_ocaml-compiler>=6.5.0" "js_of_ocaml>=6.5.0"
+          opam list --installed ostap js_of_ocaml-compiler
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sandbox/web/package-lock.json
+
+      - name: Build the sandbox
+        run: opam exec -- make -C sandbox
+
+      - name: Compare the sandbox with the native interpreters
+        run: opam exec -- make -C sandbox test
+
       - name: Install LaTeX and LaTeXML
         run: |
           sudo apt-get update
@@ -44,6 +92,9 @@ jobs:
 
       - name: Build the PDF and the HTML
         run: make -C spec site
+
+      - name: Put the sandbox into the site
+        run: cp -r sandbox/_site spec/_html/sandbox
 
       - name: Report the problems of the conversion to HTML
         run: |

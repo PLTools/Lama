@@ -1,0 +1,4 @@
+-- text in UTF-8 in comments and strings: «λαμα»
+var s = "λ-calcul, «héllo»";
+write (length (s));
+case s of "x" -> write (0) esac

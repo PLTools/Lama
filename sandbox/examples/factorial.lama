@@ -1,0 +1,10 @@
+-- Reads numbers and writes their factorials, until it reads 0
+fun factorial (n) {
+  if n <= 1 then 1 else n * factorial (n - 1) fi
+}
+
+var n;
+
+while (n := read ()) > 0 do
+  write (factorial (n))
+od

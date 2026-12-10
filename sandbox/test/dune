@@ -1,0 +1,42 @@
+; Compares the sandbox (lamac.js, run by web/lama.js as the page runs it) with the native driver given
+; the interfaces of the standard library, in both interpreters, on the regression tests, the examples
+; of the page, the cases here and imports of the units of the standard library (see compare.js). It
+; runs in the release profile, where js_of_ocaml and Node.js are installed:
+;   dune build --profile=release @sandbox/runtest
+
+(rule
+ (alias runtest)
+ (enabled_if
+  (and
+   (= %{profile} release)
+   %{lib-available:js_of_ocaml}
+   %{bin-available:node}))
+ (deps
+  compare.js
+  ../lamac.js
+  ../web/lama.js
+  ../../src/Driver.exe
+  ../../runtime/Std.i
+  (glob_files ../../stdlib/x64/*.i)
+  (:programs
+   (glob_files ../../regression/*.lama)
+   (glob_files ../examples/*.lama)
+   (glob_files cases/*.lama))
+  (glob_files ../../regression/*.input)
+  (glob_files ../examples/*.input)
+  (glob_files cases/*.input))
+ (action
+  (run
+   node
+   compare.js
+   --lamac
+   ../lamac.js
+   --lama
+   ../web/lama.js
+   --driver
+   ../../src/Driver.exe
+   --runtime
+   ../../runtime
+   --stdlib
+   ../../stdlib/x64
+   %{programs})))

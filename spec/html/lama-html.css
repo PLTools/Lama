@@ -58,6 +58,7 @@ body {
   color: var(--lama-accent); text-decoration: none;
 }
 .lama-formats a:hover { background: var(--lama-light); }
+.lama-formats a + a { margin-left: 0.5em; }
 
 /* The logo, as \lama in the PDF: lambda, a raised "a", a lowered script "M", a raised "a". */
 .lama-logo { font-style: italic; white-space: nowrap; }
