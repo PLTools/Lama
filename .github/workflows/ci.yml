@@ -24,8 +24,6 @@ jobs:
         os:
           - ubuntu-latest
           - macos-latest
-          # Intel macOS
-          - macos-15-intel
         ocaml-compiler:
           - 4.14.2
 
