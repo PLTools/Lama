@@ -11,3 +11,7 @@ lama-spec.pdf
 *.aux
 *.bbl
 *.blg
+# the index (makeindex)
+*.idx
+*.ind
+*.ilg

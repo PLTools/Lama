@@ -13,8 +13,8 @@
 #   - makes the cross-references of lama-xrefs.tex: the links of the non-terminals of the grammars
 #     to their productions ("#nt-scopeExpression") and of the names of the standard library to
 #     their entries, without the .aux file of the PDF;
-#   - gives the HTML page a title, a link to the PDF version, and the bibliography a place in the
-#     table of contents of the navigation bar.
+#   - gives the HTML page a title, a link to the PDF version, and the bibliography and the index a
+#     place in the table of contents of the navigation bar.
 package LaTeXML::Package::Pool;
 use strict;
 use warnings;
@@ -92,6 +92,9 @@ DefPrimitive('\lama@html@setup', sub {
       "<ltx:ref idref='#idref' class='lama-ntref'>#2</ltx:ref>",
       properties => sub { (idref => CleanID(ToString($_[1]))); }, scope => 'global');
     DefConstructor('\stdref{}', "<ltx:ref class='lama-stdref'>#1</ltx:ref>", scope => 'global');
+    # The index of LaTeXML is made by latexmlpost, and lamaBackmatterInTOC puts it in the table of
+    # contents.
+    DefMacro('\printindexintoc', '\printindex', scope => 'global');
 
     # \descr{head}{description}: an item of a definition list.  The head goes to \item[...]
     # through \lama@descr@head, as \item puts its label in a \def, where a "#" of the head
@@ -226,11 +229,12 @@ sub lamaDescrAnchors {
     $link->appendText($pilcrow); }
   return; }
 
-# The bibliography goes to the table of contents of the navigation bar (not to that of the PDF).
-sub lamaBibliographyInTOC {
+# The bibliography goes to the table of contents of the navigation bar (not to that of the PDF), and
+# so does the index (which is in that of the PDF).
+sub lamaBackmatterInTOC {
   my ($document, $root) = @_;
-  foreach my $bibliography ($document->findnodes('descendant::ltx:bibliography', $root)) {
-    $bibliography->setAttribute(inlist => 'toc') unless $bibliography->hasAttribute('inlist'); }
+  foreach my $node ($document->findnodes('descendant::ltx:bibliography | descendant::ltx:index', $root)) {
+    $node->setAttribute(inlist => 'toc') unless $node->hasAttribute('inlist'); }
   return; }
 
 #======================================================================
@@ -271,6 +275,20 @@ sub lamaCrossRefs {
     else {
       Warn('expected', 'stdref', undef, "Library name `$name' undefined");
       lamaUnlink($ref); } }
+  return; }
+
+# An entry of the index refers to the element around it which has an id; latexmlpost shows the
+# number of that element, which for an item of a list is "4th item", without its section.  An
+# entry in a list refers to the paragraph of the list instead, shown as its section.
+sub lamaIndexOutOfLists {
+  my ($document, $root) = @_;
+  foreach my $mark ($document->findnodes('descendant::ltx:indexmark[ancestor::ltx:item]', $root)) {
+    my ($list) = $document->findnodes('ancestor::ltx:item[last()]/parent::*', $mark);
+    my ($text) = $document->findnodes('preceding-sibling::*[1][self::ltx:p]', $list);
+    if ($text) {
+      $text->appendChild($mark); }
+    else {
+      $list->parentNode->insertBefore($mark, $list); } }
   return; }
 
 # Replaces a link by a text with its style (LaTeXML has given the link the font and the class of
@@ -325,7 +343,8 @@ Tag('ltx:document', afterClose => sub {
     lamaFrontMatter(@_);
     lamaDescrAnchors(@_);
     lamaCrossRefs(@_);
-    lamaBibliographyInTOC(@_);
+    lamaIndexOutOfLists(@_);
+    lamaBackmatterInTOC(@_);
     lamaListingMathSpaces(@_); });
 
 1;

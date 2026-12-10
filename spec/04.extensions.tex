@@ -12,7 +12,7 @@ painful task.
 \label{sec:custom_infix}
 
 Besides the set of builtin infix operators (see Fig.~\ref{builtin_infixes}) users may define
-custom infix operators. These operators may be declared at any scope level; when defined
+custom infix operators\index{infix operator!custom}. These operators may be declared at any scope level; when defined
 at the top level they can be exported as well. However, there are some restrictions regarding the
 redefinition of builtin infix operators:
 
@@ -25,14 +25,14 @@ redefinition of builtin infix operators:
 \end{itemize}
 
 The syntax for infix operator definition is shown in Fig.~\ref{custom_infix_construct}; a custom infix definition must specify exactly two arguments.
-An associativity and precedence level has to be assigned to each custom infix operator. A precedence level is assigned by specifying at which
-position, relative to other known infix operators, the operator being defined is inserted. Three kinds of specifications are allowed: at given level,
+An associativity and precedence level\index{precedence level} has to be assigned to each custom infix operator. A precedence level is assigned by specifying at which
+position, relative to other known infix operators, the operator being defined is inserted. Three kinds of specifications are allowed\index{at@\texttt{at}}\index{before@\texttt{before}}\index{after@\texttt{after}}: at given level,
 immediately before or immediately after. For example, "\lstinline|at +|" means that the operator is assigned exactly the same
 level of precedence as "\lstinline|+|"; "\lstinline|after +|" creates a new precedence level immediately \emph{after} that for
 "\lstinline|+|" (but \emph{before} that for "\lstinline|*|"), and "\lstinline|before *|" has exactly the same effect (provided
 there were no insertions of precedence levels between those for "\lstinline|+|" and "\lstinline|*|").
 
-When being inserted at an existing precedence level, an infix operator inherits the associativity from that level; hence, only "\lstinline|infix|"
+When being inserted at an existing precedence level, an infix operator inherits the associativity from that level; hence, only "\lstinline|infix|"\index{infix@\texttt{infix}}\index{infixl@\texttt{infixl}}\index{infixr@\texttt{infixr}}
 keyword can be used for such definitions. When a new level is created, an associativity for this level has to be additionally specified
 by using corresponding keyword ("\lstinline|infix|" for non-associative levels, "\lstinline|infixr|"~--- for levels with right
 associativity, and "\lstinline|infixl|"~--- for levels with left associativity).
@@ -69,7 +69,7 @@ correspondingly, then importing  "\lstinline|A|" after  "\lstinline|B|" will res
 
 \section{Lazy Values and Eta-expansion}
 
-An expression
+An expression\index{lazy value}\index{lazy@\texttt{lazy}}
 
 \begin{lstlisting}
     lazy$\;e$
@@ -92,7 +92,7 @@ An expression
     eta$\;e$
 \end{lstlisting}
 
-where $e$~--- a \nonterm{primary} as well~--- is converted into
+where $e$~--- a \nonterm{primary} as well\index{eta-expansion}\index{eta@\texttt{eta}}~--- is converted into
 
 \begin{lstlisting}
     fun ($x$) {$e$ ($x$)}    
@@ -108,7 +108,7 @@ has to be put in brackets, as in "\lstinline|lazy (f (x))|" or "\lstinline|lazy 
 \section{Dot Notation}
 \label{sec:dot-notation}
 
-A function call
+A function call\index{dot notation}
 
 \begin{lstlisting}
     $f$ ($e_1$, ..., $e_k$)
@@ -126,7 +126,7 @@ without arguments.
 
 \section{Patterns in Function Arguments}
 
-Patterns can be used in function argument specification: a declaration
+Patterns can be used in function argument specification\index{pattern!in function arguments}: a declaration
 
 \begin{lstlisting}
     fun f ($p_1$, ..., $p_k$) { e }
@@ -151,7 +151,7 @@ as a case expression without a matching branch is.
 \section{Syntax Definitions}
 \label{sec:syntax}
 
-Syntax definition extension represents an alternative simplified syntax for parsers written using standard unit \stdref{\lstinline|Ostap|} (see Section~\ref{sec:ostap}).
+Syntax definition\index{syntax definition}\index{syntax@\texttt{syntax}} extension represents an alternative simplified syntax for parsers written using standard unit \stdref{\lstinline|Ostap|} (see Section~\ref{sec:ostap}).
 The syntax for syntax definition expressions is shown in Fig.~\ref{syntax_expressions}.
 
 \begin{figure}[h]

@@ -28,8 +28,8 @@
 \section{Scope Expressions}
 \label{sec:scope_expressions}
 
-Scope expressions provide a means to put expressions in a scoped context. The definitions in scoped expressions comprise of function definitions and
-variable definitions (see Fig.~\ref{scope_expression}). For example:
+Scope expressions provide a means\index{scope expression} to put expressions in a scoped context. The definitions in scoped expressions comprise of function definitions\index{function definition}\index{fun@\texttt{fun}} and
+variable definitions\index{variable definition}\index{var@\texttt{var}} (see Fig.~\ref{scope_expression}). For example:
 
 \begin{lstlisting}
     var x, y, z; -- variable definitions
@@ -48,10 +48,10 @@ As scope expressions are expressions, they can be nested:
     ) -- nested scope ends here
 \end{lstlisting}
 
-The definitions on the top-level of compilation unit can be tagged as ``\lstinline|public|'', in which case they are exported and become visible by
+The definitions on the top-level of compilation unit can be tagged as ``\lstinline|public|''\index{public@\texttt{public}}\index{public definition}, in which case they are exported and become visible by
 other units which import a given one. Nested scopes can not contain public definitions.
 
-A definition can also declare an \emph{external} function or variable, for example:
+A definition can also declare an \emph{external}\index{external@\texttt{external}}\index{external declaration} function or variable, for example:
 
 \begin{lstlisting}
     external fun f (x, y); -- an external function with two parameters
@@ -70,7 +70,7 @@ a definition of a function, a variable or an infix operator with the same name, 
 the imported one in its scope. A public definition, however, cannot have the name of a public name of an imported unit, as both
 units would export it: this is a compile-time error.
 
-The nesting relation has the shape of a tree, and in a concrete node of the tree all definitions in all enclosing scopes are visible:
+The nesting relation has the shape of a tree, and in a concrete node of the tree all definitions in all enclosing scopes\index{scope} are visible:
 
 \begin{lstlisting}
     var x;
@@ -123,8 +123,8 @@ same scope can be mutually recursive:
     skip
 \end{lstlisting}
 
-Functions are values: a lambda expression (see Section~\ref{sec:expressions}) or the name of a function evaluates to a \emph{closure},
-which combines the code of the function with the values of the variables it uses. Global variables (those defined at the top level of a unit)
+Functions are values: a lambda expression (see Section~\ref{sec:expressions}) or the name of a function evaluates to a \emph{closure}\index{closure},
+which combines the code of the function with the values of the variables it uses. Global variables\index{global variable} (those defined at the top level of a unit)
 are shared by all functions. Other variables which a function uses but which are defined outside of it (the parameters and local variables of
 enclosing functions, the variables of nested scopes and the identifiers bound by patterns) are \emph{copied} into the closure when the closure
 is created: a lambda expression creates a closure each time it is evaluated, and a named function~--- each time its name is evaluated, in particular,
@@ -151,7 +151,7 @@ variables which its body, including the functions defined in it, uses, and those
     }
 \end{lstlisting}
 
-A variable, defined in a scope, can be attributed with an expression, calculating its initial value.
+A variable, defined in a scope, can be attributed with an expression, calculating its initial value\index{variable!initial value of a}.
 These expressions are evaluated in the order of variable definition, each time the scope is entered. On every entry of its scope a variable
 holds 0 until a value is assigned to it: a variable without an initial value, and a variable read before its initial value is assigned (by a
 forward reference in an initialisation expression, by its own initialisation expression, or through a function of the scope called, or a closure

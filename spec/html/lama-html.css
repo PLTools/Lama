@@ -116,3 +116,8 @@ a.lama-ntref:hover, a.lama-stdref:hover {
 }
 a.ltx_anchor[id^="nt-"] { scroll-margin-top: 3em; }   /* the production above is shown too */
 a.ltx_anchor[id^="nt-"]:target { background: #fff3c4; }
+
+/* The index, in columns */
+.ltx_index > .ltx_indexlist { columns: 16rem 3; column-gap: 2rem; margin-left: 0; padding-left: 0; }
+.ltx_index .ltx_indexentry { break-inside: avoid; }
+.ltx_index .ltx_indexlist .ltx_indexlist { margin-left: 1em; padding-left: 0; }

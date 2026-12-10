@@ -4,10 +4,10 @@
 \chapter{Standard Library}
 \label{sec:stdlib}
 
-The standard library is comprised of the runtime for the language and a set of pre-shipped units written in \lama itself.
+The standard library\index{standard library} is comprised of the runtime for the language and a set of pre-shipped units written in \lama itself.
 
 \section{Unit \texttt{Std}}
-\label{sec:std}
+\label{sec:std}\index{Std@\texttt{Std}}
 
 The unit "\lstinline|Std|" provides the interface for the runtime of the language. The implementation of
 entities, defined in "\lstinline|Std|", resides in the runtime itself. The import of "\lstinline|Std|"
@@ -164,7 +164,7 @@ The seed is auto-initialised by current time at program start time.}
 \descr{\lstinline|fun enableGC ()|}{Enables the garbage collector again. Returns 0.}
 
 \section{Unit \texttt{Data}}
-\label{sec:data}
+\label{sec:data}\index{Data@\texttt{Data}}
 
 Generic data manipulation.
 
@@ -179,7 +179,7 @@ Generic data manipulation.
 \descr{\lstinline|infix === at == (x, y)|}{A generic equality operator capable of handling cyclic/shared data structures.}
 
 \section{Unit \texttt{Timer}}
-\label{sec:timer}
+\label{sec:timer}\index{Timer@\texttt{Timer}}
 
 A simple timer.
 
@@ -187,7 +187,7 @@ A simple timer.
 \descr{\lstinline|fun toSeconds (n)|}{Converts an integer value, interpreted as microseconds, into a floating-point string.}
 
 \section{Unit \texttt{Random}}
-\label{sec:random}
+\label{sec:random}\index{Random@\texttt{Random}}
 
 Random data structures generation functions.
 
@@ -220,7 +220,7 @@ with binary interior nodes has \lstinline|n| leaves. \lstinline|nodeSpec| is an 
 can be used to generate a random arithmetic expression with 100 leaves.}
 
 \section{Unit \texttt{Array}}
-\label{sec:array}
+\label{sec:array}\index{Array@\texttt{Array}}
 
 Array processing functions:
 
@@ -252,7 +252,7 @@ Array processing functions:
   "\lstinline|Some (v)|" otherwise, where "\lstinline|v|"~--- the first value to satisfy "\lstinline|f|".}
 
 \section{Unit \texttt{Collection}}
-\label{sec:collection}
+\label{sec:collection}\index{Collection@\texttt{Collection}}
 
 Four types of collections are provided: sets of ordered elements, maps of ordered keys to other values, memo
 tables and hash tables. Sets and maps are immutable AVL-trees, ordered by the comparison function given when an empty set or map is created
@@ -335,7 +335,7 @@ elements are enumerated in an ascending order.}
 
 \subsection{Memoisation Tables}
 
-Memoisation tables can be used for \emph{hash-consing}~\cite{hashConsing}~--- a data transformation which converts structurally equal
+Memoisation tables can be used for \emph{hash-consing}\index{hash-consing}~\cite{hashConsing}~--- a data transformation which converts structurally equal
 data structures into physically equal. Memoisation tables are mutable; they do not work for cyclic data structures.
 
 \descr{\lstinline|fun emptyCustomMemo (p, c)|}{Creates an empty customised memo table; \lstinline|p| is a predicate to filter out certain data structures (returns true on
@@ -370,7 +370,7 @@ if no binding is found and "\lstinline|Some (v)|" otherwise, where "\lstinline|v
   The previous binding for "\lstinline|k|" (if any) is restored.}
 
 \section{Unit \texttt{Fun}}
-\label{sec:fun}
+\label{sec:fun}\index{Fun@\texttt{Fun}}
 
 The unit defines some generic functional stuff:
 
@@ -400,7 +400,7 @@ The unit defines some generic functional stuff:
 }
 
 \section{Unit \texttt{Lazy}}
-\label{sec:std:lazy}
+\label{sec:std:lazy}\index{Lazy@\texttt{Lazy}}
 
 The unit provides primitives for lazy evaluation.
 
@@ -414,7 +414,7 @@ The unit provides primitives for lazy evaluation.
   run-time failure does, so the computation is never repeated.}
 
 \section{Unit \texttt{List}}
-\label{sec:std:list}
+\label{sec:std:list}\index{List@\texttt{List}}
 
 The unit provides some list-manipulation functions.
 
@@ -460,7 +460,7 @@ fresh list of images in the same order.}
 "\lstinline|f|" should return integers, treated as booleans.}
 
 \section{Unit \texttt{Buffer}}
-\label{sec:std:buffer}
+\label{sec:std:buffer}\index{Buffer@\texttt{Buffer}}
 
 Mutable buffers.
 
@@ -481,7 +481,7 @@ Mutable buffers.
 \descr{\lstinline|infix <+ at <+> (b, x)|}{Infix synonym for \stdref{\lstinline|addBuffer|}.}
 
 \section{Unit \texttt{Matcher}}
-\label{sec:matcher}
+\label{sec:matcher}\index{Matcher@\texttt{Matcher}}
 
 The unit provides some primitives for matching strings against regular patterns. Matchers are immutable structures which store
 string buffers with current positions. Matchers are designed to be used as stream representation for
@@ -513,9 +513,9 @@ Lines and columns are numbered from 1, and a tab is one column, as in the positi
 Section~\ref{sec:driver:diagnostics}).
 
 \section{Unit \texttt{Ostap}}
-\label{sec:ostap}
+\label{sec:ostap}\index{Ostap@\texttt{Ostap}}
 
-Unit "\lstinline|Ostap|" implements monadic parser combinators in continuation-passing style with memoisation~\cite{MonPC,MemoParsing,Meerkat}.
+Unit "\lstinline|Ostap|" implements monadic parser combinators\index{parser combinators} in continuation-passing style with memoisation~\cite{MonPC,MemoParsing,Meerkat}.
 A parser is a function of the shape
 
 \begin{lstlisting}
@@ -630,7 +630,7 @@ parser which behaves exactly as "\lstinline|a|", but additionally applies "\lsti
 }
 
 \section{Unit \texttt{Queue}}
-\label{sec:std:queue}
+\label{sec:std:queue}\index{Queue@\texttt{Queue}}
 
 The unit provides a functional queue: the operations return new queues and do not change their arguments.
 
@@ -643,7 +643,7 @@ The unit provides a functional queue: the operations return new queues and do no
 \descr{\lstinline|fun dequeue (q)|}{Takes the value at the front of a queue "\lstinline|q|". Returns a pair "\lstinline|[q', x]|" of the new queue and the value; fails if the queue is empty.}
 
 \section{Unit \texttt{Ref}}
-\label{sec:ref}
+\label{sec:ref}\index{Ref@\texttt{Ref}}
 
 The unit provides an emulation for first-class references.
 
@@ -654,7 +654,7 @@ The unit provides an emulation for first-class references.
 \descr{\lstinline|infix ::= before := (x, y)|}{Assigns a value "\lstinline|y|" to a cell designated by the "\lstinline|x|". Returns "\lstinline|y|".}
 
 \section{Unit \texttt{STM}}
-\label{sec:std:stm}
+\label{sec:std:stm}\index{STM@\texttt{STM}}
 
 The unit provides a state monad. A \emph{state transformer} is a function which takes a state and returns a pair "\lstinline|[s, v]|" of a new state
 "\lstinline|s|" and a value "\lstinline|v|".
