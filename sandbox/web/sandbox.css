@@ -96,6 +96,7 @@ button.primary { background: var(--lama-accent); color: #fff; font-weight: 600; 
 button.primary:hover:not(:disabled) { background: var(--lama-accent-dark); }
 button.primary:disabled { background: #bbb; border-color: #bbb; color: #fff; }
 button.primary kbd { color: var(--lama-accent); border-color: transparent; margin-left: 0.3em; }
+#debug kbd { margin-left: 0.3em; border-color: var(--lama-border); }
 
 .mode {
   display: flex;
@@ -119,6 +120,27 @@ select, input[type="text"] {
 }
 #share-link { flex: 1 1 16rem; min-width: 0; font-family: var(--lama-code); font-size: 85%; }
 
+/* The bar of the debugger, under the controls */
+.debugbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.4rem;
+  padding: 0.35rem 0.6rem;
+  background: var(--lama-light);
+  border: 1px solid var(--lama-border);
+  border-radius: 4px;
+}
+.debugbar[hidden] { display: none; }
+.dbg-button { min-width: 2.2rem; padding: 0.15em 0.5em; font-size: 1rem; line-height: 1.3; }
+.dbg-sep { width: 1px; height: 1.5rem; background: var(--lama-border); margin: 0 0.3rem; }
+.dbg-by { display: flex; align-items: center; gap: 0.6rem; margin: 0; padding: 0; border: 0; font-size: 0.92rem; }
+.dbg-by legend { float: left; margin-right: 0.2rem; padding: 0; color: #444; }
+.dbg-by label { white-space: nowrap; cursor: pointer; }
+.dbg-position { font-size: 0.92rem; color: #333; white-space: nowrap; margin-left: 0.4rem; }
+#dbg-slider { flex: 1 1 10rem; min-width: 8rem; accent-color: var(--lama-accent); }
+.debugbar.busy .dbg-position::after { content: " …"; }
+
 /* The program on the left, the input and the output on the right; one above the other on a
    narrow screen */
 .panes {
@@ -128,6 +150,7 @@ select, input[type="text"] {
   gap: 0.8rem;
   min-height: 24rem;
 }
+.panes.debugging { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr); }
 .editor-pane {
   border: 1px solid var(--lama-border);
   border-radius: 4px;
@@ -243,13 +266,19 @@ textarea {
 .sm-collapsed .sm-row { display: none; }
 .sm-row {
   display: flex;
-  gap: 0.6em;
+  gap: 0.4em;
   padding: 0 0.6em 0 0;
   white-space: nowrap;
   cursor: default;
   border-left: 3px solid transparent;
 }
-.sm-number { flex: none; width: 3.2em; text-align: right; color: #9a94a6; user-select: none; }
+.sm-gutter { flex: none; width: 1.2em; text-align: center; color: #c4161c; cursor: pointer; user-select: none; }
+.sm-nostep .sm-gutter { cursor: default; }
+.sm-row:not(.sm-nostep) .sm-gutter:hover::before { content: "\25CF"; opacity: 0.35; }
+.sm-row.sm-breakpoint .sm-gutter::before, .sm-row.sm-breakpoint .sm-gutter:hover::before { content: "\25CF"; opacity: 1; }
+.sm-row.sm-current .sm-gutter::after { content: "\279C"; color: #8a6d00; }
+.sm-row.sm-current.sm-breakpoint .sm-gutter::before { content: ""; }
+.sm-number { flex: none; width: 2.8em; text-align: right; color: #9a94a6; user-select: none; }
 .sm-text { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .sm-op { color: var(--lama-accent-dark); font-weight: 600; }
 .sm-span { flex: none; color: #8a8494; font-size: 85%; }
@@ -258,6 +287,8 @@ textarea {
 .sm-row.sm-linked { background: var(--lama-link); border-left-color: var(--lama-link-edge); }
 .sm-row.sm-hover { background: var(--lama-link); }
 .sm-row.sm-selected { background: var(--lama-selected); border-left-color: var(--lama-selected-edge); }
+.sm-row.sm-current { background: var(--lama-selected); border-left-color: var(--lama-selected-edge); font-weight: 600; }
+.sm-row.sm-frame { background: #efe9f7; border-left-color: var(--lama-accent); }
 .sm-code:focus-visible .sm-row.sm-selected { outline: 1px solid var(--lama-selected-edge); outline-offset: -1px; }
 
 /* The spans in the program: of the instruction under the mouse, of the one selected, and of the
@@ -265,6 +296,72 @@ textarea {
 .sm-source-linked { background: rgba(106, 166, 222, 0.16); }
 .sm-source-hover { background: var(--lama-link); }
 .sm-source-selected { background: var(--lama-selected); }
+/* The debugger in the program: the expression of the step (its line, its arrow), the value of an
+   expression evaluated, the breakpoints in the margin, the call of a frame selected */
+.dbg-current-span { background: rgba(255, 221, 87, 0.55); }
+.dbg-after-span { background: rgba(120, 200, 135, 0.35); }
+.dbg-fail-span { background: rgba(230, 100, 110, 0.35); }
+.dbg-current-line { background: #fffbe6; }
+.dbg-arrow::before { content: "\279C"; color: #8a6d00; font-weight: bold; padding-left: 2px; }
+.dbg-inline-value { color: #1b6e2a; font-style: italic; }
+.dbg-frame-span { background: rgba(109, 63, 160, 0.16); }
+.dbg-breakpoint { cursor: pointer; }
+.dbg-breakpoint::before { content: "\25CF"; color: #c4161c; font-size: 14px; display: block; text-align: center; }
+.dbg-breakpoint-hint { cursor: pointer; }
+.dbg-breakpoint-hint::before { content: "\25CF"; color: #c4161c; opacity: 0.3; font-size: 14px; display: block; text-align: center; }
+
+/* The state of the program at the step */
+.state-pane {
+  min-height: 0;
+  overflow: auto;
+  padding: 0.3rem 0.6rem 0.6rem;
+  font-size: 0.92rem;
+  border: 1px solid var(--lama-border);
+  border-radius: 4px;
+}
+.state-pane[hidden] { display: none; }
+.dbg-summary { padding: 0.2rem 0; font-weight: 600; color: #333; }
+.dbg-summary code { font-weight: normal; }
+.dbg-insn { color: var(--lama-accent-dark); }
+.dbg-failure { margin: 0.3rem 0; padding: 0.3rem 0.5rem; color: var(--lama-error); background: #fde2e4; border-radius: 4px; font-family: var(--lama-code); font-size: 0.88rem; }
+.dbg-note { margin: 0.3rem 0; padding: 0.3rem 0.5rem; background: #f4f2f7; border-radius: 4px; }
+.dbg-section { margin-top: 0.5rem; }
+.dbg-section h3 { margin: 0 0 0.2rem; font-size: 0.76rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b6577; }
+.dbg-section h4 { margin: 0.2rem 0 0; font-size: 0.8rem; font-weight: 600; color: #555; }
+.dbg-empty { margin: 0; color: #888; font-style: italic; }
+.dbg-values { list-style: none; margin: 0; padding: 0; font-family: var(--lama-code); font-size: 13px; }
+.dbg-values .dbg-values { padding-left: 1.1rem; border-left: 1px dotted #ccc; margin-left: 0.45rem; }
+.dbg-row { display: flex; align-items: baseline; gap: 0.4em; white-space: nowrap; min-width: 0; }
+.dbg-toggle, .dbg-toggle-space { flex: none; width: 1rem; }
+.dbg-toggle { padding: 0; border: 0; background: none; color: #555; font-size: 0.8rem; line-height: 1; }
+.dbg-toggle::before { content: "\25B8"; }
+.dbg-toggle[aria-expanded="true"]::before { content: "\25BE"; }
+.dbg-toggle:hover:not(:disabled) { background: none; color: var(--lama-accent); }
+.dbg-name { color: #6b6577; }
+.dbg-name::after { content: " ="; }
+.dbg-int { color: #0b5d2a; }
+.dbg-string { color: #8a3b00; overflow: hidden; text-overflow: ellipsis; }
+.dbg-kind { color: var(--lama-accent-dark); }
+.dbg-preview { color: #555; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dbg-id { flex: none; padding: 0 0.3em; font-size: 85%; color: #fff; background: #8a7aa6; border-radius: 3px; }
+.dbg-cycle { color: #8a7aa6; }
+.dbg-stack > li:first-child > .dbg-row { font-weight: 600; }
+.dbg-frames { list-style: none; margin: 0; padding: 0; }
+.dbg-frame {
+  display: flex; justify-content: space-between; gap: 0.6rem; width: 100%;
+  padding: 0.1em 0.4em; border: 0; border-radius: 3px; background: none; color: #222;
+  font: 13px var(--lama-code); text-align: left;
+}
+.dbg-frame[aria-pressed="true"] { background: #efe9f7; font-weight: 600; }
+.dbg-frame-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbg-frame-where { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #6b6577; font-weight: normal; }
+.dbg-io {
+  margin: 0; padding: 0.2em 0.4em; max-height: 9rem; overflow: auto; font-size: 13px;
+  white-space: pre-wrap; overflow-wrap: anywhere; background: #f7f7f9; border: 1px solid #ddd; border-radius: 4px;
+}
+.dbg-unread { color: #999; }
+.dbg-read { color: #222; }
+
 #output .note { display: block; margin-top: 0.3em; color: #555; font-style: italic; font-family: system-ui, sans-serif; }
 #status { margin: 0; min-height: 1.45em; color: #444; font-size: 0.92rem; }
 
@@ -279,10 +376,11 @@ textarea {
   body, main { display: block; }
   main { padding: 0.5rem; }
   .toolbar { margin-bottom: 0.6rem; }
-  .panes { display: block; min-height: 0; }
+  .panes, .panes.debugging { display: block; min-height: 0; }
+  .state-pane { margin-top: 0.6rem; max-height: 70vh; }
   .editor-pane { height: 50vh; margin-bottom: 0.6rem; }
   #output { min-height: 10rem; max-height: 60vh; }
   .sm-code { max-height: 70vh; }
   .about { margin-top: 0.8rem; }
-  button.primary kbd { display: none; }
+  button.primary kbd, #debug kbd { display: none; }
 }

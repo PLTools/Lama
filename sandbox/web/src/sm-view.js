@@ -1,6 +1,8 @@
 // The tab "Stack machine code": the code of the stack machine that the compiler makes for the
 // program (lama.sm, see ../lama.js and ../../Sandbox_sm.ml), grouped by function, each instruction
-// linked to the span of the source which it is compiled from: the innermost expression.
+// linked to the span of the source which it is compiled from: the innermost expression. For the
+// debugger, each instruction that is a step of the stack machine has a gutter where a click sets or
+// clears a breakpoint, and the instruction of the step shown is marked.
 //
 // The spans of the compiler count lines from 1 and columns in bytes from 1, the end just after the
 // last token; the editor counts columns in UTF-16 code units. A span becomes a range of the editor
@@ -51,13 +53,19 @@ export function innermost(spans, position) {
 
 const spanKey = (span) => `${span[0]}:${span[1]}-${span[2]}:${span[3]}`;
 
-// Scrolls the list (and nothing around it) so that the row is in view
-function reveal(list, row) {
+// Scrolls the list (and nothing around it) so that the row is in view; in its middle if center
+function reveal(list, row, center = false) {
   const top = row.offsetTop;
   const bottom = top + row.offsetHeight;
-  if (top < list.scrollTop) list.scrollTop = top;
-  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+  if (top >= list.scrollTop && bottom <= list.scrollTop + list.clientHeight) return;
+  if (center) list.scrollTop = top - (list.clientHeight - row.offsetHeight) / 2;
+  else if (top < list.scrollTop) list.scrollTop = top;
+  else list.scrollTop = bottom - list.clientHeight;
 }
+
+// Whether the instruction is a step of the debugger: the pseudo-instructions that do nothing (the
+// declarations, the labels, LINE, SLABEL) are not (see ../../Sandbox_debug.ml)
+export const isStep = (text) => !/^(IMPORT|PUBLIC|EXTERN|LINE|SLABEL|LABEL|FLABEL) /.test(text);
 
 // The text of an instruction as an element: the operation, then its arguments
 function instructionText(text) {
@@ -74,11 +82,16 @@ function instructionText(text) {
 
 export class SmView {
   // list: the element of the code (a listbox); onHover(range | null), onSelect(range | null): the
-  // span of the instruction under the mouse, or selected, as a range of the editor
-  constructor({ list, onHover, onSelect }) {
+  // span of the instruction under the mouse, or selected, as a range of the editor;
+  // onBreakpoints(set): the numbers of the instructions with a breakpoint, after a change
+  constructor({ list, onHover, onSelect, onBreakpoints }) {
     this.list = list;
     this.onHover = onHover;
     this.onSelect = onSelect;
+    this.onBreakpoints = onBreakpoints || (() => {});
+    this.breakpoints = new Set();
+    this.current = null;
+    this.code = null; // the texts of the instructions shown, to keep the breakpoints of the same code
     this.rows = []; // the rows of the instructions in their order on the page
     this.spans = new Map(); // span key -> range
     this.selected = null;
@@ -90,15 +103,24 @@ export class SmView {
     });
   }
 
-  // Shows the code sm (lama.sm) of the program source, or nothing (null)
+  // Shows the code sm (lama.sm) of the program source, or nothing (null). The breakpoints stay if
+  // the code is the same
   show(sm, source) {
     const lines = source.split("\n");
     this.list.replaceChildren();
     this.rows = [];
+    this.byIndex = new Map();
     this.spans = new Map();
     this.selected = null;
     this.linked = [];
+    this.current = null;
     this.list.removeAttribute("aria-activedescendant");
+    const code = sm ? [...sm.declarations, ...sm.functions.flatMap((f) => f.instructions)].map((i) => i.text).join("\n") : null;
+    if (code !== this.code && this.breakpoints.size > 0) {
+      this.breakpoints = new Set();
+      this.onBreakpoints(this.breakpoints);
+    }
+    this.code = code;
     if (!sm) return;
     const row = (instruction) => {
       const element = document.createElement("div");
@@ -106,10 +128,22 @@ export class SmView {
       element.id = `sm-${instruction.index}`;
       element.setAttribute("role", "option");
       element.setAttribute("aria-selected", "false");
+      const gutter = document.createElement("span");
+      gutter.className = "sm-gutter";
+      gutter.setAttribute("aria-hidden", "true");
+      if (isStep(instruction.text)) {
+        gutter.title = "Breakpoint: click to set or clear";
+        gutter.addEventListener("mousedown", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          this.toggleBreakpoint(instruction.index);
+        });
+      } else element.classList.add("sm-nostep");
+      if (this.breakpoints.has(instruction.index)) element.classList.add("sm-breakpoint");
       const number = document.createElement("span");
       number.className = "sm-number";
       number.textContent = String(instruction.index + 1);
-      element.append(number, instructionText(instruction.text));
+      element.append(gutter, number, instructionText(instruction.text));
       element.title = instruction.text;
       if (instruction.span) {
         const key = spanKey(instruction.span);
@@ -129,6 +163,7 @@ export class SmView {
         this.select(element);
       });
       this.rows.push(element);
+      this.byIndex.set(instruction.index, element);
       return element;
     };
     const group = (label, title, instructions, collapsed) => {
@@ -173,6 +208,35 @@ export class SmView {
     for (const f of sm.functions) {
       const label = f.name === "_main" ? "_main (the top level)" : f.source;
       group(label, f.source === f.name || f.name === "_main" ? null : f.name, f.instructions, false);
+    }
+  }
+
+  // Sets or clears the breakpoint at the instruction (a step), as a click in its gutter does
+  toggleBreakpoint(index) {
+    const row = this.byIndex.get(index);
+    if (!row || row.classList.contains("sm-nostep")) return;
+    if (this.breakpoints.has(index)) this.breakpoints.delete(index);
+    else this.breakpoints.add(index);
+    row.classList.toggle("sm-breakpoint", this.breakpoints.has(index));
+    this.onBreakpoints(this.breakpoints);
+  }
+
+  // Marks the instruction of the step shown by the debugger (null: none), and scrolls to it
+  setCurrent(index) {
+    if (this.current) this.current.classList.remove("sm-current");
+    this.current = index === null || index === undefined ? null : this.byIndex.get(index) || null;
+    if (!this.current) return;
+    this.current.classList.add("sm-current");
+    if (!this.current.closest(".sm-collapsed")) reveal(this.list, this.current, true);
+  }
+
+  // Marks the instruction of a frame of the call stack selected in the debugger (null: none)
+  setFrame(index) {
+    for (const r of this.list.querySelectorAll(".sm-frame")) r.classList.remove("sm-frame");
+    const row = index === null || index === undefined ? null : this.byIndex.get(index);
+    if (row) {
+      row.classList.add("sm-frame");
+      reveal(this.list, row, true);
     }
   }
 
