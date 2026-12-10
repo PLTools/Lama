@@ -704,6 +704,58 @@ type decimal = In_range of int | Out_of_range of string * (int * int)
 
 let out_of_range digits = Printf.sprintf "integer constant %s is out of range" digits
 
+(* Lists of items with a delimiter between them, as Util.listBy, Util.list, Util.list0By and
+   Util.list0 of ostap parse them: the same rules, which try the same parses in the same order, with
+   the same failures, but in time and memory linear in the number of items.
+   Util.listBy parses the items after the first one with Combinators.many, which gives every prefix of
+   the repetition to its continuation as a new list (alist @ [a]), and memoised continuations keep
+   what they get: so a list of n items took time and memory quadratic in n, even in a valid program.
+   Here the items after the first one are kept in reverse order, so that a prefix is the previous one
+   with one more cell, and the list of the items (Lists.items) is made where the construct that ends
+   with the list has been parsed, after its closing bracket for example. A right-recursive rule would
+   share the tails too, but it gives the longest list first and the shorter ones when that fails,
+   which happens in a valid program as well (the parser tries a postfix after an operand first): it
+   would make every shorter list again, and in another order *)
+module Lists =
+  struct
+
+    (* A list: its first item and the other ones in reverse order, or no item *)
+    type 'a t = ('a * 'a list) option
+
+    (* The items of a list *)
+    let items = function None -> [] | Some (h, t) -> h :: List.rev t
+
+    (* p repeated, as Combinators.many, but with the results in reverse order: a repetition is the
+       previous one with one more result *)
+    let many_rev p =
+      memo (fun s k ->
+        let rec loop alist stream result =
+          result <@>
+          p stream (memo_k (fun a stream' ->
+                      let alist' = a :: alist in
+                      let curResult = k alist' stream' in
+                      loop alist' stream' (curResult <@> result)))
+        in
+        loop [] s (k [] (Oo.copy s)))
+
+    ostap (
+      listBy[delim][item]: h:item t:!(many_rev (ostap (-delim item))) {Some (h, t)}
+    )
+
+    ostap (
+      list: listBy[ostap (",")]
+    )
+
+    ostap (
+      list0By[delim][item]: listBy[delim][item] | empty {None}
+    )
+
+    ostap (
+      list0: list0By[ostap (",")]
+    )
+
+  end
+
 (* Patterns *)
 module Pattern =
   struct
@@ -752,11 +804,11 @@ module Pattern =
 	 primary);
       primary:
         %"_"                                         {Wildcard}
-      | t:UIDENT ps:(-"(" !(Util.list)[parse] -")")? {Sexp (t, match ps with None -> [] | Some ps -> ps)}
-      | "[" ps:(!(Util.list0)[parse]) "]"            {Array ps}
-      | "{" ps:(!(Util.list0)[parse]) "}"            {match ps with
+      | t:UIDENT ps:(-"(" !(Lists.list)[parse] -")")? {Sexp (t, match ps with None -> [] | Some ps -> Lists.items ps)}
+      | "[" ps:(!(Lists.list0)[parse]) "]"            {Array (Lists.items ps)}
+      | "{" ps:(!(Lists.list0)[parse]) "}"            {match Lists.items ps with
                                                       | [] -> Const 0
-                                                      | _  -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) ps (Const 0)
+                                                      | ps -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) ps (Const 0)
                                                      }
       | x:LIDENT y:(-"@" parse)?                     {match y with None -> Named (x, Wildcard) | Some y -> Named (x, y)}
       | s:("-")? c:DECIMAL                           {of_decimal (match s, c with Some _, In_range c -> In_range (~-c) | _ -> c)}
@@ -1161,7 +1213,15 @@ module Expr =
       | Ostap.Types.Parsed ((":=", _), _) -> if b then k () s else Ostap.Types.Failed None
       | _                                 -> if b then Ostap.Types.Failed None else k () s
 
+    (* p, or else q if p does not parse: Combinators.alt without its memo table, for a parser that is
+       applied once, at one place *)
+    let orelse p q s k =
+      match p s k with
+      | Ostap.Types.Parsed _ as r -> r
+      | r                         -> r <@> q s k
+
     let expr f ops opnd atr =
+      let lefta = Array.map (fun (assoc, _) -> assoc = `Lefta) ops in
       let ops =
         Array.map
           (fun (assoc, (atrs, list)) ->
@@ -1178,6 +1238,33 @@ module Expr =
       let id   x = x                in
       (* The level of ":=", whose left operand is a reference *)
       let assign i = not (nona i) && atrl i Val = Reff in
+      (* The right operand of a left-associative operator of level l: the rest of the chain of operands
+         that the operator starts, with c the expression on its left (which waits for its right
+         operand), atr the attribute of the rest and inner the rule below.
+         The rule parsed it with itself, as inner[l][o c x atr][atrr l atr], with a new function c for
+         every operand. So every operand made a new instance of the rule, with new memo tables, which
+         the extension of ostap looked for through all the earlier instances, and every expression went
+         to the continuation through the instances of all the operands on its left; and c built the
+         whole expression on its left again every time it was applied. As every prefix of a chain is
+         parsed (a comparison may follow it), a chain took time and memory quadratic in its length.
+         Here the chain is a loop, which folds the operands into the expression as it goes: the
+         expression on the left of an operator is built once, when the operator is parsed (c x), and
+         every expression goes to the continuation of the whole chain directly. ok tells if the guards
+         {notRef atr} of the operators on the left hold, but the first one, which is in the rule (the
+         rule checked them on the way to the continuation). The parses, their order and the failures
+         are those of the rule: the longer chain first, and the operand alone only if the longer chain
+         does not parse; every operand with the same attribute; the same expressions; Empty as Failed
+         None, which the rule made of it *)
+      let rec chain inner l c atr ok =
+        f (fun s k ->
+             match orelse (ostap (-x:inner[l+1][id][atrl l atr] -o:op[l]
+                                  !(chain inner l (o id (c x) atr) (atrr l atr) (ok && notRef atr))))
+                          (ostap (x:inner[l+1][id][atr] => {ok} => {c x}))
+                          s k
+             with
+             | Ostap.Types.Empty -> Ostap.Types.Failed None
+             | r                 -> r)
+      in
       (* An infix expression (an assignment too) is not a reference. The guard notRef atr follows the
          expression, so that the parser goes through the same parses in the same order as before.
          At the level of ":=":
@@ -1196,7 +1283,10 @@ module Expr =
       let ostap (
         inner[l][c][atr]: f[ostap (
           {n = l                } => x:opnd[atr] {c x}
-        | {n > l && not (nona l)} => (-x:inner[l+1][id][atrl l atr] -o:op[l] y:inner[l][o c x atr][atrr l atr] => {notRef atr} => {y} |
+        | {n > l && not (nona l)} => (-x:inner[l+1][id][atrl l atr] -o:op[l]
+                                       y:!(if lefta.(l)
+                                           then chain inner l (o c x atr) (atrr l atr) true
+                                           else inner l (o c x atr) (atrr l atr)) => {notRef atr} => {y} |
                                        !(if assign l
                                          then ostap (x:inner[l+1][id][atr] !(assignment_next false (ostap (INFIX))) {c x} |
                                                      {notRef atr} => start:POS x:inner[l+1][id][atr] => {not (is_reference x)} =>
@@ -1276,7 +1366,7 @@ module Expr =
           neg:(s:"-"? {s <> None})
           b:base[infix][Val] is:(  "." f:LIDENT (*args:(-"(" !(Util.list)[parse infix Val] -")")?*) {`Post (f, None (*args*))}
                                  | "[" i:parse[infix][Val] "]"                                      {`Elem i}
-                                 | "(" args:!(Util.list0)[parse infix Val] ")"                      {`Call args} 
+                                 | "(" args:!(Lists.list0)[parse infix Val] ")"                     {`Call (Lists.items args)} 
           )+
         => {match (List.hd (List.rev is)), atr with
             | `Elem i, Reff -> not neg (* "-a[i]" is not a reference *)
@@ -1337,8 +1427,9 @@ module Expr =
             let name = infix_name s in Loc.attach name l; ignore atr (Var name)
           )
       }
-      | l:POS %"fun" "(" args:!(Util.list0)[Pattern.located] ")"
+      | l:POS %"fun" "(" args:!(Lists.list0)[Pattern.located] ")"
            "{" body:scope[infix][Weak] "}"=> {notRef atr} :: (not_a_reference l) => {
+          let args = Lists.items args in
           let args, body =
             List.fold_right
               (fun (pos, arg) (args, body) ->
@@ -1355,14 +1446,14 @@ module Expr =
           ignore atr (Lambda (args, body))
       }
 
-      | l:POS "[" es:!(Util.list0)[parse infix Val] "]" => {notRef atr} :: (not_a_reference l) => {ignore atr (Array es)}
-      | l:POS "{" es:!(Util.list0)[parse infix Val] "}" => {notRef atr} :: (not_a_reference l) => {ignore atr (match es with
+      | l:POS "[" es:!(Lists.list0)[parse infix Val] "]" => {notRef atr} :: (not_a_reference l) => {ignore atr (Array (Lists.items es))}
+      | l:POS "{" es:!(Lists.list0)[parse infix Val] "}" => {notRef atr} :: (not_a_reference l) => {ignore atr (match Lists.items es with
                                                                                       | [] -> Const 0
-                                                                                      | _  -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) es (Const 0))
+                                                                                      | es -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) es (Const 0))
                                                                          }
-      | l:POS t:UIDENT args:(-"(" !(Util.list)[parse infix Val] -")")? => {notRef atr} :: (not_a_reference l) => {ignore atr (Sexp (t, match args with
+      | l:POS t:UIDENT args:(-"(" !(Lists.list)[parse infix Val] -")")? => {notRef atr} :: (not_a_reference l) => {ignore atr (Sexp (t, match args with
                                                                                                               | None -> []
-                                                                                                              | Some args -> args))
+                                                                                                              | Some args -> Lists.items args))
                                                                                         }
       | x:LIDENT {if notRef atr then ignore atr (Var x) else Ref x}
 
@@ -1396,17 +1487,17 @@ module Expr =
       (* | %"let" l:$ pat:!(Pattern.parse) %"be" e:parse[infix][Val] %"in" body:scope[infix][atr] %"ni" {Case (e, [(pat, body)], l#coord, atr)} *)
       (* | %"let" l:$ pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:scope[infix][atr] {Case (e, [(pat, body)], l#coord, Val )} *)
       (* | %"let" l:$ pat:(!(Pattern.parse) -"=") e:parse[infix][Val] %"in" body:parse[infix][atr] {Case (e, [(pat, body)], l#coord, Val )} *)
-      | l:POS %"case" e:parse[infix][Val] %"of" bs:!(Util.listBy)[ostap ("|")][ostap (!(Pattern.parse) -"->" scope[infix][atr])] %"esac"{Case (e, bs, l, atr)}
+      | l:POS %"case" e:parse[infix][Val] %"of" bs:!(Lists.listBy)[ostap ("|")][ostap (!(Pattern.parse) -"->" scope[infix][atr])] %"esac"{Case (e, Lists.items bs, l, atr)}
       | l:POS %"lazy" e:basic[infix][Val] => {notRef atr} :: (not_a_reference l) => {env#add_import "Lazy"; ignore atr (Call (Var (Implicit.make_lazy l), [Lambda ([], e)]))}
       | l:POS %"eta"  e:basic[infix][Val] => {notRef atr} :: (not_a_reference l) => {let name = env#get_tmp in ignore atr (Lambda ([name], Call (e, [Var name])))}
       | l:POS %"syntax" "(" e:syntax[infix][l] ")" => {notRef atr} :: (not_a_reference l) => {env#add_import "Ostap"; ignore atr e}
       | -"(" scope[infix][atr] (*parse[infix][atr]*) -")";
       (* kw is the position of the keyword "syntax", that of the calls of the combinators (Implicit) *)
-      syntax[infix][kw]: ss:!(Util.listBy)[ostap ("|")][syntaxSeq infix kw] {
+      syntax[infix][kw]: ss:!(Lists.listBy)[ostap ("|")][syntaxSeq infix kw] {
         List.fold_right (fun s -> function
                                   | Var "" -> s
                                   | acc    -> Call (Var (Implicit.combinator kw "alt"), [s; acc])
-                        ) ss (Var "")
+                        ) (Lists.items ss) (Var "")
       };
       syntaxSeq[infix][kw]: ss:syntaxBinding[infix][kw]+ sema:(-"{" scope[infix][Val] -"}")? {
         let sema, ss =
@@ -1452,8 +1543,8 @@ module Expr =
         | Some `Rep  -> Call (Var (Implicit.combinator kw "rep") , [s])
         | Some `Rep0 -> Call (Var (Implicit.combinator kw "rep0"), [s])
       };
-      syntaxPrimary[infix][kw]: p:LIDENT args:(-"[" !(Util.list0)[parse infix Val] -"]")* {
-        List.fold_left (fun acc args -> Call (acc, args)) (Var p) args
+      syntaxPrimary[infix][kw]: p:LIDENT args:(-"[" !(Lists.list0)[parse infix Val] -"]")* {
+        List.fold_left (fun acc args -> Call (acc, Lists.items args)) (Var p) args
       }
       | -"(" syntax[infix][kw] -")"
       | -"$(" parse[infix][Val] -")"
@@ -1471,9 +1562,9 @@ module Expr =
       | c:CHAR                                             {Const (Char.code c)}
       | %"true"                                            {Const 1}
       | %"false"                                           {Const 0}
-      | "[" es:!(Util.list0)[constexpr] "]"                {Array es}
-      | "{" es:!(Util.list0)[constexpr] "}"                {match es with [] -> Const 0 | _  -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) es (Const 0)}
-      | t:UIDENT args:(-"(" !(Util.list)[constexpr] -")")? {Sexp (t, match args with None -> [] | Some args -> args)}
+      | "[" es:!(Lists.list0)[constexpr] "]"                {Array (Lists.items es)}
+      | "{" es:!(Lists.list0)[constexpr] "}"                {match Lists.items es with [] -> Const 0 | es -> List.fold_right (fun x acc -> Sexp ("cons", [x; acc])) es (Const 0)}
+      | t:UIDENT args:(-"(" !(Lists.list)[constexpr] -")")? {Sexp (t, match args with None -> [] | Some args -> Lists.items args)}
       | x:LIDENT                                           {Var x}
       | -"(" constexpr -")"
     )
@@ -1633,7 +1724,7 @@ module Definition =
       const_var: name:LIDENT "=" value:!(Expr.constexpr) {
         name, (`Public, `Variable (Some value))
        };
-      constdef: %"public" d:!(Util.list (const_var)) ";" {d}
+      constdef: %"public" d:!(Lists.list (const_var)) ";" {Lists.items d}
       (* end of the workaround *)
     )
 
@@ -1673,9 +1764,10 @@ module Definition =
 
       parse[infix]:
         m:(%"var" {`Local} | %"public" e:(%"external")? {match e with None -> `Public | Some _ -> `PublicExtern} | %"external" {`Extern})
-          locs:!(Util.list (local_var m infix)) next:";" {locs, infix}
-    | - <(m, orig_name, name, infix', flag)> : head[infix] -"(" -args:!(Util.list0)[Pattern.located] -")"
+          locs:!(Lists.list (local_var m infix)) next:";" {Lists.items locs, infix}
+    | - <(m, orig_name, name, infix', flag)> : head[infix] -"(" -args:!(Lists.list0)[Pattern.located] -")"
           (l:POS "{" body:exprScope[infix'][Expr.Weak] "}" {
+            let args = Lists.items args in
             if flag && List.length args != 2 then report_error ~loc:(Some l) "infix operator should accept two arguments";
             match m with
             | `Extern -> report_error ~loc:(Some l) (Printf.sprintf "a body for external function \"%s\" can not be specified" (Subst.subst orig_name))
@@ -1696,6 +1788,7 @@ module Definition =
                [(name, (m, `Fun (args, body)))], infix'
          } |
          l:POS ";" {
+            let args = Lists.items args in
             match m with
             | `Extern -> [(name, (m, `Fun ((List.map (fun _ -> env#get_tmp) args), Expr.Skip)))], infix'
             | _       -> report_error ~loc:(Some l) (Printf.sprintf "missing body for the function/infix \"%s\"" (Subst.subst orig_name))
@@ -1839,8 +1932,8 @@ let eval ~file ~arity (_, expr) =
 (* Top-level parser *)
 
 ostap (
-  imports[cmd]: l:POS is:(%"import" !(Util.list (ostap (UIDENT))) -";")* {
-  let is    = "Std" :: List.flatten is in
+  imports[cmd]: l:POS is:(%"import" !(Lists.list (ostap (UIDENT))) -";")* {
+  let is    = "Std" :: List.flatten (List.map Lists.items is) in
   let infix =
     List.fold_left
       (fun infix import ->
