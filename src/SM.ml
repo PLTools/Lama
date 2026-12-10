@@ -953,7 +953,7 @@ let top = function Item (p, _, _) -> Some p | _ -> None
    the enclosing functions as needed; returns the designation of [name] in that function. An item's
    scope holds the definition-site state of the child being compiled, so a name captured after that
    point still reads [Access (-1)] there: the closure is searched for its location first, so that
-   the function has one slot per captured variable and its children see its assignments. *)
+   the function has one slot per captured variable. *)
 let[@ocaml.warning "-8"] rec propagate_acc (Item (p, fds, up) as item) name =
   match State.eval p.scope.st name with
   | Value.Access n when n = ~-1 -> (
@@ -1597,6 +1597,7 @@ let compile cmd ((imports, _), p) =
         let lassn, env = env#get_label in
         let env, line = env#gen_line x in
         let env, acc = env#lookup x in
+        (match acc with Value.Access _ -> captured_assignment x | _ -> ());
         add_code (compile_expr false lassn env e) lassn false (line @ [ ST acc ])
     | Expr.Assign (Expr.ElemRef (x, i), e) ->
         let lassn, env = env#get_label in

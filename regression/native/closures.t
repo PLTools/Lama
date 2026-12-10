@@ -1,7 +1,8 @@
 Closures, compiled to native code (the programs are in ../, where they run on the interpreter and
 the VM). The macOS linker warning is filtered out, as in frame.t.
 
-A nested function sees the assignments its parent makes to a variable both of them capture:
+Closures share state through cells, keep the values that they copy, and capture variables through
+the enclosing functions:
 
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime ../test113.lama -o test113 2>&1 | sed '/-ld_classic is deprecated/d'
   $ ./test113
@@ -10,9 +11,13 @@ A nested function sees the assignments its parent makes to a variable both of th
   0
   10
   20
-  1132
-  2132
-  1353
+  1
+  2
+  2
+  2
+  1133
+  2133
+  3354
 
 Closures nested in functions that are defined in a local scope of the top level:
 
