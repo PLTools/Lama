@@ -50,7 +50,7 @@ native targets. To use it, either the whole file has to be put in a proper place
 with "\texttt{source}~$path$\texttt{/gdb/.gdbinit}"; consult \textsc{GDB} documentation for details. It defines
 
 \begin{itemize}
-\item a printer of the values of the type "\texttt{lama\_value}", which shows a value as the function \lstinline|string| does: for
+\item a printer of the values of the type "\texttt{lama\_value}", which shows a value as the function \stdref{\lstinline|string|} does: for
   example, "\texttt{print x}" shows \texttt{42}, \texttt{"abc"}, \texttt{[1, 2]}, \texttt{\{1, 2\}} or \texttt{Cons (1, Nil)}, and so
   do "\texttt{info locals}" and the arguments in a backtrace; "\texttt{print/r x}" shows the word itself;
 \item the command "\texttt{pp }$e$", which shows the value of an expression $e$ of \textsc{GDB}, taken as a word, the same way: for

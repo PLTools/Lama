@@ -20,8 +20,8 @@ The driver operates in one of the following modes, chosen by at most one mode op
 \begin{itemize}
 \item Interpreter mode. Performs an interpretation of a source program using the reference source-level interpreter ("\texttt{-i}") or
   compiles and runs a source on the stack machine ("\texttt{-s}"). In this mode separate compilation is not supported, thus no external
-  units can be accessed (including "\lstinline|Std|"), only the standard set of builtins is available: the functions "\lstinline|read|",
-  "\lstinline|write|", "\lstinline|length|", "\lstinline|string|" and "\lstinline|compare|", and the built-in infix operators taken as
+  units can be accessed (including "\stdref{\lstinline|Std|}"), only the standard set of builtins is available: the functions "\stdref{\lstinline|read|}",
+  "\stdref{\lstinline|write|}", "\stdref{\lstinline|length|}", "\stdref{\lstinline|string|}" and "\stdref{\lstinline|compare|}", and the built-in infix operators taken as
   values (see Fig.~\ref{builtin_infixes}); any other name of another unit is undefined. A program is checked as in the other modes, and
   its compile-time errors are reported before it runs.
 \item Native mode, compilation ("\lstinline{-c}"). Compiles a source file into native code and writes an object file. All referenced
@@ -102,14 +102,14 @@ machine).
 
 The driver looks for the interface of each unit that the source file imports in the \emph{search path}: first in the directories given
 with "\texttt{-I}", in the order of the options, then in the runtime directory. The first directory that has the interface is taken, in
-every mode. The interface of "\lstinline|Std|", which every unit imports implicitly, is only taken from the runtime directory; it is an
+every mode. The interface of "\stdref{\lstinline|Std|}", which every unit imports implicitly, is only taken from the runtime directory; it is an
 error if it is not there. Neither the current directory nor the directory of the source file is searched unless it is given with
 "\texttt{-I}". In the native build mode the object file of each unit that the program imports,
 directly or through other units, is taken from the directory where its interface has been found, and linked with the program; thus the
 interface and the object file of a unit have to reside in the same directory.
 
 The \emph{runtime directory} contains the runtime library "\texttt{runtime.a}" and the interface "\texttt{Std.i}" of the unit
-"\lstinline|Std|", which the runtime implements (see Section~\ref{sec:std}). It is
+"\stdref{\lstinline|Std|}", which the runtime implements (see Section~\ref{sec:std}). It is
 \begin{itemize}
 \item the directory given with "\texttt{-runtime}", if any;
 \item otherwise "\texttt{\$LAMA/x64}", "\texttt{\$LAMA/x32}" or "\texttt{\$LAMA/x32-legacy}" for the targets "\texttt{-64}", "\texttt{-32}"
@@ -145,7 +145,7 @@ A bytecode file is run by the virtual machine "\texttt{lamavm}" (built as "\text
 \end{lstlisting}
 
 The virtual machine loads the main unit (the given bytecode file, which is not looked up in the search path, or the unit "\texttt{U}") and,
-recursively, the units it imports, checks and links them, and runs the program; "\lstinline|Std|" is the runtime, which is a part of the virtual machine. A unit "\texttt{U}" is
+recursively, the units it imports, checks and links them, and runs the program; "\stdref{\lstinline|Std|}" is the runtime, which is a part of the virtual machine. A unit "\texttt{U}" is
 looked up as the file "\texttt{U.bc}" in the search path of the virtual machine: the directory of the bytecode file, if a file is given,
 then the directories given with "\texttt{-I}", in the order of the options, then the directory of the standard library. The first
 directory that has the file is taken; if none has it, the virtual machine stops with an error which names the directories it has
@@ -162,7 +162,7 @@ that the units are taken in the same order and a unit of the program can have th
 \item "\texttt{-h}" (or "\texttt{--help}")~--- prints the help.
 \end{itemize}
 The options come before the unit: all the arguments after it, also those which start with "\texttt{-}", are passed to the program, and
-"\texttt{--}" ends the options as well. The variable "\lstinline|sysargs|" of the program holds the bytecode file or unit as given,
+"\texttt{--}" ends the options as well. The variable "\stdref{\lstinline|sysargs|}" of the program holds the bytecode file or unit as given,
 followed by these arguments, as it holds the name of an executable followed by its arguments.
 
 \section{Diagnostics and Exit Codes}
@@ -201,14 +201,14 @@ form of an error with a position:
     Warning: $message$ at $file$:$line$:$column$
 \end{lstlisting}
 Each warning is reported once, in every mode. The compiler warns about an expression "\lstinline|lazy|" or "\lstinline|syntax|" which
-calls a definition of the program instead of a function of "\lstinline|Lazy|" or "\lstinline|Ostap|" (see Chapter~\ref{sec:extensions}),
+calls a definition of the program instead of a function of "\stdref{\lstinline|Lazy|}" or "\stdref{\lstinline|Ostap|}" (see Chapter~\ref{sec:extensions}),
 at its keyword, for example
 \begin{lstlisting}[language={},basicstyle=\scriptsize\ttfamily]
     Warning: "syntax" calls the function "seq" of the program, not that of unit Ostap at p.lama:7:3
 \end{lstlisting}
 (The message about an ignored "\texttt{-o}", see Section~\ref{sec:driver:options}, has a form of its own.)
 
-A run-time failure of a program (see Chapter~\ref{sec:stdlib} for "\lstinline|failure|" and "\lstinline|assert|"; a match failure, a call
+A run-time failure of a program (see Chapter~\ref{sec:stdlib} for "\stdref{\lstinline|failure|}" and "\stdref{\lstinline|assert|}"; a match failure, a call
 with a wrong number of arguments and so on) is reported in the same way in every mode, in the native code, in the virtual machine and in the
 interpreter modes: the output of the program so far, then the line "\texttt{***\ FAILURE:\ $message$}" on the standard error stream, and the
 exit code 255. The messages are the same too, except that the virtual machine does not name a function of the bytecode called with a wrong
