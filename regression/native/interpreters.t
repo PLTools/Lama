@@ -418,8 +418,8 @@ The length of an integer, a division and a remainder by zero:
   -i: 255
 
 compare computes as the function of the runtime: here the values that the legacy x86-32 runtime
-computes otherwise, the bounds of the integers of x86-64, tags that share their first 10 characters
-(see ../test144.lama for the others), and long lists:
+computes otherwise, the bounds of the integers of x86-64, two tags that share their first 10
+characters (ordered by the rest of their names) and long lists (see ../test144.lama for the others):
 
   $ cat > compare.lama <<'EOF'
   > var m = 4611686018427387903, s = "abc", l = {}, k = {}, i;
@@ -444,7 +444,7 @@ computes otherwise, the bounds of the integers of x86-64, tags that share their 
   3
   4611686018427387903
   -4611686018427387904
-  0
+  -15
   0
   99998
   x64: 0
@@ -455,7 +455,7 @@ computes otherwise, the bounds of the integers of x86-64, tags that share their 
   3
   4611686018427387903
   -4611686018427387904
-  0
+  -15
   0
   99998
   -s: 0
@@ -466,7 +466,7 @@ computes otherwise, the bounds of the integers of x86-64, tags that share their 
   3
   4611686018427387903
   -4611686018427387904
-  0
+  -15
   0
   99998
   -i: 0

@@ -14,9 +14,6 @@ The following limitations are in effect for \textsc{x86-64} platform implementat
   cannot be written as \lstinline|-4611686018427387904| and has to be computed, for example as \lstinline|-4611686018427387903 - 1|;
 \item the maximal length of array/string/number of S-expression parameters is 2305843009213693951 (61-bit unsigned integer); in practice
   it is further limited by the size of the heap;
-\item only the first 10 characters of an S-expression constructor name are taken into account: constructors whose names share
-  them are indistinguishable, and the function \lstinline|string| shows only these characters of a constructor name (the interpreters,
-  options \lstinline|-i| and \lstinline|-s|, compare and show full names);
 \item the depth of recursion is limited by the size of the stack of the process (see \texttt{ulimit -s}): a stack overflow is a run-time
   failure ``\texttt{stack overflow}'' (see Chapter~\ref{sec:debugging});
 \item the heap can grow up to 64 GiB, or up to half of the limit of the address space of the process (see \texttt{ulimit -v}) if
@@ -27,9 +24,9 @@ The following limitations are in effect for \textsc{x86-64} platform implementat
 For \textsc{x86-32} (options "\texttt{-32}" and "\texttt{-m32-legacy}") the same holds with 32-bit words: the range of
 representable integers is [-1073741824..1073741823] (31-bit), the arithmetic operations wrap around modulo $2^{31}$, an integer
 literal outside the range is a compile-time error (whatever its sign: the minimal integer cannot be written as \lstinline|-1073741824|
-and has to be computed, for example as \lstinline|-1073741823 - 1|), only the first 5 characters of an S-expression constructor name
-are taken into account, and the heap can grow up to 1 GiB. These limits are those of the native code: the interpreter and bytecode modes
-run the same code for every target (see Chapter~\ref{sec:driver}), with the limits of \textsc{x86-64}. The legacy runtime library (option "\texttt{-m32-legacy}") has its own heap limits.
+and has to be computed, for example as \lstinline|-1073741823 - 1|), and the heap can grow up to 1 GiB. These limits are those of the
+native code: the interpreter and bytecode modes run the same code for every target (see Chapter~\ref{sec:driver}), with the limits of
+\textsc{x86-64}. The legacy runtime library (option "\texttt{-m32-legacy}") has its own heap limits.
 
 The compiler itself is limited by the size of the stack of its process too: it parses a sequence (of expressions separated by
 ``\lstinline|;|'', of the elements of a list or an array, or of the operands of an infix operator) with a recursion whose depth grows

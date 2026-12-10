@@ -570,6 +570,18 @@ let closure_entry ~is_extern asm_name =
    unit is Init<unit>, a label inside a function starts with ".L" *)
 let closure_stub_label asm_name = asm_name ^ ".closure"
 
+(* The symbol of the tag of the S-expressions with the constructor name (see runtime/runtime.h): it
+   holds the name, and the tag of these S-expressions is its address. Every unit that makes or
+   matches such an S-expression defines this symbol, and the program has one of them
+   (shared_symbol_directives): the tags of the S-expressions made in different units, and in the
+   runtime (cons, the tag of the lists), are equal, and different names have different symbols. A
+   quote in the name is a dollar sign, as in the labels made of the names of functions and variables
+   (a constructor name has no dollar sign). No other symbol has this name: a name of the runtime (C)
+   and a label made of a name of Lama have no dot, the entries of the closures of the functions of
+   the runtime end with ".closure" (closure_stub_label), a label inside a function starts with
+   ".L" *)
+let tag_symbol name = String.map (function '\'' -> '$' | c -> c) name ^ ".tag"
+
 (* The directives that make a symbol, which the code of several units of a program defines, one
    symbol of the program: a weak definition, of which the linker keeps one and to which every
    reference resolves, hidden outside the program (not exported by an executable or a shared
@@ -1126,9 +1138,10 @@ let compile cmd env imports code =
                 compile_call env ~fname:asm_fname n tail
             | CALLC (n, tail) -> compile_call env n tail
             | SEXP (t, n) ->
+                let tag, env = env#tag t in
                 let s, env = env#allocate in
                 let env, code = compile_call env ~fname:".sexp" (n + 1) false in
-                (env, mov (B (env#hash t)) s @ code)
+                (env, mov tag s @ code)
             | DROP -> (snd env#pop, [])
             | DUP ->
                 let x = env#peek in
@@ -1138,10 +1151,11 @@ let compile cmd env imports code =
                 let x, y = env#peek2 in
                 (env, [ Push x; Push y; Pop x; Pop y ])
             | TAG (t, n) ->
+                let tag, env = env#tag t in
                 let s1, env = env#allocate in
                 let s2, env = env#allocate in
                 let env, code = compile_call env ~fname:".tag" 3 false in
-                (env, mov (B (env#hash t)) s1 @ mov (B n) s2 @ code)
+                (env, mov tag s1 @ mov (B n) s2 @ code)
             | ARRAY n ->
                 let s, env = env#allocate in
                 let env, code = compile_call env ~fname:".array_patt" 2 false in
@@ -1321,9 +1335,6 @@ module M = Map.Make (String)
 
 (* Environment implementation *)
 class env prg mode topname =
-  let chars =
-    "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'"
-  in
   let argument_registers =
     Array.map (fun r -> R r) Registers.argument_registers
   in
@@ -1352,6 +1363,8 @@ class env prg mode topname =
     (* the functions of the runtime whose closures the unit makes: their labels, names and numbers of
        arguments (see SM.runtime_arities) *)
     val closure_stubs : (string * string * [ `Exactly of int | `At_least of int ]) list = []
+    (* the names of the tags of the S-expressions that the unit makes or matches *)
+    val tags = S.empty
     val nchecks = 0 (* the number of labels after run-time checks *)
 
     (* the debug information (-g): the functions compiled so far; the name, the arguments, the tree of
@@ -1603,15 +1616,12 @@ class env prg mode topname =
     (* peeks two topmost values from the stack (the stack itself does not change) *)
     method peek2 = SymbolicStack.peek2 stack
 
-    (* tag hash: gets a hash for a string tag; only the first 10 characters are taken into account
-       (6 bits each, so that the boxed hash fits into a word): tags that share them collide, see
-       "Implementation-dependent Limitations" in the language specification *)
-    method hash tag =
-      let h = Stdlib.ref 0 in
-      for i = 0 to min (String.length tag - 1) 9 do
-        h := (!h lsl 6) lor String.index chars tag.[i]
-      done;
-      !h
+    (* registers the tag of an S-expression with the constructor name: the operand is its address
+       (tag_symbol) *)
+    method tag name = (M (D, I, A, tag_symbol name), {<tags = S.add name tags>})
+
+    (* gets the names of all the tags *)
+    method tags = S.elements tags
 
     (* registers a variable in the environment *)
     method variable x =
@@ -1720,6 +1730,26 @@ let closure_stubs env =
         @ opt_cfi env [ ".cfi_endproc" ] ))
     (env, []) env#closure_stubs
 
+(* The definitions of the tags of the S-expressions with the constructor names that a unit makes or
+   matches (see tag_symbol), read-only, as lines of the assembly code: each symbol holds its name.
+   prefixed gives the name of a symbol in the assembly code. On macOS they follow the code, in its
+   section (see genasm): the linker of macOS does not merge the weak definitions of a symbol which
+   starts its section in an object without .subsections_via_symbols, as the first tag of a unit did
+   in a section of its own, and reports them as duplicate symbols; after the code they are merged,
+   as the entries of the closures of the functions of the runtime (closure_stubs) are *)
+let tag_definitions (target_os : os_t) ~prefixed names =
+  if names = [] then []
+  else
+    (match target_os with
+    | Darwin -> "\t.text"
+    | Linux -> "\t.section\t.rodata")
+    :: List.concat_map
+         (fun name ->
+           let symbol = prefixed (tag_symbol name) in
+           shared_symbol_directives target_os symbol
+           @ [ Printf.sprintf "%s:\t.string\t%s" symbol (asm_string name) ])
+         names
+
 (* Generates an assembler text for a program:
    first compiles the program into the stack code,
    then generates assember code,
@@ -1729,6 +1759,9 @@ let genasm cmd prog =
   let sm = SM.compile cmd prog in
   let env, code = compile cmd (new env sm mode cmd#topname) (fst (fst prog)) sm in
   let env, stubs = closure_stubs env in
+  let tags =
+    List.map (fun d -> Meta d) (tag_definitions env#mode.target_os ~prefixed:env#prefixed env#tags)
+  in
   let globals =
     List.map
       (fun s -> Meta (Printf.sprintf "\t.globl\t%s" (env#prefixed s)))
@@ -1758,6 +1791,7 @@ let genasm cmd prog =
     @ List.map
         (fun s -> Meta (Printf.sprintf "%s:\t.quad\t1" (env#prefixed s)))
         env#globals
+    @ (match env#mode.target_os with Linux -> tags | Darwin -> [])
   in
   let source = cmd#get_absolute_infile in
   (* the positions of the labels in the code *)
@@ -1789,7 +1823,8 @@ let genasm cmd prog =
     @ code
     @ env#dbg_line 0
     @ stubs
-    @ if cmd#is_debug then [ Label ".Letext" ] else []);
+    @ (if cmd#is_debug then [ Label ".Letext" ] else [])
+    @ match env#mode.target_os with Darwin -> tags | Linux -> []);
   Buffer.add_string asm debug_info;
   Buffer.contents asm
 

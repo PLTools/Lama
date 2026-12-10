@@ -40,7 +40,10 @@ case E of
 | E -> printf ("Yes, this is E.\n") 
 esac;
 
-printf ("Note: only the first 10 characters of a tag are significant in compiled code, so VeryLongTagA and VeryLongTagB denote the same tag.\n");
+case VeryLongTagB of
+  VeryLongTagA -> printf ("Nope.\n")
+| VeryLongTagB -> printf ("Yes, this is VeryLongTagB: all the characters of a tag are significant.\n")
+esac;
 
 printf ("You can discriminate the scrutinee on the number of arguments as well:\n");
 

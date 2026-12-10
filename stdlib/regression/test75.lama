@@ -1,0 +1,17 @@
+-- The lists made by the functions of the standard library, by the function of ":" ("infix :" taken
+-- as a value) and by the program are the same lists: the patterns of lists of the program match
+-- them, compareTags and the comparisons of Data take them as equal
+
+import List;
+import Array;
+import Data;
+
+var cons = infix :, l = map (fun (x) { x + 1 }, {0, 1}), r = arrayList ([1, 2]), c = foldr (fun (t, x) { cons (x, t) }, {}, {1, 2});
+
+fun head (l) { case l of x : _ -> x | _ -> 0 esac }
+
+printf ("%d %d %d\n", head (l), head (r), head (c));
+printf ("%d %d %d\n", l = {1, 2}, r = {1, 2}, c = {1, 2});
+printf ("%d %d\n", compareTags (l, 1 : 2), compareTags (c, Cons (1, 2)) != 0);
+printf ("%d %d\n", l =?= c, l === r);
+printf ("%s %s\n", l.string, cons (Abcdefghijklmnop, {}).string)

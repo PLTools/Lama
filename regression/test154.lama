@@ -1,0 +1,20 @@
+-- compare orders S-expressions with different constructors by their names: the shorter name first,
+-- then by the first character in which they differ, in the order _, a-z, A-Z, 0-9, '; the result is
+-- the difference of the lengths or of the places of the characters in this order
+
+fun sign (x) { if x < 0 then -1 elif x > 0 then 1 else 0 fi }
+
+write (compare (B, Aa));
+write (compare (Abcdefghijklm, Abcdefghijkl));
+write (compare (Abcdefghijk (2), Abcdefghijklmnopqrstu (1)));
+write (compare (Ab, AB));
+write (compare (A_, Aa));
+write (compare (Az, AA));
+write (compare (AZ, A0));
+write (compare (A9, A'));
+write (compare (Abcdefghijkz, Abcdefghijka));
+write (compare (Abcdefghijk (2), Abcdefghijk (1)));
+write (compare (Abcdefghijklmnopqrstuvwxyz1, Abcdefghijklmnopqrstuvwxyz2));
+write (sign (compare (Abcdefghijk2 (0), Abcdefghijk1 (100))));
+write (sign (compare ([Abcdefghijkl, 1], [Abcdefghijkm, 0])));
+write (sign (compare ({Abcdefghijkl}, {Abcdefghijkl, 0})))
