@@ -1,0 +1,8 @@
+var identifier = token ("x");
+
+printf ("%s\n", string (parseString (syntax (
+   token["a"]+
+   identifier?
+   -eof
+), "aax")));
+printf ("%s\n", string (parseString (syntax (token["a"]+ identifier? -eof), "a")))

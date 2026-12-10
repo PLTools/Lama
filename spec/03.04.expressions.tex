@@ -50,9 +50,7 @@ An element "\lstinline|$e$ [$\dots$]|" is a reference for any postfix expression
 a reference (for example, a constant, a call, an infix expression, an assignment, or "\lstinline|-a[i]|", in which the unary minus applies to the
 element) is a compile-time error. The result of assignment operator coincides with its right operand, thus
 
-\begin{lstlisting}
-    x := y := 3
-\end{lstlisting}
+\lamaexample[linerange=3-3]{expr-assign-chain}
 
 assigns 3 to both "\lstinline|x|" and "\lstinline|y|".
 
@@ -60,18 +58,14 @@ An assignment evaluates its left operand first, up to the reference it designate
 scrutinee of a case expression (which chooses the branch), the expressions of a sequence before the last one, and the array and the index
 of an element. Then the right operand is evaluated, once, and its value is stored to the reference. For example,
 
-\begin{lstlisting}
-    (write (3); if c then x else a[write (4); i] fi) := (write (5); z)
-\end{lstlisting}
+\lamaexample[linerange=4-4]{expr-assign-order}
 
 writes 3, then, if "\lstinline|c|" is nonzero, writes 5 and assigns "\lstinline|z|" to "\lstinline|x|", otherwise writes 4 and 5 and assigns
 "\lstinline|z|" to "\lstinline|a[i]|". The right operand is evaluated in the scope of the assignment: the names defined in the left operand (in
 its scope expressions and by the patterns of its case expressions) are visible in the left operand only, and a variable of the left operand
 is that in the scope of its occurrence. For example, in
 
-\begin{lstlisting}
-    case [a, 1] of [b, x] -> b[x] esac := x
-\end{lstlisting}
+\lamaexample[linerange=3-3]{expr-assign-scope}
 
 the value of the variable "\lstinline|x|" of the enclosing scope is assigned to "\lstinline|a[1]|".
 
@@ -111,12 +105,7 @@ Also, see postfix ``dot'' notation (Section~\ref{sec:dot-notation}).
 
 Multiple postfixes are allowed, for example
 
-\begin{lstlisting}
-    x () [3] (1, 2, 3) . string
-    x . string [4]
-    x . length . string
-    x . string . length
-\end{lstlisting}
+\lamaexample[linerange={7-7,11-11,14-14,17-17}]{expr-postfixes}
 
 An element selection "\lstinline|$e$ [$i$]|" is defined for arrays, strings, and S-expressions, whose elements are their arguments (in particular,
 the element 0 of a non-empty list is its head, and the element 1 is its tail, see Section~\ref{sec:composite}); the elements are numbered from 0.
@@ -229,17 +218,11 @@ delivered by the function "\stdref{\lstinline|length|}", see Section~\ref{sec:st
 
 Let expression is a derived syntactic form\index{let expression}\index{let@\texttt{let}}\index{in@\texttt{in}} for a one-branch case-expression. An expression
 
-\begin{lstlisting}
-   let p = e in b
-\end{lstlisting}
+\lamaexample[linerange=4-4]{expr-let}
 
 is equivalent to
 
-\begin{lstlisting}
-   case e of
-     p -> b
-   esac
-\end{lstlisting}
+\lamaexample[linerange=7-9]{expr-let}
 
 As let expression lacks an explicit ending specifier its scope extends to the right while possible; multiple let expressions on
 the same nesting level associate to the right.
@@ -311,9 +294,7 @@ The construct "\lstinline|do $\;e\;$ while $\;c\;$ od|" is derived and operation
 
 However, the top-level local declarations in the body of "\lstinline|do$\dots$while$\dots$od|"-loop are visible in the condition expression:
 
-\begin{lstlisting}
-    do var x = read (); while x od
-\end{lstlisting}
+\lamaexample[linerange=1-1]{expr-do-while-scope}
 
 
 The construct "\lstinline|for $\;i\;$, $\;c\;$, $\;s\;$ do $\;e\;$ od|" is also derived and operationally equivalent to
@@ -324,9 +305,7 @@ The construct "\lstinline|for $\;i\;$, $\;c\;$, $\;s\;$ do $\;e\;$ od|" is also 
 
 However, the top-level local definitions of the first expression ("$i$") are visible in the rest of the construct:
 
-\begin{lstlisting}
-    for var i; i := 0, i < 10, i := i + 1 do write (i) od
-\end{lstlisting}
+\lamaexample{expr-for-scope}
 
 \subsection{Pattern Matching}
 

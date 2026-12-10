@@ -31,32 +31,18 @@
 Scope expressions provide a means\index{scope expression} to put expressions in a scoped context. The definitions in scoped expressions comprise of function definitions\index{function definition}\index{fun@\texttt{fun}} and
 variable definitions\index{variable definition}\index{var@\texttt{var}} (see Fig.~\ref{scope_expression}). For example:
 
-\begin{lstlisting}
-    var x, y, z; -- variable definitions
-
-    fun id (x) {x} -- function definition
-\end{lstlisting}
+\lamaexample[linerange=1-3]{scope-definitions}
 
 As scope expressions are expressions, they can be nested:
 
-\begin{lstlisting}
-    var x;
-
-    ( -- nested scope begins here
-      var y;
-      skip
-    ) -- nested scope ends here
-\end{lstlisting}
+\lamaexample{scope-nested}
 
 The definitions on the top-level of compilation unit can be tagged as ``\lstinline|public|''\index{public@\texttt{public}}\index{public definition}, in which case they are exported and become visible by
 other units which import a given one. Nested scopes can not contain public definitions.
 
 A definition can also declare an \emph{external}\index{external@\texttt{external}}\index{external declaration} function or variable, for example:
 
-\begin{lstlisting}
-    external fun f (x, y); -- an external function with two parameters
-    external z;            -- an external variable
-\end{lstlisting}
+\lamaexample{scope-external}
 
 An external declaration has neither a body nor an initial value: it makes visible a name which is defined elsewhere, in the runtime or
 in another unit of the program, without importing a unit. The definition is looked up when the program is linked (or, in the bytecode mode,
@@ -72,56 +58,20 @@ units would export it: this is a compile-time error.
 
 The nesting relation has the shape of a tree, and in a concrete node of the tree all definitions in all enclosing scopes\index{scope} are visible:
 
-\begin{lstlisting}
-    var x;
-
-    (var y; 
-      (var z;
-        skip -- x, y, and z are visible here
-      );
-      (var t;
-        skip -- x, y, and t are visible here
-      );
-      skip -- x and y are visible here
-    );
-    skip -- only x is visible here
-\end{lstlisting}
+\lamaexample{scope-visibility}
 
 Multiple definitions of the same name in the same scope are prohibited:
 
-\begin{lstlisting}
-    var x;
-    fun x () {0} -- error
-\end{lstlisting}
+\lamaexample{scope-duplicate}
 
 However, a definition in a nested scope can override a definition in an enclosing one:
 
-\begin{lstlisting}
-    var x;
-
-    (
-      fun x () {0} -- ok
-      skip         -- here x is associated with the function
-    );
-
-    skip -- here x is associated with the variable
-\end{lstlisting}
+\lamaexample{scope-override}
 
 A function can freely use all visible definitions; in particular, functions defined in the
 same scope can be mutually recursive:
 
-\begin{lstlisting}
-    var x;
-    fun f () {0}
-
-    ( 
-      fun g () {f () + h () + y} -- ok
-      fun h () {g () + x}        -- ok
-      var y;
-      skip
-    );
-    skip
-\end{lstlisting}
+\lamaexample{scope-mutual-recursion}
 
 Functions are values: a lambda expression (see Section~\ref{sec:expressions}) or the name of a function evaluates to a \emph{closure}\index{closure},
 which combines the code of the function with the values of the variables it uses. Global variables\index{global variable} (those defined at the top level of a unit)
@@ -133,23 +83,7 @@ the body of the function changes the copy of the closure only; the copy is kept 
 variables which its body, including the functions defined in it, uses, and those which the functions of enclosing scopes that it refers to use
 (it creates their closures). For example,
 
-\begin{lstlisting}
-    var g = 1;
-
-    fun f () {
-      var x   = 1,
-          get = fun () {x + g},      -- the closure copies x, which is 1
-          inc = fun () {x := x + 1}; -- the closure copies x, which is 1
-      fun h () {x}
-
-      inc ();         -- changes the copy of x in inc, not x
-      x := 10;
-      g := 100;
-      write (get ()); -- 101: the copy of x is 1, g is shared
-      write (x);      -- 10
-      write (h ())    -- 10: the closure for h is created at this call
-    }
-\end{lstlisting}
+\lamaexample[linerange=1-15]{scope-closures}
 
 A variable, defined in a scope, can be attributed with an expression, calculating its initial value\index{variable!initial value of a}.
 These expressions are evaluated in the order of variable definition, each time the scope is entered. On every entry of its scope a variable
@@ -157,24 +91,12 @@ holds 0 until a value is assigned to it: a variable without an initial value, an
 forward reference in an initialisation expression, by its own initialisation expression, or through a function of the scope called, or a closure
 created, before that), read 0. For example:
 
-\begin{lstlisting}
-    var x = y + 2; -- y is not initialised yet, so x is 2
-    var y = x + 2; -- y is 4
-    skip
-\end{lstlisting}
+\lamaexample[linerange=1-3]{scope-initial-values}
 
 This holds for a scope which is entered several times during one call of a function as well: the body of a loop (and the condition of
 "\lstinline|do$\dots$while$\dots$od|", which is in the scope of the body) is entered on every iteration, so its variables do not keep the
 values of the previous iteration:
 
-\begin{lstlisting}
-    var i = 0;
-    while i < 3 do
-      var x;
-      write (x); -- 0 on every iteration
-      x := 5;
-      i := i + 1
-    od
-\end{lstlisting}
+\lamaexample{scope-loop-body}
 
 The global variables of a unit are set to 0 when the program starts.

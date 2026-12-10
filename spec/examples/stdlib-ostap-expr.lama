@@ -1,0 +1,16 @@
+import Ostap;
+import Matcher;
+
+var ops =
+    {[Left, {[token ("+"), fun (l, op, r) {Add (l, r)}],
+             [token ("-"), fun (l, op, r) {Sub (l, r)}]
+            }],
+     [Left, {[token ("*"), fun (l, op, r) {Mul (l, r)}],
+             [token ("/"), fun (l, op, r) {Div (l, r)}]
+            }]}
+;
+var number = token (createRegexp ("[0-9]+", "number")) @ fun (n) {Num (stringInt (n))},
+    e      = expr (ops, number);
+
+printf ("%s\n", string (parseString (syntax (e -eof), "1+2*3-4")));
+printf ("%s\n", string (parseString (syntax (e -eof), "8/4/2")))

@@ -1,0 +1,2 @@
+    external fun f (x, y); -- an external function with two parameters
+    external z;            -- an external variable

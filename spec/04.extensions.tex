@@ -176,20 +176,7 @@ an import for "\lstinline|Ostap|" is added implicitly. The combinators are calle
 with such a name is visible, also a name bound in the syntax expression itself, it shadows the combinator, and the syntax expression calls
 it instead; the compiler warns about it (see Section~\ref{sec:driver:diagnostics}). For example,
 
-\begin{lstlisting}
-    import Matcher;
-
-    var decimal = token (createRegexp ("[0-9]+", "decimal"));
-
-    fun sum (s) {
-      parseString (
-        syntax (l=decimal token["+"] r=decimal eof {
-                  stringInt (l) + stringInt (r)
-               }),
-        s
-      )
-    }
-\end{lstlisting}
+\lamaexample[linerange=1-12]{syntax-sum}
 
 defines a function which parses its argument, a string of the form "\lstinline|$l$+$r$|", where $l$ and $r$ are decimal literals, and returns
 "\lstinline|Succ ($n$)|" where $n$ is the value of the sum, or "\lstinline|Fail (...)|" if the string is not of this form (see Section~\ref{sec:ostap}):
@@ -202,9 +189,7 @@ A primitive parser is either an l-identifier (possibly supplied with arguments),
 or a \emph{syntax} expression, surrounded by round brackets. Note, the arguments for primitive parsers in syntax expressions are surrounded by
 \term{[}..\term{]} unlike general expressions; thus
 
-\begin{lstlisting}
-   x (y)
-\end{lstlisting}
+\lamaexample[linerange=4-4]{syntax-sequence}
 
 means a sequential composition of \lstinline|x| and \lstinline|y|, not a combinator \lstinline|x| applied to \lstinline|y|, which is written as
 "\lstinline|x [y]|". 
@@ -212,17 +197,11 @@ means a sequential composition of \lstinline|x| and \lstinline|y|, not a combina
 A primitive parser can be followed by one of postfix operators ("\term{*}", "\term{+}", or "\term{?}"), corresponding
 to "\stdref{\lstinline|rep0|}",  "\stdref{\lstinline|rep|}", or "\stdref{\lstinline|opt|}" combinators of \stdref{\lstinline|Ostap|} respectively, for example
 
-\begin{lstlisting}
-   token["a"]+
-   identifier? 
-\end{lstlisting}
+\lamaexample[linerange=4-5]{syntax-postfix}
 
 A value recognised by a primitive parser can be matched against a pattern, for example
 
-\begin{lstlisting}
-   value=(identifier | constant)
-   h:tl=item+
-\end{lstlisting}
+\lamaexample[linerange=4-5]{syntax-patterns}
 
 The bindings provided by pattern-matching can be used in semantic actions.
 
@@ -230,9 +209,7 @@ Finally, if no semantic action is given, a sequential syntax expression returns 
 itself if only one value is included. However, if a parser in a sequential composition is preceded by "\term{-}" then its value is not included into
 the default result. Thus,
 
-\begin{lstlisting}
-   parse -eof
-\end{lstlisting}
+\lamaexample[linerange=4-4]{syntax-omitted-value}
 
 returns what "\lstinline|parse|" recognised; the input stream is parsed against "\stdref{\lstinline|eof|}", but the result of "\lstinline|eof|"
 is omitted. The value of a parser "\lstinline|token[$s$]|" is the recognised string, and that of "\lstinline|eof|" is the empty string; a parser

@@ -1,0 +1,6 @@
+var x, y;
+
+    x := y := 3
+;
+write (x);
+write (y)

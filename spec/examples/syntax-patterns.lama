@@ -1,0 +1,7 @@
+var identifier = token ("x"), constant = token ("1"), item = token ("i");
+
+printf ("%s\n", string (parseString (syntax (
+   value=(identifier | constant)
+   h:tl=item+
+   eof {[value, h, tl]}
+), "1iii")))

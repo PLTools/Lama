@@ -61,4 +61,6 @@ jobs:
       - run: opam exec -- dune test stdlib/regression
       - run: opam exec -- dune test regression_long
       - run: opam exec -- dune test regression
+      # the examples of the specification, in every mode
+      - run: opam exec -- dune test spec/examples
       - run: opam exec -- make regression-all

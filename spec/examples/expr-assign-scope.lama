@@ -1,0 +1,6 @@
+var a = [10, 20], x = 5;
+
+    case [a, 1] of [b, x] -> b[x] esac := x
+;
+write (a[0]);
+write (a[1])

@@ -1,0 +1,3 @@
+    -- the following symbols are not considered as a block comment: (*
+    -- same here: *)
+write (1)

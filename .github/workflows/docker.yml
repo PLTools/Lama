@@ -37,4 +37,4 @@ jobs:
         run: opam list
 
       - run: opam exec -- dune build --profile=release
-      - run: opam exec -- dune test regression/ stdlib/regression
+      - run: opam exec -- dune test regression/ stdlib/regression spec/examples

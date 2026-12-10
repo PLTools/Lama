@@ -1,0 +1,10 @@
+import Fun;
+
+var fact =
+    fix (fun (f) {
+           fun (n) {
+             if n == 1 then 1 else n * f (n-1) fi
+           }
+         })
+;
+write (fact (5))

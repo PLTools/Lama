@@ -1,0 +1,17 @@
+    var g = 1;
+
+    fun f () {
+      var x   = 1,
+          get = fun () {x + g},      -- the closure copies x, which is 1
+          inc = fun () {x := x + 1}; -- the closure copies x, which is 1
+      fun h () {x}
+
+      inc ();         -- changes the copy of x in inc, not x
+      x := 10;
+      g := 100;
+      write (get ()); -- 101: the copy of x is 1, g is shared
+      write (x);      -- 10
+      write (h ())    -- 10: the closure for h is created at this call
+    }
+
+f ()
