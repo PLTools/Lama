@@ -20,6 +20,17 @@ make debug
 make clean
 ```
 
+`make` builds `lama.exe` here, with the objects in `.vm-build/`; `dune build` builds it as well,
+and the installation names it `lamavm`. The objects are rebuilt when a header that they include changes, or
+the compiler or its flags: `make` after `make debug` builds the release VM again.
+
+The debug build prints every instruction that runs on stderr, and is compiled without optimisation
+and with AddressSanitizer. The handler of an instruction calls the handler of the next one, and the
+call has to be compiled into a jump, or the C stack grows with every instruction. With `musttail`
+(GCC 15 and later, clang 13 and later) it is one at every optimisation level; with an older
+compiler, a build without optimisation (`-O0`) dispatches from a loop instead, and so does a build
+with `-DVM_LOOP_DISPATCH`, which GCC before 15 needs at `-O1` and `-Og` (see `ops.h`).
+
 ## Usage
 
 The units of a program are compiled with `lamac -b`, one by one, each after the units it imports:
@@ -38,25 +49,38 @@ or a unit name:
 ./lama.exe Main
 ```
 
-When a `.bc` path is used, its directory is added as the first unit search path.
-When a unit name is used, the VM searches only the paths passed with `-I`.
-The `-I` paths are searched in the order of the options; the first path that has a unit is taken.
+The VM looks for a unit `U` as the file `U.bc` in its search path, and takes the first directory
+that has it:
 
-You can also add directories to the list of searched paths for imported modules:
+1. the directory of the `.bc` file, when a path is given rather than a unit name;
+2. the directories given with `-I`, in the order of the options:
 
-```bash
-./lama.exe -I lib/ -I stdlib/ Main
+   ```bash
+   ./lama.exe -I lib/ -I other/ Main
+   ```
+
+3. the standard library: `$LAMA/x64` if the environment variable `LAMA` is set, otherwise
+   `<prefix>/share/Lama/x64` for the VM `<prefix>/bin/lamavm` (`$(opam var share)/Lama/x64` in an
+   opam switch), if `<prefix>/share/Lama` exists.
+
+The VM finds its installation from its own executable, with the symbolic links to it resolved, as
+`lamac` finds its runtime directory: an installed VM runs a program that imports units of the
+standard library without `-I` or `LAMA`, also when the installation has been moved, or through a
+symbolic link. The standard library comes last, as in `lamac`, which searches the paths given with
+its `-I` before its runtime directory: a unit of the program may have the name of one of the
+standard library. The VM of the source tree is not installed: give it the standard library with
+`-I stdlib/x64` (built by `dune build`), or with `LAMA=$PWD/stdlib`.
+
+A unit that is in none of these directories is an error, which names them, with exit code 1:
+
 ```
-
-`lamac` searches the paths given with its `-I` before its runtime directory, which holds the
-standard library: give the directory of the standard library last, as here, for the VM to take
-the units in the same order (a unit of the program may have the name of one of the standard
-library).
+Error: Main.bc: could not find a bytecode file for import 'List' in ".", "lib"
+```
 
 Program arguments are passed after the unit name or `.bc` path:
 
 ```bash
-./lama.exe -I stdlib/ Main arg1 arg2
+./lama.exe -I lib/ Main arg1 arg2
 ./lama.exe Main.bc arg1 arg2
 ```
 

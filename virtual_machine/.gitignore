@@ -1,0 +1,3 @@
+# the VM and its objects, built by make or dune
+/lama.exe
+/.vm-build/

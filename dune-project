@@ -2,6 +2,8 @@
 
 (name Lama)
 
+(version 1.30)
+
 (cram enable)
 
 (generate_opam_files true)

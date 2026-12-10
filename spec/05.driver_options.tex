@@ -116,11 +116,17 @@ The \emph{runtime directory} contains the runtime library "\texttt{runtime.a}" a
 \item the directory given with "\texttt{-runtime}", if any;
 \item otherwise "\texttt{\$LAMA/x64}", "\texttt{\$LAMA/x32}" or "\texttt{\$LAMA/x32-legacy}" for the targets "\texttt{-64}", "\texttt{-32}"
   and "\texttt{-m32-legacy}" respectively, where "\texttt{\$LAMA}" is the value of the environment variable "\texttt{LAMA}" or, if it is
-  not set, the directory where \lama is installed ("\texttt{Lama}" in the "\texttt{share}" directory of \textsc{opam}, as it was when the
-  compiler was built).
+  not set, the directory of the installation of the driver: "\texttt{$prefix$/share/Lama}" for the driver "\texttt{$prefix$/bin/lamac}".
+  This directory is found from the executable of the driver, with the symbolic links to it resolved, and not fixed when the driver is
+  built: an installation can be moved, and its driver can be run through a symbolic link in another directory.
 \end{itemize}
+If neither "\texttt{-runtime}" nor "\texttt{LAMA}" is given and the driver is not installed (there is no directory
+"\texttt{$prefix$/share/Lama}", as for the driver in the build tree), the driver stops with the error "\texttt{the runtime is not
+found:\ set LAMA or use -runtime}". Every mode needs the runtime directory, for the interface of "\lstinline|Std|" (the interpreter
+modes too, which check the names of the program against it); "\texttt{-v}" and "\texttt{-h}" without a source file do not.
 The installation puts the units of the standard library (see Chapter~\ref{sec:stdlib}), with their interface, object and, for
-\textsc{x86-64}, bytecode files, into the same directories as the runtime; thus they are accessible without any "\texttt{-I}" option. As the
+\textsc{x86-64}, bytecode files, into the same directories as the runtime; thus they are accessible without any "\texttt{-I}" option (to
+the virtual machine too, see Section~\ref{sec:driver:vm}). As the
 runtime directory is searched last, a unit of the program can have the name of a unit of the standard library: given in a directory with
 "\texttt{-I}", it replaces the latter in the whole program, so that the units of the standard library which import the latter can not be
 used with it.
@@ -143,10 +149,14 @@ A bytecode file is run by the virtual machine "\texttt{lamavm}" (built as "\text
 The virtual machine loads the main unit (the given bytecode file, or the unit "\texttt{U}") and, recursively, the units it imports, checks
 and links them, and runs the program; "\lstinline|Std|" is the runtime, which is a part of the virtual machine. A unit "\texttt{U}" is
 looked up as the file "\texttt{U.bc}" in the search path of the virtual machine: the directory of the bytecode file, if a file is given,
-then the directories given with "\texttt{-I}", in the order of the options. The first directory that has the file is taken. The virtual
-machine uses neither the variable "\texttt{LAMA}" nor the runtime directory: the units of the standard library are found through
-"\texttt{-I}" (for an installation, "\texttt{-I \$LAMA/x64}" with "\texttt{\$LAMA}" as above), which is given after the directories of
-the units of the program to take them in the same order as the driver. The options are
+then the directories given with "\texttt{-I}", in the order of the options, then the directory of the standard library. The first
+directory that has the file is taken; if none has it, the virtual machine stops with an error which names the directories it has
+searched. The directory of the standard library is "\texttt{\$LAMA/x64}" if the variable "\texttt{LAMA}" is set, and otherwise
+"\texttt{$prefix$/share/Lama/x64}" for the virtual machine "\texttt{$prefix$/bin/lamavm}", if the directory "\texttt{$prefix$/share/Lama}"
+exists. The virtual machine finds this directory from its executable, with the symbolic links to it resolved, as the driver finds its
+installation (see Section~\ref{sec:driver:units}); a virtual machine which is not installed, such as the one in the source tree, has none unless
+"\texttt{LAMA}" is set, and is given the standard library with "\texttt{-I}". The standard library is searched last, as in the driver, so
+that the units are taken in the same order and a unit of the program can have the name of a unit of the standard library. The options are
 \begin{itemize}
 \item "\texttt{-I $path$}" (or "\texttt{--include $path$}")~--- adds a directory to the search path;
 \item "\texttt{-d}" (or "\texttt{--disassemble}")~--- prints the contents of the bytecode file (a file has to be given, not a unit name)
@@ -180,8 +190,9 @@ such as a malformed interface file of an imported unit, it is that file as the d
 \end{lstlisting}
 The first form is used for the errors without a position: some errors in the program, errors in the command line (an unknown option, a
 second source file or mode option, a missing argument of an option, "\texttt{-m32-legacy}" with "\texttt{-64}", a source file name which
-is not of the form "$name$\texttt{.lama}"), a file that can not be read or written (for example, "\texttt{Error:\ p.lama:\ No such file or
-directory}"), and a failure of the assembler or the linker, which report the problem themselves before.
+is not of the form "$name$\texttt{.lama}"), a runtime directory that is not found (see Section~\ref{sec:driver:units}), a file that
+can not be read or written (for example, "\texttt{Error:\ p.lama:\ No such file or directory}"), and a failure of the assembler or the
+linker, which report the problem themselves before.
 
 A warning is about a program which the driver compiles all the same, as it is: it does not stop the driver, and it does not change the
 exit code. The warnings are reported on the standard error stream when the program has been compiled (before an error that stops the
@@ -211,6 +222,11 @@ So the exit codes of the driver, and of a program, are
   of the compiler, not an error in the program), reported on the standard error stream as "\texttt{Internal compiler error:\ $exception$}",
   followed by where it was raised if the variable "\texttt{OCAMLRUNPARAM}" asks for it.
 \end{itemize}
-The virtual machine exits with code 1 if its command line is wrong or if a unit can not be loaded or linked (then it prints
-"\texttt{Error:\ $file$:\ $problem$}" on the standard error stream). A program which is killed by a signal (for example, a stack overflow
+The virtual machine exits with code 1 if its command line is wrong or if a unit can not be loaded or linked. Then it prints
+"\texttt{Error:\ $file$:\ $problem$}" on the standard error stream, where $file$ is the bytecode file that has the problem or imports a
+unit which is not found, for example
+\begin{lstlisting}[language={},basicstyle=\small\ttfamily]
+    Error: p.bc: could not find a bytecode file for import 'U' in ".", "lib"
+\end{lstlisting}
+or "\texttt{Error:\ $problem$}" if the main unit is not found. A program which is killed by a signal (for example, a stack overflow
 in the native code is a segmentation fault) has no exit code; shells report it as 128 plus the number of the signal.

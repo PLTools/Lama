@@ -70,6 +70,30 @@ static bytecode *load_unit_from_paths(const char *unit_name,
   return NULL;
 }
 
+/*
+ * Report a unit whose bytecode file is in none of the search paths, with the
+ * paths: "Error: <importer>: could not find a bytecode file for import 'U' in
+ * "<path>", ...", or "Error: could not find a bytecode file for unit 'U' ..."
+ * for the main unit (importer NULL)
+ */
+static void report_not_found(const char *unit_name, const char *importer,
+                             const search_paths *paths) {
+  if (importer != NULL) {
+    fprintf(stderr, "Error: %s: could not find a bytecode file for import '%s'",
+            importer, unit_name);
+  } else {
+    fprintf(stderr, "Error: could not find a bytecode file for unit '%s'",
+            unit_name);
+  }
+  if (paths->len == 0) {
+    fputs(": the search path is empty", stderr);
+  }
+  for (size_t i = 0; i < paths->len; i++) {
+    fprintf(stderr, "%s\"%s\"", i == 0 ? " in " : ", ", paths->paths[i]);
+  }
+  fputc('\n', stderr);
+}
+
 static bool find_loaded(bytecode_array *units, const char *name) {
   for (size_t i = 0; i < units->len; i++) {
     if (strcmp(units->data[i]->name, name) == 0) {
@@ -114,7 +138,7 @@ static bool load_unit_recursive(bytecode_array *units, name_array *loading,
     bytecode *dep_bc = load_unit_from_paths(import_name, paths, &found);
     if (!dep_bc) {
       if (!found) {
-        fprintf(stderr, "Failed to load dependency '%s'\n", import_name);
+        report_not_found(import_name, bc->path, paths);
       }
       goto fail;
     }
@@ -145,7 +169,7 @@ load_result load(const char *main_unit_name, const search_paths *paths) {
   bytecode *bc = load_unit_from_paths(main_unit_name, paths, &found);
   if (!bc) {
     if (!found) {
-      fprintf(stderr, "Failed to load unit '%s'\n", main_unit_name);
+      report_not_found(main_unit_name, NULL, paths);
     }
     goto cleanup;
   }

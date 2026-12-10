@@ -1,6 +1,18 @@
+; the sources of the standard library, with its units of each target (see x64/dune, x32/dune and
+; x32-legacy/dune), and a README of the directory share/Lama of the installation. The README is
+; also the one file right in share/Lama, so that dune uninstall removes that directory too: it
+; removes the directories of the files it removes, when they are left empty
+
 (install
  (section share)
  (files
-  (glob_files (*.lama with_prefix x64))
+  (share-README.md as README.md)
+  (glob_files (*.lama with_prefix x64))))
+
+(install
+ (section share)
+ (enabled_if
+  (= %{system} "linux"))
+ (files
   (glob_files (*.lama with_prefix x32))
   (glob_files (*.lama with_prefix x32-legacy))))

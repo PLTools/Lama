@@ -182,7 +182,16 @@ void vm_run(virtual_machine *vm) {
   intptr_t *sp = vm->globals;
   intptr_t *bp = NULL;
 
+#ifdef VM_LOOP_DISPATCH
+  // each handler returns here, with the registers for the next one (see ops.h)
+  vm_loop_state = (vm_registers){ip, sp, bp};
+  while (vm_loop_state.ip) {
+    vm_registers r = vm_loop_state;
+    r.ip->func(r.ip, r.sp, r.bp);
+  }
+#else
   ip->func(ip, sp, bp);
+#endif
 
   __shutdown();
 }

@@ -1,0 +1,2 @@
+# git archive writes the commit and its date into archive-commit.txt (see version.sh)
+archive-commit.txt export-subst

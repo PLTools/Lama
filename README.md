@@ -2,8 +2,8 @@
 |---------------------|
 | [![Lama 1.3][1]][2] |
 
-[1]:  https://github.com/PLTools/Lama/Lama/workflows/Build/badge.svg?branch=1.30
-[2]:  https://github.com/PLTools/Lama/Lama/actions
+[1]:  https://github.com/PLTools/Lama/actions/workflows/ci.yml/badge.svg?branch=1.30
+[2]:  https://github.com/PLTools/Lama/actions/workflows/ci.yml?query=branch%3A1.30
 
 # Lama
 
@@ -41,27 +41,29 @@ web page (see [spec/html](spec/html/README.md)).
 
 ## Installation
 
-Supported target: GNU/Linux x86_64, MacOS x86_64 (arm using Rosetta).
+Supported systems: GNU/Linux on x86-64, and macOS on x86-64 (on Apple silicon, through Rosetta).
+The x86-32 targets (`-32`, `-m32-legacy`) and the virtual machine are built on Linux only.
 
-***Windows*** users should get Windows Subsystem for Linux a.k.a WSL (recommended) or cygwin.
-Ubuntu-based variant of WSL is recommended.
+***Windows*** users should use the Windows Subsystem for Linux (WSL), with Ubuntu.
 
-* System-wide prerequisites:
+* Prerequisites:
 
   - Linux: `gcc`
 
-    For example, (for Debian-based Linux):
+    For example, on Debian or Ubuntu:
     ```bash
     sudo apt install gcc
     ```
 
-  - MacOS: `clang`
+  - macOS: `clang`
 
-    Should be automatically installed with developer tools.
+    It comes with the developer tools.
 
-  - [opam](http://opam.ocaml.org) (>= 2.0.4)
-  - [OCaml](http://ocaml.org) (>= 4.10.1). *Optional* because it can be easily installed through opam.
-  Compiler variant with `flambda` switch is recommended.
+  - [opam](http://opam.ocaml.org) 2.1 or newer, which also offers to install the system packages that
+    Lama needs (`libffi`, and on Ubuntu `gcc-multilib` for the x86-32 targets) with the package
+    manager of the system
+  - [OCaml](http://ocaml.org) 4.14 (the tests run with 4.14.2), which opam installs (see below).
+    A compiler with `flambda` is recommended.
 
 * Check that `opam` is installed (using commands `which opam` or `opam --version`)
 
@@ -76,10 +78,11 @@ Ubuntu-based variant of WSL is recommended.
     * In the above command:
 
       - `opam switch create` is a subcommand to create a new switch
-      - `ocaml-variants.4.14.2+options` is the name of a standard template for the switch
+      - `ocaml-variants.4.14.2+options` is the name of a standard template for the switch, and
+        `ocaml-option-flambda` turns `flambda` on
       - `lama` is an alias for the switch being created; on success a directory `$(HOME)/.opam/lama` should be created
 
-2. Update PATH variable for the fresh switch. (You can add these commands to your `~/.bashrc` for convenience but they should be added by `opam`)
+2. Update PATH variable for the fresh switch. (You can add this command to your `~/.bashrc` for convenience)
     ```bash
     eval $(opam env --switch=lama --set-switch)
     ```
@@ -90,19 +93,25 @@ Ubuntu-based variant of WSL is recommended.
     Standard library directory: /home/user/.opam/lama/lib/ocaml
     ```
 
-3. Pin Lama package using `opam` and right URL (remember of "#" being a comment character in various shells)
+3. Pin Lama package using `opam` and right URL
 
     ```bash
     opam pin add Lama https://github.com/PLTools/Lama.git\#1.30 --no-action
     ```
 
-    The extra '#' sign is added because in various Shells it is the start of a comment
+    The `#` is escaped because in various shells it starts a comment
 
-4. Install dependencies on system-wide external packages and `lama` itself after that.
+4. Install the system packages and the OCaml libraries that Lama needs, and Lama itself
 
     ```bash
     opam install Lama --yes
     ```
+
+    opam asks before it runs the package manager of the system (for example, `sudo apt-get install
+    gcc-multilib libffi-dev`).
+
+    To install Lama from a clone of the repository or from a source archive instead, run
+    `opam install .` in its directory.
 
 5. Check that `lamac` executable was installed: `which lamac` should answer with
 
@@ -110,10 +119,96 @@ Ubuntu-based variant of WSL is recommended.
     /home/<USER>/.opam/lama/bin/lamac
     ```
 
+    and `lamac -v` prints the version. The installation contains the compiler `lamac` and the
+    virtual machine `lamavm` (Linux only) in `bin`, and the runtime and the standard library of
+    each target in `share/Lama` (in `x64`, `x32` and `x32-legacy`), here
+    `$(opam var share)/Lama`. `lamac` and `lamavm` find them next to their own `bin` directory, so
+    an installation can be moved, and they can be run through a symbolic link; the environment
+    variable `LAMA` (or the option `-runtime` of `lamac`) names another place.
+
+### The first program
+
+```bash
+cat > hello.lama <<'END'
+import List;
+
+fun fact (n) {
+  if n <= 1 then 1 else n * fact (n - 1) fi
+}
+
+printf ("Hello, world!\n");
+printf ("Factorials: %s\n", string (map (fact, {1, 2, 3, 4, 5})))
+END
+lamac hello.lama
+./hello
+```
+
+prints
+
+```
+Hello, world!
+Factorials: {1, 2, 6, 24, 120}
+```
+
+`lamac -32 hello.lama` builds an x86-32 executable instead (Linux only). `lamac -b hello.lama`
+compiles the program to bytecode, `hello.bc`, which the virtual machine runs:
+
+```bash
+lamac -b hello.lama
+lamavm hello.bc
+```
+
+The virtual machine finds the units of the standard library as `lamac` does, in `share/Lama/x64`
+of its installation (or in `$LAMA/x64`), after the directories given with `-I`.
+
+`lamac -i` interprets the program and `lamac -s` its stack machine code. The interpreters have only
+a few builtins (`read`, `write`, `length`, `string` and `compare`), and no imports:
+
+```bash
+cat > fact.lama <<'END'
+fun fact (n) {
+  if n <= 1 then 1 else n * fact (n - 1) fi
+}
+
+write (fact (10))
+END
+lamac -i fact.lama
+```
+
+The [specification](https://pltools.github.io/Lama/) describes all the options in the chapter
+"Driver Options and Separate Compilation".
+
+### Building from source
+
+```bash
+git clone https://github.com/PLTools/Lama.git --branch 1.30
+cd Lama
+opam install . --deps-only
+dune build
+```
+
+`opam install . --deps-only` installs what Lama needs, as step 4 does. `dune build` builds the
+compiler (`_build/default/src/Driver.exe`), the runtime and the standard library (in
+`_build/default/`), the virtual machine (`virtual_machine/lama.exe`, on Linux) and the tutorial. The
+compiler of the build is not installed, so it is given its runtime directory with `-runtime` (or
+`LAMA`):
+
+```bash
+B=$PWD/_build/default
+$B/src/Driver.exe -runtime $B/runtime -I $B/stdlib/x64 hello.lama
+```
+
+`dune test` runs the tests. `make install` builds Lama, runs the tests and installs the build into
+the current opam switch, as `opam install .` does; `make install PREFIX=<dir>` installs it into
+`<dir>` instead, with `lamac` in `<dir>/bin` and the runtimes and the standard library in
+`<dir>/share/Lama` (`dune install` and `dune install --prefix <dir>` install without the tests).
+`make uninstall`, with the same `PREFIX`, removes what was installed, and `make clean` (or
+`dune clean`) removes everything that the build has made in the clone.
+
 ### Smoke-testing (optional)
 
-Clone the repository and run `make -C tutorial`.
-It should build a local compiler `src/lamac` and a few tutorial executables in `tutorial/`.
+`dune build` builds the programs of the [tutorial](tutorial) too: run `tutorial/Hello.x64.exe`, or
+on Linux `tutorial/x32/Hello.x32.exe`, in the clone.
 
 ### Useful links
 
