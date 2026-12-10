@@ -555,6 +555,19 @@ let check_arity env f n =
       Fail.arity (Some name) ~expected:nargs ~actual:n
   | _ -> ()
 
+(* The closures of the stack machine, compared as the runtime compares the compiled ones (see
+   Language.Builtin.closures): they are the same, a function at a label with the values of its
+   closure. The functions are ordered by their labels, a builtin by its name *)
+let closures : (string, value array) Builtin.closures =
+  let code = function
+    | Value.Closure (_, _, f, _) | Value.Builtin f -> f
+    | _ -> failwith (Printf.sprintf "Unexpected pattern: %s: %d" __FILE__ __LINE__)
+  in
+  {
+    Builtin.functions = (fun x y -> String.compare (code x) (code y));
+    captured = (function Value.Closure (_, _, _, c) -> Array.to_list c | _ -> []);
+  }
+
 let[@ocaml.warning "-8-20"] rec eval env
     ((cstack, stack, glob, loc) as conf : config) = function
   | [] -> conf
@@ -569,7 +582,7 @@ let[@ocaml.warning "-8-20"] rec eval env
       | IMPORT _ | PUBLIC _ | EXTERN _ | LINE _ -> eval env conf prg'
       | BINOP op ->
           let (y :: x :: stack') = stack in
-          eval env (cstack, Builtin.binop op x y :: stack', glob, loc) prg'
+          eval env (cstack, Builtin.binop closures op x y :: stack', glob, loc) prg'
       | CONST n ->
           eval env (cstack, Value.of_int n :: stack, glob, loc) prg'
       | STRING s ->
@@ -840,7 +853,7 @@ let run ~file p =
           method file = file
 
           (* the builtin f applied to the arguments args, the last one first (as on the stack) *)
-          method builtin f args = Language.Builtin.eval (List.rev args) f
+          method builtin f args = Language.Builtin.eval closures (List.rev args) f
        end)
        (* the globals are those of the program: a builtin is called by its name (CALL, or CALLC of
           a closure of it), and a global variable of the program may have the name of one *)

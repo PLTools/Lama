@@ -76,7 +76,9 @@ their positions (for example, "\texttt{\%1\$d}"), integer arguments are truncate
 
 \descr{\lstinline|fun compare (value1, value2)|}{Performs a structural deep comparison of two values. Determines a
   linear order relation for every pair of values. Returns \lstinline|0| if the values are structurally equal, negative or
-  positive integers otherwise. May not work for cyclic data structures.}
+  positive integers otherwise. Two closures are equal if they are closures of the same function and the values copied into
+  them (see Section~\ref{sec:scope_expressions}) are equal; the order of two closures which are not equal is unspecified
+  (it may depend on the addresses of their code). May not work for cyclic data structures.}
 
 \descr{\lstinline|fun flatCompare (x, y)|}{Performs a shallow comparison of two values. The result is similar to that for \lstinline|compare|.}
 
