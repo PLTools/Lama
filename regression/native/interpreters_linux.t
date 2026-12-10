@@ -56,7 +56,7 @@ fail with an OCaml exception):
   -i: 255
 
 A recursion too deep for the stack is a failure in the VM and in the interpreter of the source,
-which used to fail with an OCaml exception (the x86-64 code is killed by the system, and the stack
+which used to fail with an OCaml exception (as in the native code, see debug_linux.t; the stack
 machine keeps its stack in the heap, as large as the heap):
 
   $ cat > deep.lama <<'EOF'

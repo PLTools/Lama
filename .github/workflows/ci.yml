@@ -40,6 +40,11 @@ jobs:
 
       - run: gcc --version
 
+      # GDB, for the tests of the debug information (regression/native/debug_gdb_linux.t, which is
+      # skipped without it)
+      - run: sudo apt-get update && sudo apt-get install -y gdb
+        if: runner.os == 'Linux'
+
       - run: opam pin add Lama.dev . --no-action
       # opam >= 2.1 installs the system packages (depexts) as well
       - run: opam install . --deps-only --with-test

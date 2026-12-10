@@ -67,18 +67,61 @@ _Static_assert(CLOSURE_TAG == 7 && TAG(~(uintptr_t)0) == 7,
 void dump_heap ();
 #endif
 
+// The handler of SIGSEGV runs on a stack of its own, so that it runs when the stack has overflowed.
+// A stack overflow is a fault at an address near the stack pointer: a push or a call, or a write into
+// a new frame, where the stack cannot grow any more (the stack above the stack pointer is in use, so
+// it does not fault). It is reported as the virtual machine reports it, and the program exits with
+// 255, flushing its output, as failure does.
+#define STACK_OVERFLOW_DISTANCE (64 * 1024)
+
+static char segv_stack[64 * 1024];
+
+// the stack pointer at the fault
+static uintptr_t fault_sp (void *context) {
+  ucontext_t *uc = context;
+#if defined(__APPLE__)
+  return (uintptr_t)uc->uc_mcontext->__ss.__rsp;
+#elif defined(__x86_64__)
+  return (uintptr_t)uc->uc_mcontext.gregs[REG_RSP];
+#else
+  return (uintptr_t)uc->uc_mcontext.gregs[REG_ESP];
+#endif
+}
+
 // Prints a best-effort backtrace, then lets the default action terminate the process with SIGSEGV.
 // backtrace is not async-signal-safe on its first call (it may load the unwinder), so __init calls
 // it once in advance.
-static void segv_handler (int sig) {
-  static const char msg[] = "Segmentation fault in a Lama program, backtrace:\n";
+static void segv_handler (int sig, siginfo_t *info, void *context) {
+  static const char overflow[] = "*** FAILURE: stack overflow\n";
+  static const char msg[]      = "Segmentation fault in a Lama program, backtrace:\n";
   void             *frames[32];
+  uintptr_t         addr = (uintptr_t)info->si_addr, sp = fault_sp(context);
 
-  if (write(STDERR_FILENO, msg, sizeof(msg) - 1) > 0) {
+  if (addr + STACK_OVERFLOW_DISTANCE >= sp && addr < sp + STACK_OVERFLOW_DISTANCE) {
+    if (write(STDERR_FILENO, overflow, sizeof(overflow) - 1) < 0) { _exit(255); }
+    exit(255);
+  }
+  if (sig == SIGSEGV && write(STDERR_FILENO, msg, sizeof(msg) - 1) > 0) {
     backtrace_symbols_fd(frames, backtrace(frames, 32), STDERR_FILENO);
   }
   signal(sig, SIG_DFL);
   raise(sig);
+}
+
+// Installs segv_handler, on its own stack. On macOS a stack overflow may be reported as SIGBUS
+static void set_segv_handler (void) {
+  stack_t          stack = {.ss_sp = segv_stack, .ss_size = sizeof(segv_stack), .ss_flags = 0};
+  struct sigaction action;
+
+  memset(&action, 0, sizeof(action));
+  action.sa_sigaction = segv_handler;
+  action.sa_flags     = SA_SIGINFO | SA_ONSTACK;
+  sigemptyset(&action.sa_mask);
+  if (sigaltstack(&stack, NULL) != 0) { perror("ERROR: __init: sigaltstack failed"); }
+  sigaction(SIGSEGV, &action, NULL);
+#ifdef __APPLE__
+  sigaction(SIGBUS, &action, NULL);
+#endif
 }
 
 // commits the heap so that it spans at least `words` words; the heap never moves
@@ -656,7 +699,7 @@ void __gc_init (void) {
 void __init (void) {
   void *frames[1];
   backtrace(frames, 1);
-  signal(SIGSEGV, segv_handler);
+  set_segv_handler();
 
   srandom(time(NULL));
 

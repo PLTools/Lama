@@ -5,11 +5,16 @@ open Language
 type patt = StrCmp | String | Array | Sexp | Boxed | UnBoxed | Closure
 [@@deriving gt ~options:{ show; enum }]
 
-(* The type for local scopes tree *)
+(* The type for local scopes tree, for the debug information: a scope spans the code between its
+   labels (SLABEL blab and SLABEL elab), names its local variables with their slots in the frame, and
+   contains the scopes subs. The scope of a function (the top-level code included) is the root of its
+   tree, and names the variables of the enclosing functions it captures, with their indices in its
+   closure (captured; [] in the other scopes) *)
 type scope = {
   blab : string;
   elab : string;
   names : (string * int) list;
+  captured : (string * int) list;
   subs : scope list;
 }
 [@@deriving gt ~options:{ show }]
@@ -900,6 +905,8 @@ type funscope = {
   acc_index : int;
   nlocals : int;
   closure : Value.designation list;
+  (* the names of the captured variables, with their indices in the closure *)
+  captured : (string * int) list;
   scopes : scope list;
   (* The slots of the frame below this number may hold a value from a scope entered before in the
      same call (the prologue fills the frame with 0, and the slots of a scope are reused by the
@@ -932,10 +939,14 @@ let init_scope st =
     local_index = 0;
     nlocals = 0;
     closure = [];
+    captured = [];
     scopes = [];
     used = 0;
     in_loop = false;
   }
+
+let add_captured name index captured =
+  if List.mem_assoc name captured then captured else (name, index) :: captured
 
 let to_fundef name args body st =
   { name; args; body; scope = init_scope st; def_st = st }
@@ -982,7 +993,8 @@ let[@ocaml.warning "-8"] rec propagate_acc (Item (p, fds, up) as item) name =
       match find 0 (List.rev p.scope.closure) with
       | Some index ->
           let st = State.update name (Value.Access index) p.scope.st in
-          (Item ({ p with scope = { p.scope with st } }, fds, up'), Value.Access index)
+          let captured = add_captured name index p.scope.captured in
+          (Item ({ p with scope = { p.scope with st; captured } }, fds, up'), Value.Access index)
       | None ->
           let index = p.scope.acc_index in
           ( Item
@@ -994,6 +1006,7 @@ let[@ocaml.warning "-8"] rec propagate_acc (Item (p, fds, up) as item) name =
                       st = State.update name (Value.Access index) p.scope.st;
                       acc_index = p.scope.acc_index + 1;
                       closure = loc :: p.scope.closure;
+                      captured = add_captured name index p.scope.captured;
                     };
                 },
                 fds,
@@ -1192,19 +1205,24 @@ class env cmd imports =
 
     method push_scope (blab : string) (elab : string) =
       (*Printf.printf "push: Scope local index = %d\n" scope.local_index;*)
+      let debug_scope = { blab; elab; names = []; captured = []; subs = [] } in
       match scope.st with
       | State.I ->
+          (* the global scope of the unit: the root of the tree of the local scopes of its
+             top-level code, which names no variables (the global ones are not in the frame) *)
           {<scope_index = scope_index + 1
-           ; scope = { scope with st = State.G ([], State.undefined) }>}
+           ; scope = { scope with st = State.G ([], State.undefined); scopes = [ debug_scope ] }>}
             #import_imports
       | _ ->
           {<scope_index = scope_index + 1
            ; scope = {
                        scope with
                        st = State.L ([], State.undefined, scope.st);
-                       scopes =
-                         { blab; elab; names = []; subs = [] } :: scope.scopes;
+                       scopes = debug_scope :: scope.scopes;
                      }>}
+
+    (* the tree of the local scopes of the function, or of the top-level code, compiled so far *)
+    method scopes = scope.scopes
 
     method pop_scope =
       match scope.st with
@@ -1230,8 +1248,11 @@ class env cmd imports =
                                  __FILE__ __LINE__));
                     }>}
 
+    (* opens the scope of a function; its first line is given anew (see gen_line), as its code is
+       not after that of the function before *)
     method open_fun_scope blab elab (name, args, body, st') =
-      {<fundefs = open_scope fundefs
+      {<line = None
+       ; fundefs = open_scope fundefs
                     {
                       name;
                       args;
@@ -1335,8 +1356,8 @@ class env cmd imports =
                      | State.L _ -> max (scope.local_index + 1) scope.used
                      | _ -> scope.used);
                    scopes =
-                     (match scope.scopes with
-                     | ts :: tl ->
+                     (match (scope.st, scope.scopes) with
+                     | State.L _, ts :: tl ->
                          {
                            ts with
                            names = (name, scope.local_index) :: ts.names;
@@ -1429,6 +1450,7 @@ class env cmd imports =
                          st = State.update name (Value.Access index) scope.st;
                          acc_index = scope.acc_index + 1;
                          closure = loc :: scope.closure;
+                         captured = add_captured name index scope.captured;
                        }>},
             Value.Access index )
       | other ->
@@ -1487,6 +1509,7 @@ class env cmd imports =
       | fds, Some fd -> Some ({<fundefs = fds>}, from_fundef fd)
 
     method closure = List.rev scope.closure
+    method captured = scope.captured
 
     method gen_line name =
       match Loc.get name with
@@ -1960,7 +1983,10 @@ let compile cmd ((imports, _), p) =
         let env, line = env#gen_line x in
         let env, acc = env#lookup x in
         check_assignable ~loc:(Loc.get x) x acc;
-        add_code (compile_rhs lassn env) lassn false (line @ [ ST acc ])
+        (* the line of the assignment is before the code of the value, whose identifiers on the same
+           line give no line of their own *)
+        let env, flag, rhs = compile_rhs lassn env in
+        add_code (env, flag, line @ rhs) lassn false [ ST acc ]
     | Expr.ElemRef (a, i) ->
         let lassn, env = env#get_label in
         let la, env = env#get_label in
@@ -2008,7 +2034,9 @@ let compile cmd ((imports, _), p) =
     (*Printf.eprintf "Function: %s, closure: %s\n%!" name (show(list) (show(Value.designation)) env#closure);*)
     let env = env#register_closure name in
     let nargs, nlocals, closure = (env#nargs, env#nlocals, env#closure) in
+    let captured = env#captured in
     let env, scopes = env#close_fun_scope in
+    let scopes = List.map (fun (s : scope) -> { s with captured }) scopes in
     let code =
       ([
          LABEL name;
@@ -2071,7 +2099,7 @@ let compile cmd ((imports, _), p) =
               env#nlocals,
               [],
               [],
-              [] );
+              env#scopes );
         ]
         @ code @ [ END ];
       ]

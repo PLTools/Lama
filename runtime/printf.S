@@ -49,6 +49,30 @@
         movq    %r10, (%rax)
 .endm
 
+# The call frame information of a wrapper tells a debugger and the unwinder where the return address
+# and the frame of the caller are: from the pop of the return address to its push before ret, the
+# return address is in %r14, and the canonical frame address (the stack pointer of the caller after
+# the return) is %rsp plus the words the wrapper has pushed.
+
+# Starts a wrapper: pops the return address into %r14.
+.macro WRAPPER_ENTRY
+        .cfi_startproc
+        popq    %r14
+        .cfi_def_cfa_offset 0
+        .cfi_register %rip, %r14
+.endm
+
+# Pushes and pops a register, for the call frame information.
+.macro SAVE reg
+        pushq   \reg
+        .cfi_adjust_cfa_offset 8
+.endm
+
+.macro RESTORE reg
+        popq    \reg
+        .cfi_adjust_cfa_offset -8
+.endm
+
 # Calls the C function func with the stack as the wrapper found it, its return address in %r14;
 # resets __gc_stack_top and returns to the caller.
 .macro CALL_AND_RETURN func
@@ -58,7 +82,10 @@
         movq    PREFIXED(__gc_stack_top)@GOTPCREL(%rip), %r10
         movq    $0, (%r10)
         pushq   %r14
+        .cfi_def_cfa_offset 8
+        .cfi_offset %rip, -8
         ret
+        .cfi_endproc
 .endm
 
 # Unboxes in place the \count words starting at address \words: every word with the lowest
@@ -84,37 +111,35 @@
 .endm
 
 PREFIXED(Lprintf):
-# save return address
-        popq    %r14
+        WRAPPER_ENTRY
         SET_GC_STACK_TOP
 
-        pushq   %r9
-        pushq   %r8
-        pushq   %rcx
-        pushq   %rdx
-        pushq   %rsi
+        SAVE    %r9
+        SAVE    %r8
+        SAVE    %rcx
+        SAVE    %rdx
+        SAVE    %rsi
         movq    %rsp, %rax
 # rdi --- format string
 # r11 --- number of all the arguments, as for any call; the variadic ones follow the format string
         subq    $1, %r11
         UNBOX_ARGS %rax, %r11
 
-        popq    %rsi
-        popq    %rdx
-        popq    %rcx
-        popq    %r8
-        popq    %r9
+        RESTORE %rsi
+        RESTORE %rdx
+        RESTORE %rcx
+        RESTORE %r8
+        RESTORE %r9
         CALL_AND_RETURN PREFIXED(Bprintf)
 
 PREFIXED(Lfprintf):
-# save return address
-        popq    %r14
+        WRAPPER_ENTRY
         SET_GC_STACK_TOP
 
-        pushq   %r9
-        pushq   %r8
-        pushq   %rcx
-        pushq   %rdx
+        SAVE    %r9
+        SAVE    %r8
+        SAVE    %rcx
+        SAVE    %rdx
         movq    %rsp, %rax
 # rdi --- FILE*
 # rsi --- format string
@@ -122,67 +147,64 @@ PREFIXED(Lfprintf):
         subq    $2, %r11
         UNBOX_ARGS %rax, %r11
 
-        popq    %rdx
-        popq    %rcx
-        popq    %r8
-        popq    %r9
+        RESTORE %rdx
+        RESTORE %rcx
+        RESTORE %r8
+        RESTORE %r9
         CALL_AND_RETURN PREFIXED(Bfprintf)
 
 PREFIXED(Lsprintf):
-# save return address
-        popq    %r14
+        WRAPPER_ENTRY
         SET_GC_STACK_TOP
 
-        pushq   %r9
-        pushq   %r8
-        pushq   %rcx
-        pushq   %rdx
-        pushq   %rsi
+        SAVE    %r9
+        SAVE    %r8
+        SAVE    %rcx
+        SAVE    %rdx
+        SAVE    %rsi
         movq    %rsp, %rax
 # rdi --- format string
 # r11 --- number of all the arguments, as for any call; the variadic ones follow the format string
         subq    $1, %r11
         UNBOX_ARGS %rax, %r11
 
-        popq    %rsi
-        popq    %rdx
-        popq    %rcx
-        popq    %r8
-        popq    %r9
+        RESTORE %rsi
+        RESTORE %rdx
+        RESTORE %rcx
+        RESTORE %r8
+        RESTORE %r9
         CALL_AND_RETURN PREFIXED(Bsprintf)
 
 PREFIXED(Lfailure):
-# save return address
-        popq    %r14
+        WRAPPER_ENTRY
         SET_GC_STACK_TOP
 
-        pushq   %r9
-        pushq   %r8
-        pushq   %rcx
-        pushq   %rdx
-        pushq   %rsi
+        SAVE    %r9
+        SAVE    %r8
+        SAVE    %rcx
+        SAVE    %rdx
+        SAVE    %rsi
         movq    %rsp, %rax
 # rdi --- format string
 # r11 --- number of all the arguments, as for any call; the variadic ones follow the format string
         subq    $1, %r11
         UNBOX_ARGS %rax, %r11
 
-        popq    %rsi
-        popq    %rdx
-        popq    %rcx
-        popq    %r8
-        popq    %r9
+        RESTORE %rsi
+        RESTORE %rdx
+        RESTORE %rcx
+        RESTORE %r8
+        RESTORE %r9
         CALL_AND_RETURN PREFIXED(Bfailure)
 
 PREFIXED(Lassert):
-# save return address
-        popq    %r14
+        WRAPPER_ENTRY
         SET_GC_STACK_TOP
 
-        pushq   %r9
-        pushq   %r8
-        pushq   %rcx
-        pushq   %rdx
+        SAVE    %r9
+        SAVE    %r8
+        SAVE    %rcx
+        SAVE    %rdx
         movq    %rsp, %rax
 # rdi --- the condition
 # rsi --- format string
@@ -190,10 +212,10 @@ PREFIXED(Lassert):
         subq    $2, %r11
         UNBOX_ARGS %rax, %r11
 
-        popq    %rdx
-        popq    %rcx
-        popq    %r8
-        popq    %r9
+        RESTORE %rdx
+        RESTORE %rcx
+        RESTORE %r8
+        RESTORE %r9
         CALL_AND_RETURN PREFIXED(Bassert)
 
 #elif defined(__i386__)
@@ -224,28 +246,38 @@ PREFIXED(Lassert):
 
 # 4(%esp) --- format string
 PREFIXED(Lprintf):
+        .cfi_startproc
         UNBOX_STACK_ARGS 1
         jmp     PREFIXED(Bprintf)
+        .cfi_endproc
 
 # 4(%esp) --- FILE*, 8(%esp) --- format string
 PREFIXED(Lfprintf):
+        .cfi_startproc
         UNBOX_STACK_ARGS 2
         jmp     PREFIXED(Bfprintf)
+        .cfi_endproc
 
 # 4(%esp) --- format string
 PREFIXED(Lsprintf):
+        .cfi_startproc
         UNBOX_STACK_ARGS 1
         jmp     PREFIXED(Bsprintf)
+        .cfi_endproc
 
 # 4(%esp) --- format string
 PREFIXED(Lfailure):
+        .cfi_startproc
         UNBOX_STACK_ARGS 1
         jmp     PREFIXED(Bfailure)
+        .cfi_endproc
 
 # 4(%esp) --- the condition, 8(%esp) --- format string
 PREFIXED(Lassert):
+        .cfi_startproc
         UNBOX_STACK_ARGS 2
         jmp     PREFIXED(Bassert)
+        .cfi_endproc
 
 #else
 #error "printf.S supports x86-64 and x86-32 only"

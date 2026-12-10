@@ -62,7 +62,7 @@ class options args =
     ^ "  -i              --- interpret on a source-level interpreter\n"
     ^ "  -s              --- compile into stack machine code and interpret on the \
              stack machine interpreter\n"
-    ^ "  -g              --- add debug information on the assembly code (x86-64)\n"
+    ^ "  -g              --- add debug information (DWARF) for a debugger\n"
     ^ "  -dp             --- dump AST (the output will be written into .html file)\n"
     ^ "  -ds             --- dump stack machine code (the output will be written \
              into .sm file; has no\n"
