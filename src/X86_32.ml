@@ -1047,10 +1047,11 @@ let build cmd prog =
   match cmd#get_mode with
   | `Default ->
      let objs = find_objects (fst @@ fst prog) cmd#get_include_paths in
-     (* the code addresses data absolutely, so it is not position-independent *)
+     (* the code addresses data absolutely, so it is not position-independent; the stack is not
+        executable (as on x86-64), which the object of the assembler file must say *)
      X86_64.run_assembler "gcc"
-       (["-m32"; "-no-pie"; "-o"; cmd#get_output_file; cmd#basename ^ ".s"] @ objs @
+       (["-m32"; "-no-pie"; "-Wa,--noexecstack"; "-o"; cmd#get_output_file; cmd#basename ^ ".s"] @ objs @
         [Filename.concat inc "runtime.a"])
   | `Compile ->
-     X86_64.run_assembler "gcc" ["-m32"; "-c"; cmd#basename ^ ".s"]
+     X86_64.run_assembler "gcc" ["-m32"; "-Wa,--noexecstack"; "-c"; cmd#basename ^ ".s"]
   | _ -> invalid_arg "must not happen"

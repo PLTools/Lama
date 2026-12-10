@@ -24,8 +24,6 @@ jobs:
         os:
           - ubuntu-latest
           - macos-latest
-          # Intel macOS
-          - macos-15-intel
         ocaml-compiler:
           - 4.14.2
 
@@ -33,13 +31,12 @@ jobs:
 
     steps:
       - name: Checkout tree
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set-up OCaml ${{ matrix.ocaml-compiler }}
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
-          dune-cache: true
 
       - run: gcc --version
 

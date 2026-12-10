@@ -12,7 +12,7 @@ depends: [
   "posix-uname"
   "GT"
   "conf-libffi"
-  "ostap" {>= "0.6"}
+  "ostap" {>= "0.6.1"}
   "odoc" {with-doc}
 ]
 build: [

@@ -25,7 +25,7 @@ jobs:
       - run: opam exec -- ocamlopt --version
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # the image's package lists are old: refresh them before opam installs system packages
       - run: sudo apt-get update
