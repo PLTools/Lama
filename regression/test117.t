@@ -1,3 +1,3 @@
   $ ../src/Driver.exe -runtime ../runtime -I ../stdlib/x64 -i test117.lama < test117.input
-   >  > Error: division by zero
+   >  > *** FAILURE: division by zero
   [255]
