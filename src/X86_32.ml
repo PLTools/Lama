@@ -415,7 +415,7 @@ let compile cmd env imports code =
              let env', unbox_divisor =
                if op = "/" || op = "%"
                then
-                 let message, env' = env'#string "division by zero\\n" in
+                 let message, env' = env'#string "division by zero\n" in
                  let nonzero, env' = env'#check_label in
                  env',
                  save_divisor @ (if divisor = x then [] else [Mov (x, divisor)]) @
@@ -827,46 +827,6 @@ class env prg topname =
 
     (* registers a string constant *)
     method string x =
-      let escape x =
-        let n   = String.length x     in
-        let buf = Buffer.create (n*2) in
-        let rec iterate i =
-          if i < n then
-            match x.[i] with
-            | '"' ->
-                Buffer.add_char buf '\\';
-                Buffer.add_char buf '"';
-                iterate (i + 1)
-            | '\\' -> (
-                if i + 1 >= n then (
-                  Buffer.add_char buf '\\';
-                  Buffer.add_char buf '\\')
-                else
-                  match x.[i + 1] with
-                  | 'n' ->
-                      Buffer.add_char buf '\\';
-                      Buffer.add_char buf 'n';
-                      iterate (i + 2)
-                  | 't' ->
-                      Buffer.add_char buf '\\';
-                      Buffer.add_char buf 't';
-                      iterate (i + 2)
-                  | 'r' ->
-                      Buffer.add_char buf '\\';
-                      Buffer.add_char buf 'r';
-                      iterate (i + 2)
-                  | _ ->
-                      Buffer.add_char buf '\\';
-                      Buffer.add_char buf '\\';
-                      iterate (i + 1))
-            | c ->
-              Buffer.add_char buf c;
-              iterate (i + 1)
-        in
-        iterate 0;
-        Buffer.contents buf
-      in
-      let x = escape x in
       try M ("$" ^ M.find x stringm), self
       with Not_found ->
         let y = Printf.sprintf "string_%d" scount in
@@ -932,7 +892,7 @@ let genasm cmd prog =
     List.map (fun s -> Meta (Printf.sprintf "\t.globl\t%s" s)) env#publics
   in
   let data = [Meta "\t.data"] @
-             (List.map (fun (s, v) -> Meta (Printf.sprintf "%s:\t.string\t\"%s\"" v s)) env#strings) @
+             (List.map (fun (s, v) -> Meta (Printf.sprintf "%s:\t.string\t%s" v (X86_64.asm_string s))) env#strings) @
              [Meta "_init:\t.int 0";
               Meta "\t.section custom_data,\"aw\",@progbits";
               Meta (Printf.sprintf "filler:\t.fill\t%d, 4, 1" env#max_locals_size)] @
