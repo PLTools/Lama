@@ -40,6 +40,14 @@ comes before linking, so the x86-32 targets need no runtime of their own here.
   Error: function "failure" expects at least 1 argument, 0 given at (1, 1)
   [255]
 
+  $ echo 'assert (true)' > assert.lama
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime assert.lama -o assert
+  Error: function "assert" expects at least 2 arguments, 1 given at (1, 1)
+  [255]
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b assert.lama
+  Error: function "assert" expects at least 2 arguments, 1 given at (1, 1)
+  [255]
+
 The arguments before the variadic ones are enough:
 
   $ cat > enough.lama <<'EOF'

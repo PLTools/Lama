@@ -1,0 +1,10 @@
+-- assert unboxes its variadic arguments, as printf does, also through a closure and with more of
+-- them than registers; it returns 0
+
+var a = assert;
+
+printf ("%d\n", 1 + assert (true, "never %d\n", 1));
+printf ("%s\n", a (true, "never %d %s\n", 2, "x").string);
+assert (1 < 2, "never\n");
+a (true, "never %d %d %d %d %d %d %d\n", 1, 2, 3, 4, 5, 6, 7);
+assert (2 < 1, "x=%d s=%s y=%d %d %d %d %d %d\n", 5, "str", 1, 2, 3, 4, 5, 6)
