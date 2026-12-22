@@ -134,6 +134,12 @@ escapechar=!,
 language=lama
 }
 
+% \lamaexample[options]{name}: the example program examples/<name>.lama as a listing, whole or the
+% lines of it which the options of listings select ("linerange=3-5").  Every example is a complete
+% program, which the tests in examples/ run in all the modes of the compiler (see examples/gen.ml).
+% "$" and "!" are not escapes in it.  html/lama-html.ltxml defines it for the HTML version.
+\newcommand{\lamaexample}[2][]{\lstinputlisting[mathescape=false,escapechar={},#1]{examples/#2.lama}}
+
 \sloppy
 
 %\title{\lama Language Definition}

@@ -1,0 +1,5 @@
+    var x, y, z; -- variable definitions
+
+    fun id (x) {x} -- function definition
+
+write (id (1))

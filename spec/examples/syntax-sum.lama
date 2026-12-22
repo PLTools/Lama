@@ -1,0 +1,15 @@
+    import Matcher;
+
+    var decimal = token (createRegexp ("[0-9]+", "decimal"));
+
+    fun sum (s) {
+      parseString (
+        syntax (l=decimal token["+"] r=decimal eof {
+                  stringInt (l) + stringInt (r)
+               }),
+        s
+      )
+    }
+
+printf ("%s\n", string (sum ("1+2")));
+printf ("%s\n", string (sum ("1+")))

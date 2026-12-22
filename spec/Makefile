@@ -19,9 +19,12 @@ LATEXMLPOST ?= latexmlpost
 HTML_DIR    ?= _html
 XML_DIR     ?= _latexml
 
+# --nocomments: the comments of the sources, and the line numbers which latexml adds as comments every
+# 25 lines, are not in the page, but as comments in the XML they change it where they fall: one
+# between a formula and the caption of a figure adds a line break.
 html: metagen
 	mkdir -p $(XML_DIR)
-	$(LATEXML) --quiet --path=html --preload=lama-html.ltxml \
+	$(LATEXML) --quiet --nocomments --path=html --preload=lama-html.ltxml \
 	  --log=$(XML_DIR)/latexml.log --dest=$(XML_DIR)/lama-spec.xml lama-spec.tex
 	rm -rf $(HTML_DIR)
 # --novalidate: latexml has validated the document; latexmlpost adds the CSS of --css as an
@@ -36,6 +39,10 @@ html: metagen
 # a grammar, a formula, and latexmlpost appends "nest" to the ids of its MathML.
 	perl -CSD -pi -e 's{<mo lspace="([^"]*)">\x{2062}</mo>}{<mspace width="$$1"/>}g;' \
 	  -e 's{ (name|id)="(nt-[^"]*)nest"}{ $$1="$$2"}g' $(HTML_DIR)/index.html
+# The example programs, with their inputs and expected outputs (see examples/gen.ml): the attribute
+# data-lama-example of a listing of \lamaexample is the path of its program, examples/<name>.lama.
+	mkdir -p $(HTML_DIR)/examples
+	cp examples/*.lama examples/*.input examples/*.expected $(HTML_DIR)/examples/
 	@tail -n 1 $(XML_DIR)/latexml.log $(XML_DIR)/latexmlpost.log
 
 site: all html

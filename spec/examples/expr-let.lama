@@ -1,0 +1,10 @@
+var e = [1, 2], b = 3;
+
+write (
+   let p = e in b
+);
+write (
+   case e of
+     p -> b
+   esac
+)
