@@ -4,45 +4,68 @@
 \chapter{Debugging Support}
 \label{sec:debugging}
 
-The current implementation provides minimal support for debugging with \textsc{GDB}~\cite{gdb} on \textsc{GNU/Linux}; source-level
-debugging does not work with current versions of \textsc{GDB} (see below).
+Programs compiled to native code can be debugged with \textsc{GDB}~\cite{gdb} on \textsc{GNU/Linux}, on all three native targets
+(\textsc{x86-64}, "\texttt{-32}" and "\texttt{-m32-legacy}", see Chapter~\ref{sec:driver}).
 
-On \textsc{GNU/Linux} the compiler describes a program with debug information in the \textsc{STABS} format, whether or not the
-command-line option "\texttt{-g}" (see Chapter~\ref{sec:driver}) is given. This information comprises:
+\section{Debug Information}
 
-\begin{itemize}
-\item the source lines; note, the line number information is generated only for identifiers, so, if a line does not contain even a single identifier, it
-  will not be visible for the debugger;
-\item the functions:
-  \begin{itemize}
-    \item by source name for top-level functions;
-    \item by internal name for nested functions or lambdas; an internal name can be found in stack machine program dump (option "\texttt{-ds}", see Chapter~\ref{sec:driver});
-  \end{itemize}
-\item the global variables and the local variables (including those in nested scopes) by their source names.
-\end{itemize}
-
-On \textsc{x86-64} the option "\texttt{-g}" additionally makes the assembler generate \textsc{DWARF} line information which refers to the
-lines of the generated assembler file ("\texttt{.s}"; in the compilation mode "\texttt{-c}" this information is generated even without "\texttt{-g}"),
-and makes the compiler write the state of the symbolic stack into this file as comments. On \textsc{x86-32} the option "\texttt{-g}" has no effect.
-
-\textsc{GDB} reads \textsc{STABS} up to version 17, which deprecates them; \textsc{GDB} 18 does not support \textsc{STABS} any more.
-With \textsc{GDB} 18 or later the debug information described above is ignored (with a warning ``\texttt{stabs debug information is not
-supported}''), so the source names of functions and variables and the source lines are not available: for example, "\texttt{break f}"
-reports that the function "\texttt{f}" is not defined. Only the assembler names can be used: a function $f$ is "\texttt{L}$f$" (for example,
-"\texttt{break Lf}"), and a global variable $x$ is "\texttt{global\_}$x$"; on \textsc{x86-64} with the option "\texttt{-g}" the debugger
-steps through the lines of the assembler file.
-
-The file "\texttt{gdb/.gdbinit}" of the distribution defines two customised commands; to use them, either the whole file has to be put in a proper
-place (usually the root of the home directory), or its content has to be imported into an existing \textsc{GDB} profile; consult \textsc{GDB} documentation
-for details. Both commands are written for the legacy runtime library of \textsc{x86-32}:
+With the option "\texttt{-g}" the compiler describes the program in the \textsc{DWARF} format (version 4) in the assembly file, and so in the
+object file and in the executable:
 
 \begin{itemize}
-\item "\texttt{pp }$e$", where "$e$" is a \textsc{GDB} expression, prints the value of the expression in a human-readable form, as the function
-  "\lstinline|string|" does. It works only for programs compiled with the option "\texttt{-m32-legacy}", for example,
-  "\texttt{pp *(int*)\&global\_x}" prints the value of a global variable "\texttt{x}". For the other targets "\texttt{p (char*) Bclosure\_Lstring ((void*) $e$)}" can be
-  used instead, for example, "\texttt{p (char*) Bclosure\_Lstring (*(void**)\&global\_x)}".
-\item "\texttt{pc }$i$", where "$i$" is an integer number, is meant to print the value of $i$-th component of the current closure. It assumes
-  a frame layout which none of the current targets uses, and does not work.
+\item the source lines: a line maps to its code, so that a breakpoint can be set at a line ("\texttt{break} $file$\texttt{.lama:}$line$"),
+  and the debugger shows the line of every frame and steps through the program line by line; the line information is generated where an
+  identifier occurs, so a line which does not contain a single identifier has no code of its own;
+\item the functions, by their source names: "\texttt{break f}" stops a function \lstinline|f| after its prologue. A function defined in a
+  local scope has its own name (a breakpoint at it stops all functions with this name), every lambda expression is named
+  "\texttt{lambda}", an infix operator is named "\texttt{infix} $op$"; the top-level code of a program is "\texttt{main}", that of a
+  unit $U$ is "\texttt{Init}$U$";
+\item the parameters of the functions, their local variables, including those of the nested scopes, which are described as lexical
+  blocks (the variables of different scopes may share a slot of the frame), the variables of the enclosing functions which a function
+  captures, and the global variables of the unit: "\texttt{info args}", "\texttt{info locals}" and "\texttt{print}" show them, also in the
+  frames of the callers. On \textsc{x86-64} the first six arguments of a function are kept in registers: where the code takes such a
+  register for something else, the debugger finds the argument where the code has saved it, and where the argument is lost (in a
+  tail call, and in the call of a run-time failure, which does not return, such as that of a call with a wrong number of arguments) it
+  reports it as optimised out.
 \end{itemize}
 
-On \textsc{macOS} the compiler generates neither \textsc{STABS} nor call frame information, and source-level debugging is not supported.
+A quote in a name is a dollar sign in the debugger, as in the names of the assembly code: the variable \lstinline|x'| is
+"\texttt{x\$}". Every variable has the type "\texttt{lama\_value}", a machine word: a value of Lama is a tagged word (an integer $n$ is
+the word $2n+1$, any other value a pointer into the heap), and without the printers described below the debugger shows the word itself.
+
+Without "\texttt{-g}" there is no debug information: a function $f$ can be found only by the name of its code "\texttt{L}$f$" (for
+example, "\texttt{break Lf}"), and a global variable $x$ as "\texttt{global\_}$x$". In both cases every function has call frame
+information, with which the debugger finds the frames of the callers ("\texttt{backtrace}"), also through the functions of the runtime
+library.
+
+On \textsc{macOS} the compiler emits the same debug information, which the assembler of \textsc{clang} accepts; it has not been tried
+with a debugger there. No call frame information is emitted for \textsc{macOS} (the internal labels of a function are symbols there,
+and the assembler cannot compute the call frame information across them); the frames of the native code are linked by the frame
+pointer.
+
+\section{Printing Values}
+
+The file "\texttt{gdb/.gdbinit}" of the distribution makes \textsc{GDB} (built with \textsc{Python}) show the values of Lama for all three
+native targets. To use it, either the whole file has to be put in a proper place (usually the home directory), or it has to be read
+with "\texttt{source}~$path$\texttt{/gdb/.gdbinit}"; consult \textsc{GDB} documentation for details. It defines
+
+\begin{itemize}
+\item a printer of the values of the type "\texttt{lama\_value}", which shows a value as the function \lstinline|string| does: for
+  example, "\texttt{print x}" shows \texttt{42}, \texttt{"abc"}, \texttt{[1, 2]}, \texttt{\{1, 2\}} or \texttt{Cons (1, Nil)}, and so
+  do "\texttt{info locals}" and the arguments in a backtrace; "\texttt{print/r x}" shows the word itself;
+\item the command "\texttt{pp }$e$", which shows the value of an expression $e$ of \textsc{GDB}, taken as a word, the same way: for
+  example, a register ("\texttt{pp \$rax}"), or a global variable of a program compiled without "\texttt{-g}" ("\texttt{pp (long)
+  global\_x}");
+\item the command "\texttt{pc }$i$", which shows the captured value number $i$ (from 0) of the closure of the function of the selected
+  frame (the function must have a closure). On \textsc{x86-64} the closure is known in the innermost frame only; in the other frames, as
+  everywhere with "\texttt{-g}", the captured variables can be shown by their names.
+\end{itemize}
+
+\section{Run-time Errors}
+
+The runtime library catches the segmentation faults of a native program. A stack overflow, a segmentation fault at an address near the
+top of the stack, is a run-time failure: the program prints ``\texttt{*** FAILURE: stack overflow}'' on the standard error stream and
+exits with the code 255, as the virtual machine does (the handler runs on a stack of its own). Any other segmentation fault prints
+``\texttt{Segmentation fault in a Lama program, backtrace:}'' followed by the addresses of the frames on the stack, and the program is
+killed by the signal \texttt{SIGSEGV}. The legacy runtime library ("\texttt{-m32-legacy}") does not catch the segmentation faults: a
+stack overflow kills the program by the signal \texttt{SIGSEGV} without a message.
