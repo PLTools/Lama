@@ -103,7 +103,7 @@ The string at that offset is looked up to resolve the external symbol at load ti
 
 ## Loading
 
-The VM loads the main unit and, recursively, the units it imports (except `Std`, which is the runtime), and checks every unit before anything runs: a malformed unit or a reference that does not resolve is an error. The VM then prints a message on stderr, `Error: <file>: <problem>` or, for an instruction, `Error: <file>: at <offset>: <problem>` with the offset of the instruction in the code section (as `lama.exe -d` prints it), and exits with code 1.
+The VM loads the main unit and, recursively, the units it imports (except `Std`, which is the runtime), and checks every unit before anything runs: a unit that is not found in the search path (see [Usage](README.md#usage)), a malformed unit or a reference that does not resolve is an error. The VM then prints a message on stderr, `Error: <file>: <problem>` or, for an instruction, `Error: <file>: at <offset>: <problem>` with the offset of the instruction in the code section (as `lama.exe -d` prints it), or `Error: <problem>` if the main unit is not found, and exits with code 1.
 
 The checks:
 

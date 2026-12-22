@@ -50,26 +50,27 @@ extern void Bcall_failure(intptr_t v) __attribute__((noreturn));
 extern void failure(char *s, ...) __attribute__((noreturn, format(printf, 1, 2)));
 extern bool is_valid_heap_pointer(const uintptr_t *p);
 
-// musttail guarantees that dispatching does not grow the C stack (GCC >= 15, clang >= 13); older
-// compilers usually turn these calls into jumps at -O2 and above, without a guarantee
-#if defined(__has_attribute)
-#  if __has_attribute(musttail)
-#    define MUSTTAIL __attribute__((musttail))
-#  endif
-#endif
-#ifndef MUSTTAIL
-#  define MUSTTAIL
-#endif
-
-#define DISPATCH()                                                             \
-  do {                                                                         \
-    ip++;                                                                      \
-    MUSTTAIL return ip->func(STATE);                                           \
-  } while (0)
+// Run the instruction at ip (see the dispatch in ops.h)
+#ifdef VM_LOOP_DISPATCH
+vm_registers vm_loop_state;
 
 #define DISPATCH_JUMP()                                                        \
   do {                                                                         \
+    vm_loop_state = (vm_registers){STATE};                                     \
+    return;                                                                    \
+  } while (0)
+#else
+#define DISPATCH_JUMP()                                                        \
+  do {                                                                         \
     MUSTTAIL return ip->func(STATE);                                           \
+  } while (0)
+#endif
+
+// Run the next instruction
+#define DISPATCH()                                                             \
+  do {                                                                         \
+    ip++;                                                                      \
+    DISPATCH_JUMP();                                                           \
   } while (0)
 
 /*
@@ -584,6 +585,9 @@ void op_eof(DECL_STATE) {
   (void)ip;
   (void)bp;
   (void)sp;
+#ifdef VM_LOOP_DISPATCH
+  vm_loop_state.ip = NULL;
+#endif
   return;
 }
 
