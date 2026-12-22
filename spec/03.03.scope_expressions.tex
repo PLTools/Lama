@@ -131,7 +131,8 @@ is evaluated, in particular, at each call by this name. Thus an existing closure
 can not assign a variable that it captures: an assignment to such a variable in the body of the function is a compile-time error. The function
 which defines the variable can assign it, but a closure created before keeps the value it copied. State which a function shares with the
 closures it creates is kept in a value whose elements can be assigned, which the closures capture, for example, a one-element array (a reference
-cell, as the functions of unit \lstinline|Ref| make, see Chapter~\ref{sec:stdlib}). For example,
+cell, as the functions of unit \lstinline|Ref| make, see Chapter~\ref{sec:stdlib}). A function uses the variables which its body, including the
+functions defined in it, uses, and those which the functions of enclosing scopes that it refers to use (it creates their closures). For example,
 
 \begin{lstlisting}
     var g = 1;
