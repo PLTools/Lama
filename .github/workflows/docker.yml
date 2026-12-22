@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - '1.30'
+      - '1.30-devel'
       - 'i686-cross'
 
 env:
@@ -27,6 +28,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # the image's package lists are old: refresh them before opam installs system packages
+      - run: sudo apt-get update
       - run: |
           opam install . --depext-only --with-test --with-doc
           opam install . --deps-only --with-test --with-doc
@@ -34,14 +37,5 @@ jobs:
       - name: List installed packages
         run: opam list
 
-      - name: update
-        run: opam update --yes
-      - name: upgrade
-        run: opam upgrade --yes
-
-      - name: List installed packages 2
-        run: opam list
-
-      - run: eval $(opam env)
       - run: opam exec -- dune build --profile=release
       - run: opam exec -- dune test regression/ stdlib/regression
