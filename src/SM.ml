@@ -887,6 +887,20 @@ let run p i =
    stack machine
 *)
 
+(* The variadic functions of the standard library, which the runtime implements (runtime/printf.S,
+   virtual_machine/ffi.c), with the number of the arguments they take before the variadic ones *)
+let vararg_functions = [ ("printf", 1); ("fprintf", 2); ("sprintf", 1); ("failure", 1) ]
+
+(* A call of a variadic function f with fewer arguments would read arguments that are not there *)
+let check_vararg_call ~loc f nargs =
+  match List.assoc_opt f vararg_functions with
+  | Some n when nargs < n ->
+      report_error ~loc
+        (Printf.sprintf "function \"%s\" expects at least %d argument%s, %d given" f n
+           (if n = 1 then "" else "s")
+           nargs)
+  | _ -> ()
+
 let check_name_and_add names name mut =
   if List.exists (fun (n, _) -> n = name) names then
     report_error ~loc:(Loc.get name)
@@ -1560,15 +1574,16 @@ let compile cmd ((imports, _), p) =
             let env, line = env#gen_line name in
             let env, acc = env#lookup name in
             match acc with
-            | Value.Fun name ->
-                let env = env#register_call name in
+            | Value.Fun fname ->
+                check_vararg_call ~loc:(Loc.get name) fname (List.length args);
+                let env = env#register_call fname in
                 let env, f, code =
                   add_code
                     (compile_list false lcall env args)
                     lcall false
                     [ PCALLC (List.length args, tail) ]
                 in
-                (env, f, line @ (PPROTO (name, env#current_function) :: code))
+                (env, f, line @ (PPROTO (fname, env#current_function) :: code))
             | _ ->
                 add_code
                   (compile_list false lcall env (f :: args))

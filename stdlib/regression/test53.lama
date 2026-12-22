@@ -1,0 +1,33 @@
+-- Strings may contain zero bytes: they are compared, matched, hashed and written with all their bytes
+
+-- the string of the characters in the array a
+fun bytes (a) {
+  var s = makeString (a.length), i;
+  for i := 0, i < a.length, i := i + 1 do s[i] := a[i] od;
+  s
+}
+
+fun matchA (s) {
+  case s of
+    "a" -> "matches"
+  | _   -> "does not match"
+  esac
+}
+
+var ax = bytes (['a', 0, 'x']), ay = bytes (['a', 0, 'y']), a0 = bytes (['a', 0]), r;
+
+printf ("compare: %d %d %d %d %d %d %d\n",
+        compare (ax, ay), compare (ay, ax), compare (ax, "a"), compare ("a", ax), compare (a0, "a"),
+        compare (ax, bytes (['a', 0, 'x'])), compare (ax, clone (ax)));
+printf ("compare without zero bytes: %d %d %d %d\n",
+        compare ("ab", "abc"), compare ("abc", "ab"), compare ("b", "a"), compare ("ab", "ab"));
+printf ("case: %s %s %s\n", matchA (ax), matchA (a0), matchA (bytes (['a'])));
+printf ("matchSubString: %d %d %d\n",
+        matchSubString (ax, ay, 0), matchSubString (bytes (['x', 'a', 0, 'y']), ay, 1),
+        matchSubString (bytes (['x', 'a', 0, 'y']), ax, 1));
+printf ("hash: %d %d\n",
+        hash (bytes (['a', 0, 'x', 'z'])) == hash (bytes (['a', 0, 'y', 'z'])), hash (ax) == hash (clone (ax)));
+
+fwrite ("test53.out", ay);
+r := fread ("test53.out");
+printf ("fwrite: %d %d\n", r.length, compare (r, ay))
