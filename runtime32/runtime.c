@@ -939,6 +939,10 @@ extern int Lcompare (void *p, void *q) {
   }
 }
 
+/* The comparison of the built-in operator "=" (x = y if Bcompare (x, y) is 0), which the compiler
+   calls by this name: a function of the program may be named compare and have the label Lcompare */
+extern int Bcompare (void *p, void *q) { return Lcompare (p, q); }
+
 extern void* Belem (void *p, int i) {
   data *a = (data *)BOX(NULL);
 
