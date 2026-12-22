@@ -4,9 +4,12 @@
 
 # include "runtime.h"
 # include <ctype.h>
+# include <execinfo.h>
 # include <limits.h>
+# include <signal.h>
 # include <stdbool.h>
 # include <stdint.h>
+# include <unistd.h>
 
 # define __ENABLE_GC__
 # ifndef __ENABLE_GC__
@@ -80,9 +83,19 @@ void __post_gc_subst () {}
 # define GET_SEXP_TAG(x) (LEN(x))
 #endif
 
+// the tag of the S-expression x, the hash of its constructor name
+# ifndef DEBUG_PRINT
+# define SEXP_TAG_OF(x) (TO_SEXP(x)->tag)
+# else
+# define SEXP_TAG_OF(x) (GET_SEXP_TAG(TO_SEXP(x)->tag))
+# endif
+
 # define UNBOXED(x)  (((int) (x)) &  0x0001)
 # define UNBOX(x)    (((int) (x)) >> 1)
-# define BOX(x)      ((((int) (x)) << 1) | 0x0001)
+// BOX shifts an unsigned word, as in the shared runtime: the left shift of a negative int, or of one
+// whose value needs more than 31 bits, is undefined behaviour. The result is the same: the value
+// modulo 2^31, tagged
+# define BOX(x)      ((int) ((((unsigned) (x)) << 1) | 0x0001))
 
 /* GC extra roots */
 # define MAX_EXTRA_ROOTS_NUMBER 32
@@ -154,28 +167,19 @@ void failure (char *s, ...) {
   vfailure (s, args);
 }
 
-static void fix_unboxed (char *s, va_list va);
-
-// the variadic arguments are unboxed as for failure; returns 0, as in the shared runtime
-int Lassert (void *f, char *s, ...) {
-  if (!UNBOX(f)) {
-    va_list args;
-
-    va_start    (args, s);
-    fix_unboxed (s, args);
-    vfailure    (s, args);
-  }
-
-  return BOX(0);
-}
-
 # define ASSERT_BOXED(memo, x)               \
   do if (UNBOXED(x)) failure ("boxed value expected in %s\n", memo); while (0)
 # define ASSERT_UNBOXED(memo, x)             \
   do if (!UNBOXED(x)) failure ("unboxed value expected in %s\n", memo); while (0)
-# define ASSERT_STRING(memo, x)              \
-  do if (!UNBOXED(x) && TAG(TO_DATA(x)->tag) \
-	 != STRING_TAG) failure ("string value expected in %s\n", memo); while (0)
+// as in the shared runtime: an integer or a pointer out of the heap is not a string either
+# define ASSERT_STRING(memo, x)                                         \
+  do {                                                                  \
+    if (UNBOXED(x) || !is_valid_heap_pointer ((void*) (x))              \
+        || TAG(TO_DATA(x)->tag) != STRING_TAG)                          \
+      failure ("string value expected in %s\n", memo);                 \
+  } while (0)
+
+int is_valid_heap_pointer (void *p);
 
 typedef struct {
   int tag;
@@ -187,11 +191,46 @@ typedef struct {
   data contents;
 } sexp;
 
+// assert (n, fmt, ...): called through Lassert in gc_runtime.s, which untags the variadic arguments,
+// as for printf; returns 0, as in the shared runtime
+extern int Bassert (void *f, char *s, ...) {
+  if (!UNBOX(f)) {
+    va_list args;
+
+    ASSERT_STRING("assert:2", s);
+    va_start (args, s);
+    vfailure (s, args);
+  }
+
+  return BOX(0);
+}
+
 extern void* alloc    (size_t);
 extern void* Bsexp    (int n, ...);
 extern int   LtagHash (char*);
+extern void* LmakeString (int length);
+static int   lama_tag_hash (const char *s);
 
 void *global_sysargs;
+
+// The length of a string or an array fills the header of the object but the 3 bits of its tag: a
+// longer one is a failure, as in the shared runtime
+static void check_len (unsigned len, char *kind) {
+  if (len > (UINT_MAX >> 3)) failure ("%s of length %u is too large\n", kind, len);
+}
+
+// Boxes x - y for compare-like functions, as the shared runtime does: a difference outside the range
+// of the integers, [-2^30, 2^30 - 1], saturates to the nearest bound, so the sign is always right
+static int box_diff (int x, int y) {
+  const int max = INT_MAX >> 1, min = -max - 1;
+  int       d;
+
+  if (__builtin_sub_overflow (x, y, &d)) d = x < y ? min : max;
+  else if (d > max) d = max;
+  else if (d < min) d = min;
+
+  return BOX(d);
+}
 
 // Gets a raw tag
 extern int LkindOf (void *p) {
@@ -211,33 +250,42 @@ extern int LcompareTags (void *p, void *q) {
   qd = TO_DATA(q);
 
   if (TAG(pd->tag) == SEXP_TAG && TAG(qd->tag) == SEXP_TAG) {
-    return
-    #ifndef DEBUG_PRINT
-      BOX((TO_SEXP(p)->tag) - (TO_SEXP(q)->tag));
-    #else
-      BOX((GET_SEXP_TAG(TO_SEXP(p)->tag)) - (GET_SEXP_TAG(TO_SEXP(p)->tag)));
-    #endif
+    return box_diff (SEXP_TAG_OF(p), SEXP_TAG_OF(q));
   }
   else failure ("not a sexpr in compareTags: %d, %d\n", TAG(pd->tag), TAG(qd->tag));
 
   return 0; // never happens
 }
 
-// Functional synonym for built-in operator ":";
+// Functional synonym for built-in operator ":". It makes the cell itself, and fills it after the
+// allocation, from its arguments, which the collector updates: Bsexp would get copies of them,
+// below __gc_stack_top, which the collector does not see (and a call of Bsexp without __pre_gc here
+// would make the collector scan this frame)
 void* Ls__Infix_58 (void *p, void *q) {
-  void *res;
+  sexp *r;
+  data *d;
 
   __pre_gc ();
 
   push_extra_root(&p);
   push_extra_root(&q);
-  res = Bsexp (BOX(3), p, q, LtagHash ("cons")); //BOX(848787));
+  r = (sexp*) alloc (sizeof(int) * 4);
   pop_extra_root(&q);
   pop_extra_root(&p);
 
+  d = &(r->contents);
+#ifndef DEBUG_PRINT
+  r->tag = UNBOX(lama_tag_hash ("cons"));
+#else
+  r->tag = SEXP_TAG | (UNBOX(lama_tag_hash ("cons")) << 3);
+#endif
+  d->tag = SEXP_TAG | (2 << 3);
+  ((int*) d->contents)[0] = (int) p;
+  ((int*) d->contents)[1] = (int) q;
+
   __post_gc ();
 
-  return res;
+  return d->contents;
 }
 
 // Functional synonym for built-in operator "!!";
@@ -316,8 +364,10 @@ int Ls__Infix_45 (void *p, void *q) {
     return BOX(UNBOX(p) - UNBOX(q));
   }
 
-  ASSERT_BOXED("captured -:1", q);
-  return BOX(p - q);
+  // the difference of two pointers into different objects is undefined in C, that of two addresses
+  // is not, as in the shared runtime
+  ASSERT_BOXED("captured -:2", q);
+  return BOX((unsigned) p - (unsigned) q);
 }
 
 // Functional synonym for built-in operator "*";
@@ -325,13 +375,16 @@ int Ls__Infix_42 (void *p, void *q) {
   ASSERT_UNBOXED("captured *:1", p);
   ASSERT_UNBOXED("captured *:2", q);
 
-  return BOX(UNBOX(p) * UNBOX(q));
+  // the product wraps around, as that of the code does: computed without a signed overflow
+  return BOX((unsigned) UNBOX(p) * (unsigned) UNBOX(q));
 }
 
 // Functional synonym for built-in operator "/";
 int Ls__Infix_47 (void *p, void *q) {
   ASSERT_UNBOXED("captured /:1", p);
   ASSERT_UNBOXED("captured /:2", q);
+
+  if (UNBOX(q) == 0) failure ("division by zero\n");
 
   return BOX(UNBOX(p) / UNBOX(q));
 }
@@ -340,6 +393,8 @@ int Ls__Infix_47 (void *p, void *q) {
 int Ls__Infix_37 (void *p, void *q) {
   ASSERT_UNBOXED("captured %:1", p);
   ASSERT_UNBOXED("captured %:2", q);
+
+  if (UNBOX(q) == 0) failure ("division by zero\n");
 
   return BOX(UNBOX(p) % UNBOX(q));
 }
@@ -357,9 +412,10 @@ static char* chars = "_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234
 
 extern char* de_hash (int);
 
-extern int LtagHash (char *s) {
-  char *p;
-  int  h = 0, limit = 0;
+// the tag hash of a C string
+static int lama_tag_hash (const char *s) {
+  const char *p;
+  int         h = 0, limit = 0;
 
   p = s;
 
@@ -380,6 +436,12 @@ extern int LtagHash (char *s) {
   }
 
   return BOX(h);
+}
+
+extern int LtagHash (char *s) {
+  ASSERT_STRING("tagHash", s);
+
+  return lama_tag_hash (s);
 }
 
 char* de_hash (int n) {
@@ -423,41 +485,54 @@ static StringBuf stringBuf;
 
 static void createStringBuf () {
   stringBuf.contents = (char*) malloc (STRINGBUF_INIT);
-  memset(stringBuf.contents, 0, STRINGBUF_INIT);
-  stringBuf.ptr      = 0;
-  stringBuf.len      = STRINGBUF_INIT;
+  if (stringBuf.contents == NULL) failure ("string buffer: out of memory\n");
+  stringBuf.contents[0] = 0;
+  stringBuf.ptr         = 0;
+  stringBuf.len         = STRINGBUF_INIT;
 }
 
 static void deleteStringBuf () {
   free (stringBuf.contents);
 }
 
-static void extendStringBuf () {
-  int len = stringBuf.len << 1;
+// makes room for n more characters and the terminating '\0'
+static void reserveStringBuf (size_t n) {
+  if ((size_t) (stringBuf.len - stringBuf.ptr) > n) return;
 
-  stringBuf.contents = (char*) realloc (stringBuf.contents, len);
-  stringBuf.len      = len;
+  size_t len = (size_t) stringBuf.len * 2;
+
+  if (len < stringBuf.ptr + n + 1) len = stringBuf.ptr + n + 1;
+
+  char *contents = (char*) realloc (stringBuf.contents, len);
+
+  if (contents == NULL) failure ("string buffer: out of memory\n");
+  stringBuf.contents = contents;
+  stringBuf.len      = (int) len;
+}
+
+// appends n characters of s, which may contain '\0'
+static void appendStringBuf (const char *s, size_t n) {
+  reserveStringBuf (n);
+  memcpy (stringBuf.contents + stringBuf.ptr, s, n);
+  stringBuf.ptr += n;
+  stringBuf.contents[stringBuf.ptr] = 0;
 }
 
 static void vprintStringBuf (char *fmt, va_list args) {
-  int     written = 0,
-          rest    = 0;
-  char   *buf     = (char*) BOX(NULL);
   va_list vsnargs;
 
- again:
   va_copy (vsnargs, args);
+  int written = vsnprintf (stringBuf.contents + stringBuf.ptr, stringBuf.len - stringBuf.ptr, fmt, vsnargs);
+  va_end (vsnargs);
 
-  buf     = &stringBuf.contents[stringBuf.ptr];
-  rest    = stringBuf.len - stringBuf.ptr;
+  if (written < 0) failure ("string buffer: %s\n", strerror (errno));
 
-  written = vsnprintf (buf, rest, fmt, vsnargs);
-
-  va_end(vsnargs);
-
-  if (written >= rest) {
-    extendStringBuf ();
-    goto again;
+  if (written >= stringBuf.len - stringBuf.ptr) {
+    // the output did not fit: format it once more into a buffer of the exact size
+    reserveStringBuf ((size_t) written);
+    va_copy (vsnargs, args);
+    vsnprintf (stringBuf.contents + stringBuf.ptr, stringBuf.len - stringBuf.ptr, fmt, vsnargs);
+    va_end (vsnargs);
   }
 
   stringBuf.ptr += written;
@@ -468,94 +543,189 @@ static void printStringBuf (char *fmt, ...) {
 
   va_start (args, fmt);
   vprintStringBuf (fmt, args);
+  va_end (args);
+}
+
+// the contents of the string buffer as a fresh Lama string, with all its characters
+static void *stringBufToLama (void) {
+  void *s = LmakeString (BOX(stringBuf.ptr));
+
+  memcpy (s, stringBuf.contents, stringBuf.ptr);
+  return s;
 }
 
 int is_valid_heap_pointer (void *p);
 
+// The lists, as in the shared runtime: S-expressions tagged "cons" with two fields, the head and the
+// tail, which end with the empty list, the integer 0
+static int cons_tag_cache;
+
+static int cons_tag (void) {
+  if (cons_tag_cache == 0) cons_tag_cache = UNBOX(lama_tag_hash ("cons"));
+  return cons_tag_cache;
+}
+
+// the number of fields of p if p is an S-expression tagged "cons", -1 otherwise
+static int cons_fields (void *p) {
+  if (UNBOXED(p) || !is_valid_heap_pointer (p)) return -1;
+
+  sexp *s = TO_SEXP(p);
+
+  if (TAG(s->contents.tag) != SEXP_TAG || SEXP_TAG_OF(p) != cons_tag ()) return -1;
+
+  return LEN(s->contents.tag);
+}
+
+static void *cons_head (void *p) { return (void*) ((int*) p)[0]; }
+
+static void *cons_tail (void *p) { return (void*) ((int*) p)[1]; }
+
+// cons cells with two fields ending with {} or with a cons without fields
+static bool is_proper_list (void *p) {
+  for (;;) {
+    if (p == (void*) BOX(0)) return true;
+
+    int n = cons_fields (p);
+
+    if (n == 0) return true;
+    if (n != 2) return false;
+    p = cons_tail (p);
+  }
+}
+
+// The closing brackets that printValue owes: a stack, in a local buffer while it is short
+typedef struct {
+  char  *contents;
+  size_t len, cap;
+  char   local[32];
+} Closers;
+
+static void pushCloser (Closers *c, char closer) {
+  if (c->len == c->cap) {
+    size_t cap      = 2 * c->cap;
+    char  *contents = c->contents == c->local ? malloc (cap) : realloc (c->contents, cap);
+
+    if (contents == NULL) failure ("string buffer: out of memory\n");
+    if (c->contents == c->local) memcpy (contents, c->local, c->len);
+    c->contents = contents;
+    c->cap      = cap;
+  }
+  c->contents[c->len++] = closer;
+}
+
+// As in the shared runtime, the last field of an aggregate is printed in the loop, not by a recursive
+// call, so that long chains such as Cons (1, Cons (2, ...)) do not overflow the C stack; the brackets
+// that close the aggregates entered this way are printed at the end
 static void printValue (void *p) {
-  data *a = (data*) BOX(NULL);
-  int i   = BOX(0);
-  if (UNBOXED(p)) printStringBuf ("%d", UNBOX(p));
-  else {
-    if (! is_valid_heap_pointer(p)) {
-      printStringBuf ("0x%x", p);
-      return;
+  Closers closers;
+  data   *a;
+  int     i, n;
+
+  closers.contents = closers.local;
+  closers.len      = 0;
+  closers.cap      = sizeof (closers.local);
+
+  for (;;) {
+    if (UNBOXED(p)) {
+      printStringBuf ("%d", UNBOX(p));
+      break;
+    }
+
+    if (!is_valid_heap_pointer (p)) {
+      printStringBuf ("0x%x", (unsigned) p);
+      break;
     }
 
     a = TO_DATA(p);
+    n = LEN(a->tag);
+
+    // the fields of a closure, an array or an S-expression; the last one is printed in the loop
+    int  *fields;
+    char  closer;
 
     switch (TAG(a->tag)) {
     case STRING_TAG:
-      printStringBuf ("\"%s\"", a->contents);
+      appendStringBuf ("\"", 1);
+      appendStringBuf (a->contents, n);
+      appendStringBuf ("\"", 1);
+      fields = NULL;
       break;
 
     case CLOSURE_TAG:
-      printStringBuf ("<closure ");
-      for (i = 0; i < LEN(a->tag); i++) {
-	if (i) printValue ((void*)((int*) a->contents)[i]);
-	else printStringBuf ("0x%x", (void*)((int*) a->contents)[i]);
-
-	if (i != LEN(a->tag) - 1) printStringBuf (", ");
-      }
-      printStringBuf (">");
+      // the first field is the code address
+      printStringBuf ("<closure 0x%x", (unsigned) ((int*) a->contents)[0]);
+      if (n > 1) printStringBuf (", ");
+      else printStringBuf (">");
+      fields = n > 1 ? (int*) a->contents : NULL;
+      i      = 1;
+      closer = '>';
       break;
 
     case ARRAY_TAG:
       printStringBuf ("[");
-      for (i = 0; i < LEN(a->tag); i++) {
-        printValue ((void*)((int*) a->contents)[i]);
-	if (i != LEN(a->tag) - 1) printStringBuf (", ");
-      }
-      printStringBuf ("]");
+      if (n == 0) printStringBuf ("]");
+      fields = n > 0 ? (int*) a->contents : NULL;
+      i      = 0;
+      closer = ']';
       break;
 
     case SEXP_TAG: {
-#ifndef DEBUG_PRINT
-      char * tag = de_hash (TO_SEXP(p)->tag);
-#else
-      char * tag = de_hash (GET_SEXP_TAG(TO_SEXP(p)->tag));
-#endif
-
-      if (strcmp (tag, "cons") == 0) {
-	data *b = a;
-
-	printStringBuf ("{");
-
-	while (LEN(a->tag)) {
-	  printValue ((void*)((int*) b->contents)[0]);
-	  b = (data*)((int*) b->contents)[1];
-	  if (! UNBOXED(b)) {
-	    printStringBuf (", ");
-	    b = TO_DATA(b);
-	  }
-	  else break;
-	}
-
-	printStringBuf ("}");
+      // a list; a tail that is not a list is printed after '|': {1, 2 | 3}
+      int cn = cons_fields (p);
+      fields = NULL;
+      if (cn == 0 || cn == 2) {
+        printStringBuf ("{");
+        for (void *cell = p; cn == 2;) {
+          printValue (cons_head (cell));
+          void *tail = cons_tail (cell);
+          int   tn   = tail == (void*) BOX(0) ? 0 : cons_fields (tail);
+          if (tn == 0) break;
+          if (tn == 2) {
+            printStringBuf (", ");
+            cell = tail;
+          } else {
+            // the tail, the last field of the cell, is printed in the loop
+            printStringBuf (" | ");
+            fields = (int*) cell;
+            n      = 2;
+            i      = 1;
+            closer = '}';
+            break;
+          }
+        }
+        if (fields == NULL) printStringBuf ("}");
+      } else {
+        printStringBuf ("%s", de_hash (SEXP_TAG_OF(p)));
+        if (n) {
+          printStringBuf (" (");
+          fields = (int*) p;
+          i      = 0;
+          closer = ')';
+        }
       }
-      else {
-	printStringBuf ("%s", tag);
-	if (LEN(a->tag)) {
-	  printStringBuf (" (");
-	  for (i = 0; i < LEN(a->tag); i++) {
-	    printValue ((void*)((int*) a->contents)[i]);
-	    if (i != LEN(a->tag) - 1) printStringBuf (", ");
-	  }
-	  printStringBuf (")");
-	}
-      }
-    }
-    break;
+    } break;
 
     default:
-      printStringBuf ("*** invalid tag: 0x%x ***", TAG(a->tag));
+      printStringBuf ("*** invalid data_header: 0x%x ***", TAG(a->tag));
+      fields = NULL;
     }
+
+    if (fields == NULL) break;
+
+    for (; i < n - 1; i++) {
+      printValue ((void*) fields[i]);
+      printStringBuf (", ");
+    }
+    pushCloser (&closers, closer);
+    p = (void*) fields[n - 1];
   }
+
+  while (closers.len) appendStringBuf (&closers.contents[--closers.len], 1);
+  if (closers.contents != closers.local) free (closers.contents);
 }
 
 static void stringcat (void *p) {
   data *a;
-  int i;
 
   if (UNBOXED(p)) ;
   else {
@@ -563,33 +733,18 @@ static void stringcat (void *p) {
 
     switch (TAG(a->tag)) {
     case STRING_TAG:
-      printStringBuf ("%s", a->contents);
+      appendStringBuf (a->contents, LEN(a->tag));
       break;
 
-    case SEXP_TAG: {
-#ifndef DEBUG_PRINT
-      char * tag = de_hash (TO_SEXP(p)->tag);
-#else
-      char * tag = de_hash (GET_SEXP_TAG(TO_SEXP(p)->tag));
-#endif
-      if (strcmp (tag, "cons") == 0) {
-	data *b = a;
-
-	while (LEN(a->tag)) {
-	  stringcat ((void*)((int*) b->contents)[0]);
-	  b = (data*)((int*) b->contents)[1];
-	  if (! UNBOXED(b)) {
-	    b = TO_DATA(b);
-	  }
-	  else break;
-	}
+    case SEXP_TAG:
+      if (is_proper_list (p)) {
+        for (void *cell = p; cons_fields (cell) == 2; cell = cons_tail (cell)) stringcat (cons_head (cell));
       }
-      else printStringBuf ("*** non-list tag: %s ***", tag);
-    }
-    break;
+      else printStringBuf ("*** non-list data_header: %s ***", de_hash (SEXP_TAG_OF(p)));
+      break;
 
     default:
-      printStringBuf ("*** invalid tag: 0x%x ***", TAG(a->tag));
+      printStringBuf ("*** invalid data_header: 0x%x ***", TAG(a->tag));
     }
   }
 }
@@ -612,12 +767,16 @@ extern int LmatchSubString (char *subj, char *patt, int pos) {
   ASSERT_STRING("matchSubString:2", patt);
   ASSERT_UNBOXED("matchSubString:3", pos);
 
+  // as in the shared runtime
+  if (UNBOX(pos) < 0 || UNBOX(pos) > (int) LEN(s->tag))
+    failure ("matchSubString: position out of bounds (position=%d, subject length=%u)\n", UNBOX(pos), LEN(s->tag));
+
   n = LEN (p->tag);
 
-  if (n + UNBOX(pos) > LEN(s->tag))
+  if (n + UNBOX(pos) > (int) LEN(s->tag))
     return BOX(0);
 
-  return BOX(strncmp (subj + UNBOX(pos), patt, n) == 0);
+  return BOX(memcmp (subj + UNBOX(pos), patt, n) == 0);
 }
 
 extern void* Lsubstring (void *subj, int p, int l) {
@@ -628,7 +787,8 @@ extern void* Lsubstring (void *subj, int p, int l) {
   ASSERT_UNBOXED("substring:2", p);
   ASSERT_UNBOXED("substring:3", l);
 
-  if (pp + ll <= LEN(d->tag)) {
+  // as in the shared runtime; pp + ll is at most 2^31 - 2
+  if (pp >= 0 && ll >= 0 && pp + ll <= (int) LEN(d->tag)) {
     data *r;
 
     __pre_gc ();
@@ -639,30 +799,98 @@ extern void* Lsubstring (void *subj, int p, int l) {
 
     r->tag = STRING_TAG | (ll << 3);
 
-    strncpy (r->contents, (char*) subj + pp, ll);
+    memcpy (r->contents, (char*) subj + pp, ll);
+    r->contents[ll] = 0;
 
     __post_gc ();
 
     return r->contents;
   }
 
-  failure ("substring: index out of bounds (position=%d, length=%d, \
-            subject length=%d)", pp, ll, LEN(d->tag));
+  failure ("substring: index out of bounds (position=%d, length=%d, subject length=%u)\n", pp, ll, LEN(d->tag));
 }
 
+// Whether the regular expression r means the same when anchored as ^(r): it has no back-reference,
+// which the extra group would renumber, and no ')' without a '(', which glibc takes literally
+static bool can_anchor (const char *r) {
+  int depth = 0;
+
+  if (*r == 0) return false;
+
+  while (*r) {
+    switch (*r++) {
+    case '\\':
+      if (*r == 0 || isdigit ((unsigned char) *r)) return false;
+      r++;
+      break;
+
+    case '[':
+      // a bracket expression: ']' right after '[' or "[^" is a member; "[:", "[." and "[=" open
+      // an item that ends with ":]", ".]" and "=]"; a backslash is a member
+      if (*r == '^') r++;
+      if (*r == ']') r++;
+      while (*r != ']') {
+        if (*r == 0) return false;
+        if (r[0] == '[' && (r[1] == ':' || r[1] == '.' || r[1] == '=')) {
+          char end = r[1];
+
+          for (r += 2; !(r[0] == end && r[1] == ']'); r++)
+            if (*r == 0) return false;
+          r += 2;
+        } else r++;
+      }
+      r++;
+      break;
+
+    case '(': depth++; break;
+
+    case ')':
+      if (depth == 0) return false;
+      depth--;
+      break;
+    }
+  }
+
+  return depth == 0;
+}
+
+// As in the shared runtime, regexpMatch accepts a match at the given position only. A pattern that
+// is not anchored would make regexec search the whole rest of the subject for the leftmost match, and
+// the lexers that match at each position in turn quadratic. So the pattern is compiled as ^(r), which
+// has the same match at the position (the longest one), unless that would change its meaning
 extern regex_t *Lregexp (char *regexp) {
-  regex_t *regexp_compiled = (regex_t *) malloc(sizeof(regex_t));
+  ASSERT_STRING("regexp", regexp);
 
-  memset(regexp_compiled, 0, sizeof(regex_t));
+  regex_t *regexp_compiled = (regex_t *) malloc (sizeof (regex_t));
 
-  int res = regcomp(regexp_compiled, regexp, REG_EXTENDED);
+  if (regexp_compiled == NULL) failure ("regexp: out of memory\n");
 
-  //printf("Lregexp: got compiled regexp %p, for string %s\n", regexp_compiled, regexp);
+  if (can_anchor (regexp)) {
+    size_t n        = strlen (regexp);
+    char  *anchored = (char *) malloc (n + 4);
+
+    if (anchored == NULL) failure ("regexp: out of memory\n");
+
+    memcpy (anchored, "^(", 2);
+    memcpy (anchored + 2, regexp, n);
+    memcpy (anchored + 2 + n, ")", 2);
+
+    memset (regexp_compiled, 0, sizeof (regex_t));
+    int res = regcomp (regexp_compiled, anchored, REG_EXTENDED);
+    free (anchored);
+
+    if (res == 0) return regexp_compiled;
+  }
+
+  // the pattern as it is: its error, if any, is reported
+  memset (regexp_compiled, 0, sizeof (regex_t));
+
+  int res = regcomp (regexp_compiled, regexp, REG_EXTENDED);
 
   if (res != 0) {
       char buf[100];
-      regerror(res, regexp_compiled, buf, 100);
-      failure("%s", buf);
+      regerror (res, regexp_compiled, buf, 100);
+      failure ("%s", buf);
   }
 
   return regexp_compiled;
@@ -675,9 +903,22 @@ extern void* LregexpMatch (regex_t *b, char *s, int pos) {
   ASSERT_STRING("regexpMatch:2", s);
   ASSERT_UNBOXED("regexpMatch:3", pos);
 
-  int res = regexec(b, s + UNBOX(pos), (size_t) 1, &match, 0);
+  int len = LEN(TO_DATA(s)->tag);
 
-  //printf ("regexpMatch %p: %s, res=%d so=%d eo=%d\n", b, s + UNBOX(pos), res, match.rm_so, match.rm_eo);
+  if (UNBOX(pos) < 0 || UNBOX(pos) > len)
+    failure ("regexpMatch: position out of bounds (position=%d, subject length=%d)\n", UNBOX(pos), len);
+
+  int flags = 0;
+
+#ifdef REG_STARTEND
+  // the subject ends where the string does: regexec does not need to look for its end, which would
+  // take time proportional to the rest of the subject
+  match.rm_so = 0;
+  match.rm_eo = len - UNBOX(pos);
+  flags       = REG_STARTEND;
+#endif
+
+  int res = regexec (b, s + UNBOX(pos), (size_t) 1, &match, flags);
 
   if (res == 0 && match.rm_so == 0) {
       return (void*)BOX(match.rm_eo);
@@ -698,10 +939,13 @@ void *Lclone (void *p) {
   indent++; print_indent ();
   printf ("Lclone arg: %p %p\n", &p, p); fflush (stdout);
 #endif
+  // before __pre_gc: a return between __pre_gc and __post_gc would leave __gc_stack_top set, and the
+  // collector would not scan the stack below it
+  if (UNBOXED(p)) return p;
+
   __pre_gc ();
 
-  if (UNBOXED(p)) return p;
-  else {
+  {
     data *a = TO_DATA(p);
     int t   = TAG(a->tag), l = LEN(a->tag);
 
@@ -712,7 +956,8 @@ void *Lclone (void *p) {
       print_indent ();
       printf ("Lclone: string1 &p=%p p=%p\n", &p, p); fflush (stdout);
 #endif
-      res = Bstring (TO_DATA(p)->contents);
+      res = LmakeString (BOX(l));
+      memcpy (res, p, l);
 #ifdef DEBUG_PRINT
       print_indent ();
       printf ("Lclone: string2 %p %p\n", &p, p); fflush (stdout);
@@ -757,10 +1002,25 @@ void *Lclone (void *p) {
   return res;
 }
 
+// The hash of the shared runtime on x86-32, so that hash gives the same values with -32 and
+// -m32-legacy (and the hash tables of the standard library the same layouts). One step of hashing,
+// as in FNV-1a, but a word at a time: the multiplication spreads the bits of x upwards, and
+// hash_finish brings the upper bits down into the ones that the result keeps
 # define HASH_DEPTH 3
-# define HASH_APPEND(acc, x) (((acc + (unsigned) x) << (WORD_SIZE / 2)) | ((acc + (unsigned) x) >> (WORD_SIZE / 2)))
+# define HASH_PRIME 0x01000193u
+# define HASH_APPEND(acc, x) ((((unsigned) (acc)) ^ (unsigned) (x)) * HASH_PRIME)
 
-int inner_hash (int depth, unsigned acc, void *p) {
+// The finalizer of MurmurHash3: every bit of h affects every bit of the result
+static unsigned hash_finish (unsigned h) {
+  h ^= h >> 16;
+  h *= 0x85ebca6bu;
+  h ^= h >> 13;
+  h *= 0xc2b2ae35u;
+  h ^= h >> 16;
+  return h;
+}
+
+static unsigned inner_hash (int depth, unsigned acc, void *p) {
   if (depth > HASH_DEPTH) return acc;
 
   if (UNBOXED(p)) return HASH_APPEND(acc, UNBOX(p));
@@ -775,7 +1035,7 @@ int inner_hash (int depth, unsigned acc, void *p) {
     case STRING_TAG: {
       char *p = a->contents;
 
-      while (*p) {
+      for (i = 0; i < l; i++) {
         int n = (int) *p++;
 	acc = HASH_APPEND(acc, n);
       }
@@ -792,19 +1052,13 @@ int inner_hash (int depth, unsigned acc, void *p) {
       i = 0;
       break;
 
-    case SEXP_TAG: {
-#ifndef DEBUG_PRINT
-      int ta = TO_SEXP(p)->tag;
-#else
-      int ta = GET_SEXP_TAG(TO_SEXP(p)->tag);
-#endif
-      acc = HASH_APPEND(acc, ta);
+    case SEXP_TAG:
+      acc = HASH_APPEND(acc, SEXP_TAG_OF(p));
       i = 0;
       break;
-    }
 
     default:
-      failure ("invalid tag %d in hash *****\n", t);
+      failure ("invalid data_header %d in hash *****\n", t);
     }
 
     for (; i<l; i++)
@@ -850,6 +1104,8 @@ extern void* LstringInt (char *b) {
   int         n = 0, len;
   const char *num;
 
+  ASSERT_STRING("stringInt", b);
+
   int r = parse_lama_int (b, &n, &num, &len);
 
   if (r < 0) failure ("stringInt: integer %.*s is out of range\n", len, num);
@@ -857,86 +1113,97 @@ extern void* LstringInt (char *b) {
 }
 
 extern int Lhash (void *p) {
-  return BOX(0x3fffff & inner_hash (0, 0, p));
+  return BOX(0x3fffff & hash_finish (inner_hash (0, 0, p)));
 }
 
 extern int LflatCompare (void *p, void *q) {
   if (UNBOXED(p)) {
-    if (UNBOXED(q)) {
-      return BOX (UNBOX(p) - UNBOX(q));
-    }
-
-    return -1;
+    if (UNBOXED(q)) return box_diff (UNBOX(p), UNBOX(q));
+    return BOX(-1);
   }
-  else if (~UNBOXED(q)) {
-    return BOX(p - q);
-  }
-  else BOX(1);
+  else if (!UNBOXED(q)) return box_diff ((int) p, (int) q);
+  else return BOX(1);
 }
 
+// Compares strings a and b of lengths la and lb, which may contain '\0', as strcmp compares strings
+// without it: the result is the difference of the first different bytes, the shorter string being
+// followed by a '\0'; but a string is greater than its proper prefix even if a '\0' follows it. As in
+// the shared runtime
+static int compare_strings (const char *a, int la, const char *b, int lb) {
+  int n = la < lb ? la : lb, i;
+
+  for (i = 0; i < n; i++)
+    if (a[i] != b[i]) return (int) (unsigned char) a[i] - (int) (unsigned char) b[i];
+
+  if (la == lb) return 0;
+  if (la < lb) return b[la] ? -(int) (unsigned char) b[la] : -1;
+  return a[lb] ? (int) (unsigned char) a[lb] : 1;
+}
+
+// As in the shared runtime, the last fields of two aggregates are compared in the loop, not by a
+// recursive call: long chains, such as lists, do not overflow the C stack
 extern int Lcompare (void *p, void *q) {
-# define COMPARE_AND_RETURN(x,y) do if (x != y) return BOX(x - y); while (0)
+# define COMPARE_AND_RETURN(x,y) do if ((x) != (y)) return box_diff ((int) (x), (int) (y)); while (0)
 
-  if (p == q) return BOX(0);
+  for (;;) {
+    if (p == q) return BOX(0);
 
-  if (UNBOXED(p)) {
-    if (UNBOXED(q)) return BOX(UNBOX(p) - UNBOX(q));
-    else return BOX(-1);
-  }
-  else if (UNBOXED(q)) return BOX(1);
-  else {
-    if (is_valid_heap_pointer (p)) {
-      if (is_valid_heap_pointer (q)) {
-        data *a = TO_DATA(p), *b = TO_DATA(q);
-        int ta = TAG(a->tag), tb = TAG(b->tag);
-        int la = LEN(a->tag), lb = LEN(b->tag);
-        int i;
-
-        COMPARE_AND_RETURN (ta, tb);
-
-        switch (ta) {
-        case STRING_TAG:
-          return BOX(strcmp (a->contents, b->contents));
-
-        case CLOSURE_TAG:
-          COMPARE_AND_RETURN (((void**) a->contents)[0], ((void**) b->contents)[0]);
-          COMPARE_AND_RETURN (la, lb);
-          i = 1;
-          break;
-
-        case ARRAY_TAG:
-          COMPARE_AND_RETURN (la, lb);
-          i = 0;
-          break;
-
-        case SEXP_TAG: {
-#ifndef DEBUG_PRINT
-          int ta = TO_SEXP(p)->tag, tb = TO_SEXP(q)->tag;
-#else
-          int ta = GET_SEXP_TAG(TO_SEXP(p)->tag), tb = GET_SEXP_TAG(TO_SEXP(q)->tag);
-#endif
-          COMPARE_AND_RETURN (ta, tb);
-          COMPARE_AND_RETURN (la, lb);
-          i = 0;
-          break;
-        }
-
-        default:
-          failure ("invalid tag %d in compare *****\n", ta);
-        }
-
-        for (; i<la; i++) {
-          int c = Lcompare (((void**) a->contents)[i], ((void**) b->contents)[i]);
-          if (c != BOX(0)) return BOX(c);
-        }
-
-        return BOX(0);
-      }
+    if (UNBOXED(p)) {
+      if (UNBOXED(q)) return box_diff (UNBOX(p), UNBOX(q));
       else return BOX(-1);
     }
-    else if (is_valid_heap_pointer (q)) return BOX(1);
-    else return BOX (p - q);
+    else if (UNBOXED(q)) return BOX(1);
+
+    if (!is_valid_heap_pointer (p)) {
+      if (is_valid_heap_pointer (q)) return BOX(1);
+      else return box_diff ((int) p, (int) q);
+    }
+    else if (!is_valid_heap_pointer (q)) return BOX(-1);
+
+    data *a = TO_DATA(p), *b = TO_DATA(q);
+    int ta = TAG(a->tag), tb = TAG(b->tag);
+    int la = LEN(a->tag), lb = LEN(b->tag);
+    int i;
+
+    COMPARE_AND_RETURN (ta, tb);
+
+    switch (ta) {
+    case STRING_TAG:
+      return BOX(compare_strings (a->contents, la, b->contents, lb));
+
+    case CLOSURE_TAG:
+      COMPARE_AND_RETURN (((void**) a->contents)[0], ((void**) b->contents)[0]);
+      COMPARE_AND_RETURN (la, lb);
+      i = 1;
+      break;
+
+    case ARRAY_TAG:
+      COMPARE_AND_RETURN (la, lb);
+      i = 0;
+      break;
+
+    case SEXP_TAG:
+      COMPARE_AND_RETURN (SEXP_TAG_OF(p), SEXP_TAG_OF(q));
+      COMPARE_AND_RETURN (la, lb);
+      i = 0;
+      break;
+
+    default:
+      failure ("invalid data_header %d in compare *****\n", ta);
+    }
+
+    if (i >= la) return BOX(0);
+
+    // the result of Lcompare is boxed already
+    for (; i < la - 1; i++) {
+      int c = Lcompare (((void**) a->contents)[i], ((void**) b->contents)[i]);
+      if (c != BOX(0)) return c;
+    }
+
+    p = ((void**) a->contents)[la - 1];
+    q = ((void**) b->contents)[la - 1];
   }
+# undef COMPARE_AND_RETURN
 }
 
 /* The comparison of the built-in operator "=" (x = y if Bcompare (x, y) is 0), which the compiler
@@ -951,6 +1218,10 @@ extern void* Belem (void *p, int i) {
 
   a = TO_DATA(p);
   i = UNBOX(i);
+
+  // as in the shared runtime; a negative index is a large unsigned one
+  if ((unsigned) i >= LEN(a->tag))
+    failure ("index %d out of bounds [0, %u)\n", i, LEN(a->tag));
 
   /* a byte of a string is a number from 0 to 255: char is signed on x86 */
   if (TAG(a->tag) == STRING_TAG) {
@@ -969,6 +1240,8 @@ extern void* LmakeArray (int length) {
   __pre_gc ();
 
   n = UNBOX(length);
+  if (n < 0) failure ("makeArray: negative length %d\n", n);
+  check_len (n, "array");
   r = (data*) alloc (sizeof(int) * (n+1));
 
   r->tag = ARRAY_TAG | (n << 3);
@@ -987,8 +1260,13 @@ extern void* LmakeString (int length) {
 
   ASSERT_UNBOXED("makeString", length);
 
+  if (n < 0) failure ("makeString: negative length %d\n", n);
+  check_len (n, "string");
+
   __pre_gc () ;
 
+  // the contents are zero bytes, as in the shared runtime: the collector allocates in memory which
+  // no object has used since the space was mapped
   r = (data*) alloc (n + 1 + sizeof (int));
 
   r->tag = STRING_TAG | (n << 3);
@@ -1037,7 +1315,7 @@ extern void* Lstringcat (void *p) {
   stringcat (p);
 
   push_extra_root(&p);
-  s = Bstring (stringBuf.contents);
+  s = stringBufToLama ();
   pop_extra_root(&p);
 
   deleteStringBuf ();
@@ -1056,7 +1334,7 @@ extern void* Lstring (void *p) {
   printValue (p);
 
   push_extra_root(&p);
-  s = Bstring (stringBuf.contents);
+  s = stringBufToLama ();
   pop_extra_root(&p);
 
   deleteStringBuf ();
@@ -1229,7 +1507,7 @@ extern int Bstring_patt (void *x, void *y) {
 
     if (TAG(rx->tag) != STRING_TAG) return BOX(0);
 
-    return BOX(strcmp (rx->contents, ry->contents) == 0 ? 1 : 0);
+    return BOX(LEN(rx->tag) == LEN(ry->tag) && memcmp (rx->contents, ry->contents, LEN(rx->tag)) == 0);
   }
 }
 
@@ -1268,7 +1546,10 @@ extern int Bsexp_tag_patt (void *x) {
 extern void* Bsta (void *v, int i, void *x) {
   if (UNBOXED(i)) {
     ASSERT_BOXED(".sta:3", x);
-    //    ASSERT_UNBOXED(".sta:2", i);
+
+    // as in Belem
+    if ((unsigned) UNBOX(i) >= LEN(TO_DATA(x)->tag))
+      failure ("index %d out of bounds [0, %u)\n", UNBOX(i), LEN(TO_DATA(x)->tag));
 
     if (TAG(TO_DATA(x)->tag) == STRING_TAG)((char*) x)[UNBOX(i)] = (char) UNBOX(v);
     else ((int*) x)[UNBOX(i)] = (int) v;
@@ -1281,41 +1562,16 @@ extern void* Bsta (void *v, int i, void *x) {
   return v;
 }
 
-static void fix_unboxed (char *s, va_list va) {
-  size_t *p = (size_t*)va;
-  int i = 0;
+// The variadic functions printf, fprintf, sprintf, failure and assert are called through the wrappers
+// Lprintf, ... in gc_runtime.s, which pass them a copy of their arguments with the integers among the
+// variadic ones untagged
 
-  while (*s) {
-    if (*s == '%') {
-      /* "%%" prints a '%' and takes no argument: the words after the arguments are the caller's */
-      if (s[1] == '%') {
-        s += 2;
-        continue;
-      }
-      /* a '*' width or precision takes an argument, before that of the conversion; the
-         conversion ends with its letter */
-      for (s++; *s && !((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')); s++)
-        if (*s == '*') {
-          if (UNBOXED (p[i])) p[i] = UNBOX(p[i]);
-          i++;
-        }
-      size_t n = p [i];
-      if (UNBOXED (n)) {
-	p[i] = UNBOX(n);
-      }
-      i++;
-      if (!*s) break;
-    }
-    s++;
-  }
-}
-
-extern void Lfailure (char *s, ...) {
+extern void Bfailure (char *s, ...) {
   va_list args;
 
-  va_start    (args, s);
-  fix_unboxed (s, args);
-  vfailure    (s, args);
+  ASSERT_STRING("failure:1", s);
+  va_start (args, s);
+  vfailure (s, args);
 }
 
 extern void Bmatch_failure (void *v, char *fname, int line, int col) {
@@ -1354,6 +1610,8 @@ extern void* /*Lstrcat*/ Li__Infix_4343 (void *a, void *b) {
   da = TO_DATA(a);
   db = TO_DATA(b);
 
+  check_len (LEN(da->tag) + LEN(db->tag), "string");
+
   __pre_gc () ;
 
   push_extra_root (&a);
@@ -1367,8 +1625,8 @@ extern void* /*Lstrcat*/ Li__Infix_4343 (void *a, void *b) {
 
   d->tag = STRING_TAG | ((LEN(da->tag) + LEN(db->tag)) << 3);
 
-  strncpy (d->contents               , da->contents, LEN(da->tag));
-  strncpy (d->contents + LEN(da->tag), db->contents, LEN(db->tag));
+  memcpy (d->contents               , da->contents, LEN(da->tag));
+  memcpy (d->contents + LEN(da->tag), db->contents, LEN(db->tag));
 
   d->contents[LEN(da->tag) + LEN(db->tag)] = 0;
 
@@ -1377,24 +1635,24 @@ extern void* /*Lstrcat*/ Li__Infix_4343 (void *a, void *b) {
   return d->contents;
 }
 
-extern void* Lsprintf (char * fmt, ...) {
+// the arguments are used before the result is allocated
+extern void* Bsprintf (char * fmt, ...) {
   va_list args;
   void *s;
 
   ASSERT_STRING("sprintf:1", fmt);
 
   va_start (args, fmt);
-  fix_unboxed (fmt, args);
 
   createStringBuf ();
 
   vprintStringBuf (fmt, args);
 
+  va_end (args);
+
   __pre_gc ();
 
-  push_extra_root ((void**)&fmt);
-  s = Bstring (stringBuf.contents);
-  pop_extra_root ((void**)&fmt);
+  s = stringBufToLama ();
 
   __post_gc ();
 
@@ -1404,6 +1662,8 @@ extern void* Lsprintf (char * fmt, ...) {
 }
 
 extern void* LgetEnv (char *var) {
+  ASSERT_STRING("getEnv", var);
+
   char *e = getenv (var);
   void *s;
 
@@ -1420,36 +1680,55 @@ extern void* LgetEnv (char *var) {
 }
 
 extern int Lsystem (char *cmd) {
+  ASSERT_STRING("system", cmd);
+
   return BOX (system (cmd));
 }
 
-extern void Lfprintf (FILE *f, char *s, ...) {
-  va_list args = (va_list) BOX (NULL);
+// printf, fprintf, fclose and fwrite return 0, as write does, and as in the shared runtime: every
+// call in Lama has a value
+extern int Bfprintf (FILE *f, char *s, ...) {
+  va_list args;
 
   ASSERT_BOXED("fprintf:1", f);
   ASSERT_STRING("fprintf:2", s);
 
-  va_start    (args, s);
-  fix_unboxed (s, args);
+  va_start (args, s);
 
   if (vfprintf (f, s, args) < 0) {
     failure ("fprintf (...): %s\n", strerror (errno));
   }
+
+  va_end (args);
+
+  return BOX(0);
 }
 
-extern void Lprintf (char *s, ...) {
-  va_list args = (va_list) BOX (NULL);
+extern int Bprintf (char *s, ...) {
+  va_list args;
 
   ASSERT_STRING("printf:1", s);
 
-  va_start    (args, s);
-  fix_unboxed (s, args);
+  va_start (args, s);
 
   if (vprintf (s, args) < 0) {
-    failure ("fprintf (...): %s\n", strerror (errno));
+    failure ("printf (...): %s\n", strerror (errno));
   }
 
+  va_end (args);
+
   fflush (stdout);
+
+  return BOX(0);
+}
+
+// A failure of a function of files on the file fname, as in the shared runtime: closes the file f,
+// unless it is NULL, and reports the error of the C library, whose errno fclose may change
+static void file_failure (const char *fun, const char *fname, FILE *f) {
+  int err = errno;
+
+  if (f) fclose (f);
+  failure ("%s (\"%s\"): %s\n", fun, fname, strerror (err));
 }
 
 extern FILE* Lfopen (char *f, char *m) {
@@ -1463,74 +1742,118 @@ extern FILE* Lfopen (char *f, char *m) {
   if (h)
     return h;
 
-  failure ("fopen (\"%s\", \"%s\"): %s, %s, %s\n", f, m, strerror (errno));
+  failure ("fopen (\"%s\", \"%s\"): %s\n", f, m, strerror (errno));
 }
 
-extern void Lfclose (FILE *f) {
+extern int Lfclose (FILE *f) {
   ASSERT_BOXED("fclose", f);
 
-  fclose (f);
+  // the output of fprintf, which the stream buffers, is written here, and that can fail (ENOSPC)
+  if (fclose (f) != 0) failure ("fclose (...): %s\n", strerror (errno));
+
+  return BOX(0);
 }
 
+// As in the shared runtime: a line, also an empty one, without its newline, with all its bytes, or 0
+// at the end of the input
 extern void* LreadLine () {
-  char *buf;
+  char   *buf = NULL;
+  size_t  cap = 0;
+  ssize_t n   = getline (&buf, &cap, stdin);
+  void   *s;
 
-  if (scanf ("%m[^\n]", &buf) == 1) {
-    void * s = Bstring (buf);
+  if (ferror (stdin) || (n < 0 && !feof (stdin))) failure ("readLine (): %s\n", strerror (errno));
 
-    getchar ();
-
+  if (n < 0) {
     free (buf);
-    return s;
+    return (void*) BOX (0);
   }
 
-  if (errno != 0)
-    failure ("readLine (): %s\n", strerror (errno));
+  if (n > 0 && buf[n - 1] == '\n') n--;
 
-  return (void*) BOX (0);
+  // __pre_gc here keeps the words of this frame out of the scan of the stack (buf is malloc'd: no
+  // value in the heap is live across the allocation)
+  __pre_gc ();
+
+  s = LmakeString (BOX(n));
+
+  __post_gc ();
+
+  memcpy (s, buf, n);
+
+  free (buf);
+  return s;
 }
 
 extern void* Lfread (char *fname) {
-  FILE *f;
+  FILE   *f;
+  char   *buf = NULL;
+  void   *s;
+  size_t  n = 0, cap = 0;
 
   ASSERT_STRING("fread", fname);
 
-  f = fopen (fname, "r");
+  if (!(f = fopen (fname, "r"))) file_failure ("fread", fname, NULL);
 
-  if (f) {
-    if (fseek (f, 0l, SEEK_END) >= 0) {
-      long size = ftell (f);
-      void *s   = LmakeString (BOX(size));
+  // As in the shared runtime, the file is read up to its end, into a buffer: the size that fseek
+  // and ftell give is not that of the contents for a file of /proc or /sys, there is none for a
+  // pipe, and for a directory, which fopen opens but which cannot be read (EISDIR), it is anything
+  // (LONG_MAX on ext4). The capacity stops doubling before it wraps around: realloc fails then.
+  do {
+    if (n == cap) {
+      char *b = realloc (buf, cap = cap == 0 ? BUFSIZ : cap > SIZE_MAX / 2 ? SIZE_MAX : 2 * cap);
 
-      rewind (f);
-
-      if (fread (s, 1, size, f) == size) {
-	fclose (f);
-	return s;
+      if (!b) {
+        free (buf);
+        fclose (f);
+        failure ("fread (\"%s\"): out of memory\n", fname);
       }
+      buf = b;
     }
+    n += fread (buf + n, 1, cap - n, f);
+  } while (!feof (f) && !ferror (f));
+
+  if (ferror (f)) {
+    int err = errno;
+
+    free (buf);
+    errno = err;
+    file_failure ("fread", fname, f);
   }
 
-  failure ("fread (\"%s\"): %s\n", fname, strerror (errno));
+  fclose (f);
+  check_len (n, "string");
+
+  // __pre_gc keeps the words of this frame out of the scan of the stack: the buffer is not in the
+  // heap, and no value in the heap is live across the allocation
+  __pre_gc ();
+
+  s = LmakeString (BOX(n));
+
+  __post_gc ();
+
+  memcpy (s, buf, n);
+  free (buf);
+
+  return s;
 }
 
-extern void Lfwrite (char *fname, char *contents) {
-  FILE *f;
+extern int Lfwrite (char *fname, char *contents) {
+  FILE     *f;
+  unsigned  n;
 
   ASSERT_STRING("fwrite:1", fname);
   ASSERT_STRING("fwrite:2", contents);
 
-  f = fopen (fname, "w");
+  n = LEN(TO_DATA(contents)->tag);
 
-  if (f) {
-    if (fprintf (f, "%s", contents) < 0);
-    else {
-      fclose (f);
-      return;
-    }
-  }
+  // as in the shared runtime, every failure closes the file and reports the error of the call
+  if (!(f = fopen (fname, "w"))) file_failure ("fwrite", fname, NULL);
+  if (fwrite (contents, 1, n, f) != n) file_failure ("fwrite", fname, f);
+  // the stream buffers the contents, and fclose writes them: that can fail too (ENOSPC)
+  if (fclose (f) != 0) file_failure ("fwrite", fname, NULL);
 
-  failure ("fwrite (\"%s\"): %s\n", fname, strerror (errno));
+  return BOX(0);
 }
 
 extern void* Lfexists (char *fname) {
@@ -1540,7 +1863,10 @@ extern void* Lfexists (char *fname) {
 
   f = fopen (fname, "r");
 
-  if (f) return (void*) BOX(1);
+  if (f) {
+    fclose (f);
+    return (void*) BOX(1);
+  }
 
   return (void*) BOX(0);
 }
@@ -1561,30 +1887,32 @@ extern void* Ltl (void *v) {
   return Belem (v, BOX(1));
 }
 
-/* Lread is an implementation of the "read" construct: as in the shared runtime, a missing or an
-   out-of-range integer fails */
+/* Lread is an implementation of the "read" construct: as in the shared runtime, it reads blanks, an
+   optional sign and digits, as many as there are, from the standard input, as scanf's "%d" does; a
+   missing or an out-of-range integer fails */
 extern int Lread () {
   int         result = 0, len, c;
   const char *num;
-  char        buf[64];
-  size_t      used = 0;
-  int         long_number = 0;
+  size_t      size = 32, used = 0;
+  char       *buf  = malloc (size);
 
   printf (" > ");
   fflush (stdout);
+  if (!buf) failure ("read: out of memory\n");
   while ((c = getchar ()) != EOF && isspace (c));
   while (c != EOF && (isdigit (c) || (used == 0 && (c == '-' || c == '+')))) {
-    if (used + 1 < sizeof (buf)) buf[used++] = (char) c;
-    else long_number = 1;
+    if (used + 1 >= size && !(buf = realloc (buf, size *= 2))) failure ("read: out of memory\n");
+    buf[used++] = (char) c;
     c = getchar ();
   }
   if (c != EOF) ungetc (c, stdin);
   buf[used] = 0;
 
-  int r = long_number ? -1 : parse_lama_int (buf, &result, &num, &len);
+  int r = parse_lama_int (buf, &result, &num, &len);
 
   if (r == 0) failure ("read: integer expected\n");
-  if (r < 0)  failure ("read: integer %s%s is out of range\n", buf, long_number ? "..." : "");
+  if (r < 0)  failure ("read: integer %.*s is out of range\n", len, num);
+  free (buf);
   return BOX(result);
 }
 
@@ -1593,7 +1921,7 @@ extern int Lwrite (int n) {
   printf ("%d\n", UNBOX(n));
   fflush (stdout);
 
-  return 0;
+  return BOX(0);
 }
 
 extern int Lrandom (int n) {
@@ -1611,7 +1939,9 @@ extern int Ltime () {
 
   clock_gettime (CLOCK_MONOTONIC_RAW, &t);
 
-  return BOX(t.tv_sec * 1000000 + t.tv_nsec / 1000);
+  // the reading in microseconds wraps around within the integers, as in the shared runtime on x86-32
+  // (see the specification of time): computed without a signed overflow
+  return BOX((unsigned) t.tv_sec * 1000000u + (unsigned) (t.tv_nsec / 1000));
 }
 
 extern void set_args (int argc, char *argv[]) {
@@ -1637,7 +1967,9 @@ extern void set_args (int argc, char *argv[]) {
     print_indent ();
     printf ("set_args: iteration %i %p %p ->\n", i, &p, p); fflush(stdout);
 #endif
-    ((int*)p) [i] = (int) Bstring (argv[i]);
+    // p is read after Bstring: the allocation may move the array
+    int s = (int) Bstring (argv[i]);
+    ((int*)p) [i] = s;
 #ifdef DEBUG_PRINT
     print_indent ();
     printf ("set_args: iteration %i <- %p %p\n", i, &p, p); fflush(stdout);
@@ -1660,12 +1992,14 @@ extern void set_args (int argc, char *argv[]) {
 
 static int enable_GC = 1;
 
-extern void LenableGC () {
+extern int LenableGC () {
   enable_GC = 1;
+  return BOX(0);
 }
 
-extern void LdisableGC () {
+extern int LdisableGC () {
   enable_GC = 0;
+  return BOX(0);
 }
 
 extern const size_t __start_custom_data, __stop_custom_data;
@@ -1692,13 +2026,14 @@ static size_t SPACE_SIZE = 256 * 1024 * 1024;
 // static size_t SPACE_SIZE = 128;
 // static size_t SPACE_SIZE = 1024 * 1024;
 
+// unmaps the whole space: its size is in words
 static int free_pool (pool * p) {
   size_t *a = p->begin, b = p->size;
   p->begin   = NULL;
   p->size    = 0;
   p->end     = NULL;
   p->current = NULL;
-  return munmap((void *)a, b);
+  return munmap((void *)a, b * sizeof (size_t));
 }
 
 static void init_to_space (int flag) {
@@ -1753,6 +2088,43 @@ int is_valid_heap_pointer (void *p)  {
 }
 
 extern size_t * gc_copy (size_t *obj);
+
+// The fields of the objects copied which are still to be copied themselves: gc_copy does not copy
+// them at once, by a recursive call, which overflowed the C stack on a long list, but leaves them
+// here, and gc_test_and_copy_root copies them in a loop (each copy may leave more)
+typedef struct {
+  size_t *where, *from;
+  int     len;
+} pending_fields;
+
+static pending_fields *pending;
+static size_t          npending, cpending;
+
+static void push_pending (size_t *where, size_t *from, int len) {
+  if (len == 0) return;
+  if (npending == cpending) {
+    cpending = cpending ? 2 * cpending : 1024;
+    pending  = (pending_fields*) realloc (pending, cpending * sizeof (pending_fields));
+    if (pending == NULL) {
+      perror ("ERROR: gc: out of memory\n");
+      exit (1);
+    }
+  }
+  pending[npending].where = where;
+  pending[npending].from  = from;
+  pending[npending].len   = len;
+  npending++;
+}
+
+static void copy_elements (size_t *where, size_t *from, int len);
+
+static void copy_pending (void) {
+  while (npending) {
+    pending_fields f = pending[--npending];
+
+    copy_elements (f.where, f.from, f.len);
+  }
+}
 
 static void copy_elements (size_t *where, size_t *from, int len) {
   int    i = 0;
@@ -1884,7 +2256,7 @@ extern size_t * gc_copy (size_t *obj) {
       *copy = d->tag;
       copy++;
       d->tag = (int) copy;
-      copy_elements (copy, obj, i);
+      push_pending (copy, obj, i);
       break;
 
     case ARRAY_TAG:
@@ -1897,7 +2269,7 @@ extern size_t * gc_copy (size_t *obj) {
       copy++;
       i = LEN(d->tag);
       d->tag = (int) copy;
-      copy_elements (copy, obj, i);
+      push_pending (copy, obj, i);
       break;
 
     case STRING_TAG:
@@ -1909,7 +2281,8 @@ extern size_t * gc_copy (size_t *obj) {
       *copy = d->tag;
       copy++;
       d->tag = (int) copy;
-      strcpy ((char*)&copy[0], (char*) obj);
+      // all the bytes and the terminating '\0': the contents may contain '\0' too
+      memcpy ((char*)&copy[0], (char*) obj, LEN(*(copy - 1)) + 1);
       break;
 
   case SEXP_TAG  :
@@ -1931,7 +2304,7 @@ extern size_t * gc_copy (size_t *obj) {
       *copy = d->tag;
       copy++;
       d->tag = (int) copy;
-      copy_elements (copy, obj, i);
+      push_pending (copy, obj, i);
       break;
 
   default:
@@ -1965,6 +2338,7 @@ extern void gc_test_and_copy_root (size_t ** root) {
     fflush (stdout);
 #endif
     *root = gc_copy (*root);
+    copy_pending ();
   }
 #ifdef DEBUG_PRINT
   else {
@@ -1988,8 +2362,57 @@ static inline void init_extra_roots (void) {
   extra_roots.current_free = 0;
 }
 
+// The handler of SIGSEGV, as in the shared runtime (runtime/gc.c). It runs on a stack of its own, so
+// that it runs when the stack has overflowed. A stack overflow is a fault at an address near the
+// stack pointer: a push or a call, or a write into a new frame, where the stack cannot grow any more
+// (the stack above the stack pointer is in use, so it does not fault). It is reported as the virtual
+// machine reports it, and the program exits with 255, flushing its output, as failure does. Any
+// other fault prints a best-effort backtrace, then lets the default action terminate the process
+// with SIGSEGV. backtrace is not async-signal-safe on its first call (it may load the unwinder), so
+// __init calls it once in advance.
+# define STACK_OVERFLOW_DISTANCE (64 * 1024)
+
+static char segv_stack[64 * 1024];
+
+static void segv_handler (int sig, siginfo_t *info, void *context) {
+  static const char overflow[] = "*** FAILURE: stack overflow\n";
+  static const char msg[]      = "Segmentation fault in a Lama program, backtrace:\n";
+  void             *frames[32];
+  uintptr_t         addr = (uintptr_t) info->si_addr,
+                    sp   = (uintptr_t) ((ucontext_t*) context)->uc_mcontext.gregs[REG_ESP];
+
+  // the distance from the stack pointer, computed so that it does not wrap around: the stack of an
+  // x86-32 process may end at the top of the address space
+  if (addr >= sp ? addr - sp < STACK_OVERFLOW_DISTANCE : sp - addr <= STACK_OVERFLOW_DISTANCE) {
+    if (write (STDERR_FILENO, overflow, sizeof (overflow) - 1) < 0) _exit (255);
+    exit (255);
+  }
+  if (write (STDERR_FILENO, msg, sizeof (msg) - 1) > 0) {
+    backtrace_symbols_fd (frames, backtrace (frames, 32), STDERR_FILENO);
+  }
+  signal (sig, SIG_DFL);
+  raise (sig);
+}
+
+// installs segv_handler, on its own stack
+static void set_segv_handler (void) {
+  stack_t          stack = {.ss_sp = segv_stack, .ss_size = sizeof (segv_stack), .ss_flags = 0};
+  struct sigaction action;
+
+  memset (&action, 0, sizeof (action));
+  action.sa_sigaction = segv_handler;
+  action.sa_flags     = SA_SIGINFO | SA_ONSTACK;
+  sigemptyset (&action.sa_mask);
+  if (sigaltstack (&stack, NULL) != 0) perror ("ERROR: __init: sigaltstack failed");
+  sigaction (SIGSEGV, &action, NULL);
+}
+
 extern void __init (void) {
   size_t space_size = SPACE_SIZE * sizeof(size_t);
+  void  *frames[1];
+
+  backtrace (frames, 1);
+  set_segv_handler ();
 
   srandom (time (NULL));
 
@@ -2012,7 +2435,7 @@ extern void __init (void) {
 
 static void* gc (size_t size) {
   if (! enable_GC) {
-    Lfailure ("GC disabled");
+    failure ("GC disabled\n");
   }
 
   current = to_space.begin;
@@ -2052,7 +2475,9 @@ static void* gc (size_t size) {
     exit   (1);
   }
 
-  while (current + size >= to_space.end) {
+  // the room left is compared, not the addresses: the end of the object may be past the end of the
+  // address space, where the address wraps around (see alloc)
+  while (size >= (size_t) (to_space.end - current)) {
 #ifdef DEBUG_PRINT
     print_indent ();
     printf ("gc: pre-extend_spaces : %p %zu %p \n", current, size, to_space.end);
@@ -2070,7 +2495,7 @@ static void* gc (size_t size) {
 #endif
   }
   assert (IN_PASSIVE_SPACE(current));
-  assert (current + size < to_space.end);
+  assert (size < (size_t) (to_space.end - current));
 
   gc_swap_spaces ();
   from_space.current = current + size;
@@ -2183,7 +2608,9 @@ extern void * alloc (size_t size) {
   printf ("alloc: current: %p %zu words!", from_space.current, size);
   fflush (stdout);
 #endif
-  if (from_space.current + size < from_space.end) {
+  // the room left is compared, not the addresses: the space may end near the end of the address
+  // space, and then the address of the end of a large object wraps around
+  if (size < (size_t) (from_space.end - from_space.current)) {
     p = (void*) from_space.current;
     from_space.current += size;
 #ifdef DEBUG_PRINT

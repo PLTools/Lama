@@ -1,0 +1,12 @@
+-- An element selection out of the bounds of an array, a string or an S-expression is a failure in
+-- every mode, also with -m32-legacy; the elements in the bounds are read and assigned
+
+var a = [1, 2], s = "ab", x = A (3, 4);
+
+a[1] := 5;
+s[1] := 'c';
+x[1] := 6;
+write (a[0] + a[1]);
+write (s[0] + s[1]);
+write (x[0] + x[1]);
+write (a[2])
