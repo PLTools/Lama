@@ -42,6 +42,7 @@ class options args =
     ^ "  -b              --- compile to a stack machine bytecode\n"
     ^ "  -64             --- set native compiler target to X86_64 (default)\n"
     ^ "  -32             --- set native compiler target to X86_32\n"
+    ^ "  -m32-legacy     --- set native compiler target to X86_32 with the legacy runtime\n"
     ^ "  -runtime <path> --- set a path to runtime explicitly\n"
     ^ "  -v              --- show version\n" ^ "  -h        --- show this help\n"
   in
@@ -52,6 +53,8 @@ class options args =
     val infile = ref (None : string option)
     val outfile = ref (None : string option)
     val march = ref `AMD64
+    val explicit_64 = ref false
+    val legacy_x32_runtime = ref false
     val runtime_path = generic_runtime_path
     val explicit_runtime_path = ref None
     val paths = ref []
@@ -89,8 +92,9 @@ class options args =
                     raise
                       (Commandline_error "Path expected after '-I' specifier")
                 | Some path -> self#add_include_path path)
-            | "-64"      -> march := `AMD64
+            | "-64"      -> march := `AMD64; explicit_64 := true
             | "-32"      -> march := `X86_32
+            | "-m32-legacy" -> march := `X86_32; legacy_x32_runtime := true
             | "-s"       -> self#set_mode `SM
             | "-b"       -> self#set_mode `BC
             | "-i"       -> self#set_mode `Eval
@@ -117,7 +121,9 @@ class options args =
             loop ()
         | None -> ()
       in
-      loop ()
+      loop ();
+      if !legacy_x32_runtime && !explicit_64 then
+        raise (Commandline_error "Options '-m32-legacy' and '-64' are incompatible")
 
     (* Workaround until Ostap starts to memoize properly *)
     method is_workaround = !const
@@ -161,6 +167,7 @@ class options args =
     method private set_runtime_path path = explicit_runtime_path := Some path
           
     method march : [ `AMD64 | `X86_32 ] = !march
+    method is_legacy_x32_runtime = !legacy_x32_runtime
     method get_debug = ""
     method get_mode = !mode
 
@@ -183,7 +190,10 @@ class options args =
     method get_runtime_path =
       match !explicit_runtime_path with
       | None ->
-        runtime_path ^ (match self#march with `X86_32 -> "/x32" | _ -> "/x64") 
+        runtime_path
+        ^ (match self#march with
+          | `X86_32 -> if !legacy_x32_runtime then "/x32-legacy" else "/x32"
+          | _ -> "/x64")
       | Some p -> p
 
     method basename =

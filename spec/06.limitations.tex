@@ -15,3 +15,7 @@ The following limitations are in effect for \textsc{x86-64} platform implementat
 \item only the first 10 characters of an S-expression constructor name are taken into account: constructors whose names share
   them are indistinguishable (the source-level interpreter, option \lstinline|-i|, compares full names).
 \end{itemize}
+
+For \textsc{x86-32} (options "\texttt{-32}" and "\texttt{-m32-legacy}") the same holds with 32-bit words: the range of
+representable integers is [-1073741824..1073741823] (31-bit), an integer constant outside it is a compile-time error,
+and only the first 5 characters of an S-expression constructor name are taken into account.

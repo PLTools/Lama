@@ -129,6 +129,24 @@ let labeled_global s = global_label ^ s
 let compile cmd env imports code =
   (* SM.print_prg code; *)
   flush stdout;
+  (* -m32-legacy: the legacy runtime (runtime32) with its calling conventions; otherwise the shared
+     runtime (runtime/), called as from X86_64.ml (see safepoint_functions and vararg_functions
+     there), with every argument on the stack *)
+  let legacy = cmd#is_legacy_x32_runtime in
+  (* The shared runtime scans the stack for roots from __gc_stack_top. Before a runtime call, the
+     code points it just below the stack in use, so that the GC scans the Lama frames and the
+     arguments passed by pointer, but not the parameters of the C function: unlike on x86-64,
+     they are on the stack, and the compiled runtime may reuse their slots for other values *)
+  let gc_stack_top = M "__gc_stack_top" in
+  let set_gc_stack_top = [Lea (I (- word_size, esp), eax); Mov (eax, gc_stack_top)] in
+  let reset_gc_stack_top = [Mov (L 0, gc_stack_top)] in
+  let runtime_functions =
+    if legacy then []
+    else
+      List.filter_map
+        (function `Fun name -> Some (labeled name) | _ -> None)
+        (snd (Interface.find "Std" cmd#get_include_paths))
+  in
   let suffix = function
   | "<"  -> "l"
   | "<=" -> "le"
@@ -188,10 +206,11 @@ let compile cmd env imports code =
       )
     in
     let call env f n tail =
-      let tail = tail && env#nargs = n && f.[0] <> '.' in
       let f =
         match f.[0] with '.' -> labeled_builtin (String.sub f 1 (String.length f - 1)) | _ -> env#asm_name f
       in
+      let runtime_call = (not legacy) && (f.[0] = 'B' || List.mem f runtime_functions) in
+      let tail = tail && env#nargs = n && f.[0] <> 'B' && not runtime_call in
       if tail
       then (
         let rec push_args env acc = function
@@ -217,14 +236,44 @@ let compile cmd env imports code =
                    push_args env ((Push x)::acc) (n-1)
           in
           let env, pushs = push_args env [] n in
-          let pushs      =
-            match f with
-            | "Barray" -> List.rev @@ (Push (L (box n))) :: pushs
-            | "Bsexp"  -> List.rev @@ (Push (L (box n))) :: pushs
-            | "Bsta"   -> pushs
-            | _        -> List.rev pushs
+          let call =
+            if legacy
+            then
+              let pushs =
+                match f with
+                | "Barray" -> List.rev @@ (Push (L (box n))) :: pushs
+                | "Bsexp"  -> List.rev @@ (Push (L (box n))) :: pushs
+                | "Bsta"   -> pushs
+                | _        -> List.rev pushs
+              in
+              pushs @ [Call f; Binop ("+", L (word_size * List.length pushs), esp)]
+            else if not runtime_call
+            then List.rev pushs @ [Call f; Binop ("+", L (word_size * n), esp)]
+            else if List.mem f X86_64.safepoint_functions
+            then
+              (* the arguments stay above __gc_stack_top, where the GC sees them; the function gets
+                 a pointer to them (the first one at the lowest address) and, for some, their
+                 boxed number *)
+              let count =
+                if f = labeled_builtin "closure" then [Push (L (box (n - 1)))]
+                else if f = labeled_builtin "array" || f = labeled_builtin "sexp" then [Push (L (box n))]
+                else []
+              in
+              List.rev pushs @ set_gc_stack_top @ [Mov (esp, eax)] @ count @
+              [Push eax; Call f; Binop ("+", L (word_size * (n + List.length count + 1)), esp)] @
+              reset_gc_stack_top
+            else
+              (* the wrappers of the variadic functions in printf.S get the number of the variadic
+                 arguments in %ecx *)
+              let argc =
+                match List.assoc_opt f X86_64.vararg_functions with
+                | Some k -> [Mov (L (n - k), ecx)]
+                | None   -> []
+              in
+              set_gc_stack_top @ List.rev pushs @ argc @
+              [Call f; Binop ("+", L (word_size * n), esp)] @ reset_gc_stack_top
           in
-          env, pushr @ pushs @ [Call f; Binop ("+", L (word_size * List.length pushs), esp)] @ (List.rev popr)
+          env, pushr @ call @ (List.rev popr)
         in
         let y, env = env#allocate in env, code @ [Mov (eax, y)]
       )
@@ -261,17 +310,30 @@ let compile cmd env imports code =
                List.map (fun d -> Push (env#loc d)) @@ List.rev closure
              in
              let s, env = env#allocate in
-             (env,
-              pushr @
-              push_closure @
-              [Push (M ("$" ^ asm_name));
-              Push (L (box closure_len));
-              Call "Bclosure";
-              Binop ("+", L (word_size * (closure_len + 2)), esp);
-              Mov (eax, s)] @
-              List.rev popr @ env#reload_closure)
+             let call =
+               if legacy
+               then
+                 [Push (M ("$" ^ asm_name));
+                  Push (L (box closure_len));
+                  Call "Bclosure";
+                  Binop ("+", L (word_size * (closure_len + 2)), esp)]
+               else
+                 (* Bclosure (args, n): args[0] is the entry, args[1..n] are the captured values *)
+                 [Push (M ("$" ^ asm_name))] @
+                 set_gc_stack_top @
+                 [Mov (esp, eax);
+                  Push (L (box closure_len));
+                  Push eax;
+                  Call "Bclosure";
+                  Binop ("+", L (word_size * (closure_len + 3)), esp)] @
+                 reset_gc_stack_top
+             in
+             (env, pushr @ push_closure @ call @ [Mov (eax, s)] @ List.rev popr @ env#reload_closure)
 
   	  | CONST n ->
+             (* a boxed integer takes 31 bits on x86-32 *)
+             if n < - (1 lsl 30) || n >= 1 lsl 30
+             then Language.report_error (Printf.sprintf "integer constant %d does not fit into 31 bits (x86-32)" n);
              let s, env' = env#allocate in
 	     (env', [Mov (L (box n), s)])
 
@@ -467,7 +529,11 @@ let compile cmd env imports code =
 	           Repmovsl
                   ] @
                   (if f = "main"
-                   then [Call "__gc_init"; Push (I (12, ebp)); Push (I (8, ebp)); Call "set_args"; Binop ("+", L 8, esp)]
+                   then
+                     [Call "__gc_init"] @
+                     (if legacy then [] else set_gc_stack_top) @
+                     [Push (I (12, ebp)); Push (I (8, ebp)); Call "set_args"; Binop ("+", L 8, esp)] @
+                     (if legacy then [] else reset_gc_stack_top)
                    else []
                   ) @
                   (if f = cmd#topname
@@ -861,6 +927,10 @@ let build cmd prog =
     in
     iterate [] (S.add "Std" S.empty) imports
   in
+  let check result =
+    if result <> 0 then
+      failwith (Printf.sprintf "Assembly compiler failed with exit code %d" result)
+  in
   cmd#dump_file "s" (genasm cmd prog);
   cmd#dump_file "i" (Interface.gen prog);
   let inc  = cmd#get_runtime_path in
@@ -869,8 +939,9 @@ let build cmd prog =
      let objs = find_objects (fst @@ fst prog) cmd#get_include_paths in
      let buf  = Buffer.create 255 in
      List.iter (fun o -> Buffer.add_string buf o; Buffer.add_string buf " ") objs;
-     let gcc_cmdline = Printf.sprintf "gcc -m32 %s %s %s.s %s %s/runtime.a" cmd#get_debug cmd#get_output_option cmd#basename (Buffer.contents buf) inc in
-     Sys.command gcc_cmdline
+     (* the code addresses data absolutely, so it is not position-independent *)
+     let gcc_cmdline = Printf.sprintf "gcc -m32 -no-pie %s %s %s.s %s %s/runtime.a" cmd#get_debug cmd#get_output_option cmd#basename (Buffer.contents buf) inc in
+     check (Sys.command gcc_cmdline)
   | `Compile ->
-     Sys.command (Printf.sprintf "gcc -m32 %s -c %s.s" cmd#get_debug cmd#basename)
+     check (Sys.command (Printf.sprintf "gcc -m32 %s -c %s.s" cmd#get_debug cmd#basename))
   | _ -> invalid_arg "must not happen"

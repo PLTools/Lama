@@ -27,6 +27,9 @@ An argument of the enclosing function, assigned in a nested function:
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime argument.lama -o argument
   Error: the variable "n" is captured by the function and can not be assigned in it at (2, 16)
   [255]
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime argument.lama -o argument
+  Error: the variable "n" is captured by the function and can not be assigned in it at (2, 16)
+  [255]
 
 A local variable of the enclosing function, assigned in a lambda:
 
@@ -51,6 +54,9 @@ A local variable of the enclosing function, assigned in a lambda:
   Error: the variable "x" is captured by the function and can not be assigned in it at (3, 12)
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime local.lama -o local
+  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 12)
+  [255]
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime local.lama -o local
   Error: the variable "x" is captured by the function and can not be assigned in it at (3, 12)
   [255]
 
@@ -84,6 +90,9 @@ defines it:
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime nested.lama -o nested
   Error: the variable "x" is captured by the function and can not be assigned in it at (3, 15)
   [255]
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime nested.lama -o nested
+  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 15)
+  [255]
 
 A name of a pattern, assigned in a lambda:
 
@@ -105,6 +114,9 @@ A name of a pattern, assigned in a lambda:
   Error: the variable "b" is captured by the function and can not be assigned in it at (2, 29)
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime pattern.lama -o pattern
+  Error: the variable "b" is captured by the function and can not be assigned in it at (2, 29)
+  [255]
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime pattern.lama -o pattern
   Error: the variable "b" is captured by the function and can not be assigned in it at (2, 29)
   [255]
 
@@ -131,5 +143,8 @@ A variable of a local scope of the top level (not a global one), assigned in a f
   Error: the variable "x" is captured by the function and can not be assigned in it at (3, 13)
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime toplocal.lama -o toplocal
+  Error: the variable "x" is captured by the function and can not be assigned in it at (3, 13)
+  [255]
+  $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime toplocal.lama -o toplocal
   Error: the variable "x" is captured by the function and can not be assigned in it at (3, 13)
   [255]

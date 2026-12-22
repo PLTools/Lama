@@ -6,11 +6,18 @@
 #include "gc.h"
 
 #ifdef LAMA_ENV
+// The x86-64 code keeps the stack 16-byte aligned at calls, as the ABI requires; the x86-32 code
+// keeps it 4-byte aligned only, and the runtime for x86-32 is compiled with -mincoming-stack-boundary=2
+#  ifdef __x86_64__
+#    define ASSERT_STACK_ALIGNED() assert((__gc_stack_top & 0xF) == 0)
+#  else
+#    define ASSERT_STACK_ALIGNED() (void)0
+#  endif
 #define PRE_GC()                                                                                   \
   bool flag = __gc_stack_top == 0;                                                                 \
   if (flag) { __gc_stack_top = (uintptr_t)__builtin_frame_address(0); }                            \
   assert(__gc_stack_top != 0);                                                                     \
-  assert((__gc_stack_top & 0xF) == 0);                                                             \
+  ASSERT_STACK_ALIGNED();                                                                          \
   assert(__builtin_frame_address(0) <= (void *)__gc_stack_top);
 #define POST_GC()                                                                                  \
   assert(__builtin_frame_address(0) <= (void *)__gc_stack_top);                                    \
