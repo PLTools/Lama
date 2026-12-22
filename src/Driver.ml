@@ -21,9 +21,10 @@ let[@ocaml.warning "-32"] main =
             (* the same interface as the native modes write: other units are compiled against it *)
             cmd#dump_file "i" (Language.Interface.gen prog)
         | _ ->
+            (* the lines of the input, which read takes as integers when the program calls it *)
             let rec read acc =
               try
-                let r = read_int () in
+                let r = input_line stdin in
                 Printf.printf " > ";
                 (* NOTE(Kakadu): This kind of ouput (leading >) will be in a conflict with dune's
                    integration tests machinery *)

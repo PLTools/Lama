@@ -23,14 +23,16 @@ The following declarations are accessible:
   the error message made of the format string \lstinline|s| and the remaining arguments, as by \lstinline|printf|. Returns 0.
   A call without the format string is a compile-time error.}
 
-\descr{\lstinline|fun string (x)|}{Converts \lstinline|x| into its string representation.}
+\descr{\lstinline|fun string (x)|}{Converts \lstinline|x| into its string representation. Does not terminate on cyclic data structures.}
 
 \descr{\lstinline|fun length (x)|}{Returns the number of immediate subvalues for a reference value \lstinline|x|; in particular, for
   strings and arrays returns their lengths.}
 
-\descr{\lstinline|fun stringInt (s)|}{Converts a string representation of a signed decimal number into integer.}
+\descr{\lstinline|fun stringInt (s)|}{Converts a string representation of a signed decimal number into integer; returns 0 if the string
+  does not start with a number (after blanks). A number outside the range of integers (see Chapter~\ref{sec:limitations}) is a run-time failure.}
 
-\descr{\lstinline|fun read ()|}{Reads an integer value from the standard input, printing a prompt "\lstinline|>|".}
+\descr{\lstinline|fun read ()|}{Reads an integer value from the standard input, printing a prompt "\lstinline|>|". The absence of an integer
+  and a number outside the range of integers (see Chapter~\ref{sec:limitations}) are run-time failures.}
 
 \descr{\lstinline|fun write (int)|}{Writes an integer value to the standard output and returns 0.}
 
@@ -41,7 +43,7 @@ name of the executable itself).}
 
 \descr{\lstinline|fun makeString (size)|}{Creates a fresh string of a given length. The elements of the string are left uninitialized.}
 
-\descr{\lstinline|fun stringcat (list)|}{Takes a list of strings and returns the concatenates all its elements.}
+\descr{\lstinline|fun stringcat (list)|}{Takes a list of strings and returns the concatenates all its elements. Does not terminate on a cyclic list.}
 
 \descr{\lstinline|fun matchSubString (subj, patt, pos)|}{Takes two strings "\lstinline|subj|" and "\lstinline|patt|" and integer position "\lstinline|pos|" and
 checks if a substring of "\lstinline|subj|" starting at position "\lstinline|pos|" is equal to "\lstinline|patt|"; returns integer value, treated as a boolean.}
