@@ -59,7 +59,48 @@ Nor the name of a public symbol of another unit.
   > import B;
   > write (h (1))
   > EOF
-  $ lamac -c A.lama && lamac -c B.lama && lamac -b B.lama && lamac -b Main5.lama
+  $ lamac -b B.lama && lamac -b Main5.lama
   $ $VM Main5.bc
   Error: B.bc: multiple definition of function 'h', first defined in A.bc
   [1]
+
+The units of a program must not import each other in a cycle: the error names the unit whose import
+closes it.
+
+  $ cat > C2.lama <<EOF
+  > public fun c2 () { 2 }
+  > EOF
+  $ lamac -b C2.lama
+  $ cat > C1.lama <<EOF
+  > import C2;
+  > public fun c1 () { 1 }
+  > write (c2 ())
+  > EOF
+  $ lamac -b C1.lama
+  $ cat > C2.lama <<EOF
+  > import C1;
+  > public fun c2 () { c1 () + 1 }
+  > EOF
+  $ lamac -b C2.lama
+  $ $VM C1.bc
+  Error: C2.bc: circular import of unit 'C1'
+  [1]
+
+A bytecode file given to the VM is that file: if there is no such file, the VM does not run a unit
+of its name that it finds in the search path (the standard library is in it too, see
+../native/install_linux.t), it names the file:
+
+  $ mkdir lib && cat > lib/Hello.lama <<EOF
+  > write (42)
+  > EOF
+  $ (cd lib && ../../../src/Driver.exe -runtime ../../../runtime -b Hello.lama)
+  $ $VM -I lib lib/Hello.bc
+  42
+  $ $VM -I lib Hello.bc
+  Error: Hello.bc: No such file or directory
+  [1]
+  $ $VM -I lib elsewhere/Hello.bc
+  Error: elsewhere/Hello.bc: No such file or directory
+  [1]
+  $ $VM -I lib Hello
+  42

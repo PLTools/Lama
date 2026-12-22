@@ -252,6 +252,22 @@ of its own.
   *** FAILURE: stack overflow
   255
 
+The stack of an x86-32 process may end at the top of the address space: with a small stack, it
+overflows within 64 KiB of the top, and the distance to the stack pointer must not wrap around. The
+layout is fixed where the system lets the test turn the randomisation of the address space off (not
+in a container of Docker, for example); with it, the stack is rarely so high:
+
+  $ norandom () { if setarch -R true 2> /dev/null; then setarch -R "$@"; else "$@"; fi; }
+  $ for rt in "-32 -runtime ../../runtime/x32" "-m32-legacy -runtime ../../runtime32"; do
+  >   ../../src/Driver.exe $rt deep.lama -o deep && (ulimit -s 32 && norandom ./deep); echo $?
+  > done
+  1
+  *** FAILURE: stack overflow
+  255
+  1
+  *** FAILURE: stack overflow
+  255
+
 A deep recursion in the runtime, the printing of a deeply nested value, is a stack overflow as well:
 
   $ cat > nested.lama <<'EOF'

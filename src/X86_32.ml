@@ -130,8 +130,8 @@ let compile cmd env imports code =
   (* SM.print_prg code; *)
   flush stdout;
   (* -m32-legacy: the legacy runtime (runtime32) with its calling conventions; otherwise the shared
-     runtime (runtime/), called as from X86_64.ml (see safepoint_functions and vararg_functions
-     there), with every argument on the stack *)
+     runtime (runtime/), called as from X86_64.ml (see safepoint_functions there; the variadic
+     functions through their wrappers in printf.S), with every argument on the stack *)
   let legacy = cmd#is_legacy_x32_runtime in
   (* The shared runtime scans the stack for roots from __gc_stack_top. Before a runtime call, the
      code points it just below the stack in use, so that the GC scans the Lama frames and the
@@ -403,9 +403,9 @@ let compile cmd env imports code =
              (env, pushr @ push_closure @ call @ [Mov (eax, s)] @ List.rev popr @ env#reload_closure)
 
   	  | CONST n ->
-             (* a boxed integer takes 31 bits on x86-32 *)
-             if n < - (1 lsl 30) || n >= 1 lsl 30
-             then Language.report_error (Printf.sprintf "integer constant %d does not fit into 31 bits (x86-32)" n);
+             (* a boxed integer takes 31 bits on x86-32: the parser rejects a literal out of this
+                range (see Language.run_parser), and the other constants are small *)
+             assert (n >= - (1 lsl 30) && n < 1 lsl 30);
              let s, env' = env#allocate in
 	     (env', [Mov (L (box n), s)])
 
@@ -1085,7 +1085,11 @@ let build cmd prog =
     in
     iterate [] (S.add "Std" S.empty) imports
   in
-  cmd#dump_file "s" (genasm cmd prog);
+  let asm = genasm cmd prog in
+  (* the x86-32 code is for GNU/Linux only; the errors in the program, which genasm finds, come first *)
+  if cmd#target_os = Options.Darwin then
+    raise (Options.Toolchain_error "the x86-32 targets ('-32', '-m32-legacy') are supported on GNU/Linux only");
+  cmd#dump_file "s" asm;
   cmd#dump_file "i" (Interface.gen prog);
   let inc  = cmd#get_runtime_path in
   match cmd#get_mode with

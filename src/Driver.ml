@@ -46,8 +46,10 @@ let[@ocaml.warning "-32"] main =
                  reported before it runs, not only when the interpreter evaluates the code at fault
                  (if ever) *)
               ignore (SM.compile cmd prog);
-              Language.eval ~file prog)
-            else SM.run ~file (SM.compile cmd prog)
+              Language.eval ~file ~arity:(SM.builtin_arity cmd) prog)
+            else
+              let p = SM.compile cmd prog in
+              SM.run ~file ~arity:(SM.builtin_arity cmd) p
           with Language.Lama_failure msg ->
             (* as the runtime reports it, after the output so far *)
             flush stdout;

@@ -104,10 +104,11 @@ static const struct {
 #include "std_arities.h"
     {NULL, 0}};
 
+// the index of the entry of the function in arity_table, or -1
 static int lookup_arity(const char *name) {
   for (int i = 0; arity_table[i].name != NULL; i++) {
     if (strcmp(name, arity_table[i].name) == 0) {
-      return arity_table[i].arity;
+      return i;
     }
   }
   return -1;
@@ -151,13 +152,16 @@ size_t ffi_call_table_intern(ffi_call_table *table, const char *name) {
     return FFI_UNDEFINED;
   }
 
+  int entry_index = lookup_arity(name);
   ffi_resolved entry = {
       .fn_ptr = fn,
       .kind = kind,
       .fixed_args = fixed_args,
-      .arity = lookup_arity(name),
-      // that of func_table, which lives as long as the program
-      .variadic_name = kind == FFI_VARIADIC ? meta->name : NULL,
+      .arity = entry_index >= 0 ? arity_table[entry_index].arity : -1,
+      // that of arity_table or of func_table, which live as long as the program
+      .name = entry_index >= 0       ? arity_table[entry_index].name
+              : kind == FFI_VARIADIC ? meta->name
+                                     : NULL,
   };
 
   da_append(*table, entry);
@@ -166,6 +170,35 @@ size_t ffi_call_table_intern(ffi_call_table *table, const char *name) {
 }
 
 size_t ffi_call_table_len(ffi_call_table *table) { return table->len; }
+
+const ffi_resolved *ffi_call_table_get(const ffi_call_table *table,
+                                       size_t idx) {
+  return &table->data[idx];
+}
+
+const char *ffi_source_name(const char *name, char *buf, size_t size) {
+  static const char *const prefixes[] = {"s__Infix_", "i__Infix_"};
+  for (size_t p = 0; p < sizeof(prefixes) / sizeof(prefixes[0]); p++) {
+    size_t n = strlen(prefixes[p]);
+    if (strncmp(name, prefixes[p], n) != 0) {
+      continue;
+    }
+    // the decimal codes of the characters, one after another: those from 100
+    // have 3 digits, the others 2 (the characters of an infix operator are
+    // from 33)
+    size_t len = (size_t)snprintf(buf, size, "infix ");
+    for (const char *c = name + n; *c != '\0' && len + 1 < size;) {
+      int digits = *c == '1' ? 3 : 2, code = 0;
+      for (int i = 0; i < digits && *c >= '0' && *c <= '9'; i++, c++) {
+        code = code * 10 + (*c - '0');
+      }
+      buf[len++] = (char)code;
+    }
+    buf[len < size ? len : size - 1] = '\0';
+    return buf;
+  }
+  return name;
+}
 
 ffi_resolved *ffi_call_table_release(ffi_call_table *table) {
   ffi_resolved *data = table->data;

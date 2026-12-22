@@ -596,13 +596,6 @@ let closure_arity_check = function
         n,
         "ge" )
 
-(* For vararg functions where we pass them in the stdlib function using va_list,
-   we have to unbox values to print them correctly.
-   For this we have special assemply functions in `printf.S`.
-   They get the number of all the arguments in r11, as every function does. *)
-let vararg_functions =
-  List.map (fun (f, n) -> (labeled f, n)) SM.vararg_functions
-
 (* The layout of an object of the runtime, which the code checks before it calls a value: the header
    is the word header_offset bytes below the contents, its 3 low bits are the tag. The runtime asserts
    it at compile time, see __gc_heap_begin in runtime/gc.c *)
@@ -664,17 +657,13 @@ let compile_call env ?fname nargs tail =
     | Some fname -> List.mem fname safepoint_functions && is_runtime fname
     | None -> false
   in
+  (* A call of a variadic function of the runtime by its name is a tail call too: the C function
+     takes the variadic arguments unboxed, so it is called through a wrapper in printf.S, which
+     unboxes them; the wrapper takes the number of all the arguments in r11, as any function does,
+     and a tail call sets it as a call does *)
   let tail_call_optimization_applicable =
     let allowed_function =
-      match fname with
-      | Some fname ->
-          let is_vararg =
-            Option.is_some (List.assoc_opt fname vararg_functions)
-            && is_runtime fname
-          in
-          let is_internal = fname.[0] = 'B' in
-          (not is_internal) && not is_vararg
-      | None -> true
+      match fname with Some fname -> fname.[0] <> 'B' | None -> true
     in
     let same_arguments_count = env#nargs = nargs in
     tail && allowed_function && same_arguments_count
@@ -1827,24 +1816,16 @@ let build cmd prog =
   in
   cmd#dump_file "s" (genasm cmd prog);
   cmd#dump_file "i" (Interface.gen prog);
+  (* the code for x86-32 is built by X86_32.build *)
   let compiler, compiler_flags =
-    match (cmd#target_os, cmd#march) with
-    | Darwin, `AMD64 -> ("clang", [ "-arch"; "x86_64"; "-Wa,--noexecstack" ])
-    | Darwin, `X86_32 ->
-        Printf.eprintf "X86_32 on darwin is not supported\n";
-        exit 1
-    | Linux, `AMD64 -> ("gcc", [ "-Wa,--noexecstack" ])
-    | Linux, `X86_32 -> ("gcc", [ "-m32"; "-Wa,--noexecstack" ])
+    match cmd#target_os with
+    | Darwin -> ("clang", [ "-arch"; "x86_64"; "-Wa,--noexecstack" ])
+    | Linux -> ("gcc", [ "-Wa,--noexecstack" ])
   in
   match cmd#get_mode with
   | `Default ->
       let objs = find_objects (fst @@ fst prog) cmd#get_search_path in
-      let runtime =
-        Filename.concat cmd#get_runtime_path
-          (match cmd#march with
-          | `X86_32 -> "runtime32.a"
-          | `AMD64 -> "runtime.a")
-      in
+      let runtime = Filename.concat cmd#get_runtime_path "runtime.a" in
       run_assembler compiler
         (compiler_flags
         @ [ "-o"; cmd#get_output_file; cmd#basename ^ ".s" ]

@@ -103,7 +103,7 @@ The string at that offset is looked up to resolve the external symbol at load ti
 
 ## Loading
 
-The VM loads the main unit and, recursively, the units it imports (except `Std`, which is the runtime), and checks every unit before anything runs: a unit that is not found in the search path (see [Usage](README.md#usage)), a malformed unit or a reference that does not resolve is an error. The VM then prints a message on stderr, `Error: <file>: <problem>` or, for an instruction, `Error: <file>: at <offset>: <problem>` with the offset of the instruction in the code section (as `lama.exe -d` prints it), or `Error: <problem>` if the main unit is not found, and exits with code 1.
+The VM loads the main unit and, recursively, the units it imports (except `Std`, which is the runtime), and checks every unit before anything runs: a unit that is not found in the search path (see [Usage](README.md#usage)), a malformed unit or a reference that does not resolve is an error. The main unit given as a bytecode file is that file, which is not looked up in the search path: a file that does not exist is an error. A circular import, a unit which imports itself directly or through other units, is an error too. The VM then prints a message on stderr, `Error: <file>: <problem>` or, for an instruction, `Error: <file>: at <offset>: <problem>` with the offset of the instruction in the code section (as `lama.exe -d` prints it), or `Error: <problem>` if the main unit given by its name is not found, and exits with code 1. The file is the one that has the problem: the importing one for an import that is not found or that closes a cycle, the main unit for too many global variables in the whole program.
 
 The checks:
 
@@ -112,7 +112,7 @@ The checks:
 * __Public symbols__: the flag is `0` or `1`; the offset of a function is the start of a `BEGIN` or `BEGIN_CLOSURE`, the index of a global is less than `globals_count`.
 * __Code__: it is decoded instruction by instruction from offset 0, which is a `BEGIN` (the VM enters a unit by a call of its first function, with no closure). Every opcode is known and the operands of an instruction are in the code. The code is a sequence of functions, from `BEGIN` or `BEGIN_CLOSURE` to `END`, not nested, and then `EOF`: there are no instructions outside the functions.
 * __Operands__: counts (of arguments, locals, captured variables, fields, elements) are not negative; local, argument and closure indices are in the range that the enclosing `BEGIN` or `BEGIN_CLOSURE` declares, global indices less than `globals_count`.
-* __Control flow__: the target of a jump is an instruction of the same function; the target of a `CALL` is a `BEGIN`, of a `CLOSURE` a `BEGIN` or `BEGIN_CLOSURE` whose number of captured variables is that of the `CLOSURE` (in this unit or another). A target is the start of an instruction, not an offset inside one.
+* __Control flow__: the target of a jump is an instruction of the same function; the target of a `CALL` is a `BEGIN`, of a `CLOSURE` a `BEGIN` or `BEGIN_CLOSURE` whose number of captured variables is that of the `CLOSURE` (in this unit or another). A target is the start of an instruction, not an offset inside one. A `CALL` within the unit, or of a function of the runtime, passes the number of arguments that its target takes (see [CALL](#call)).
 * __Operand stack__: no instruction takes more values than there are on the operand stack of the function (the values above its locals); all the paths to an instruction agree on the depth of the operand stack; it is `1` at `END`.
 * __Linking__: every external reference resolves; a public function or global variable does not have the name of one of another unit or of the runtime (a "multiple definition", as the native linker reports it: otherwise it would hide the other one in the units loaded after it).
 
@@ -843,7 +843,7 @@ capture_* -> LD<mode>
 [op_closure][target][n_captured]
 ```
 
-Each capture designation is translated during decoding into a corresponding [LD](#ld) instruction. `target` is then resolved to a threaded-code instruction pointer. A `target` that is a function of the runtime (a builtin, an external C function) is resolved to the entry of the closures of that function: one entry for the program, shared by all the units, so that the closures of a builtin made in different units are equal. Unlike a function of the bytecode, a builtin has no `BEGIN` that checks the number of the arguments: the entry checks it, if the interface of the runtime (`Std.i`) gives it, as `BEGIN` does and with the same failure, then calls the builtin. For a variadic builtin (`printf`, `fprintf`, `sprintf`, `failure`, `assert`) the entry checks that there are at least the arguments before the variadic ones, and fails otherwise with `*** FAILURE: Function <name> called with incorrect arguments count. Expected: at least <n>. Actual: <passed>` and exit code `255`.
+Each capture designation is translated during decoding into a corresponding [LD](#ld) instruction. `target` is then resolved to a threaded-code instruction pointer. A `target` that is a function of the runtime (a builtin, an external C function) is resolved to the entry of the closures of that function: one entry for the program, shared by all the units, so that the closures of a builtin made in different units are equal. Unlike a function of the bytecode, a builtin has no `BEGIN` that checks the number of the arguments: the entry checks it, if the interface of the runtime (`Std.i`) gives it, as `BEGIN` does, then calls the builtin; the failure names the builtin, as the native code does, which `BEGIN` cannot: `*** FAILURE: Function <name> called with incorrect arguments count. Expected: <n>. Actual: <passed>`, where `<name>` is the name of the builtin in the source (`length`, or `infix +` for `s__Infix_43`). For a variadic builtin (`printf`, `fprintf`, `sprintf`, `failure`, `assert`) the entry checks that there are at least the arguments before the variadic ones, and fails otherwise with `*** FAILURE: Function <name> called with incorrect arguments count. Expected: at least <n>. Actual: <passed>` and exit code `255`.
 
 `op_closure` consumes the already loaded captured values from the stack. The runtime closure layout is:
 
@@ -914,7 +914,7 @@ CALL = 0x56
 
 `target` is a bytecode offset naming the call target. `n_args` is the number of call arguments.
 
-The `target` operand uses the same external function reference encoding described in [external references](#external-references). Internal `target` values must be in range. Internal and inter-unit `CALL` must point to a function entry `BEGIN`. An internal `CALL` must pass the number of arguments of its target, `n_args` of the `BEGIN`; the decoder rejects other calls. An inter-unit `CALL` is checked when it runs, by the `BEGIN`.
+The `target` operand uses the same external function reference encoding described in [external references](#external-references). Internal `target` values must be in range. Internal and inter-unit `CALL` must point to a function entry `BEGIN`. An internal `CALL` must pass the number of arguments of its target, `n_args` of the `BEGIN`; the decoder rejects other calls. An inter-unit `CALL` is checked when it runs, by the `BEGIN`. A `CALL` of a builtin, a function of the runtime, must pass the number of arguments that the interface of the runtime (`Std.i`) gives, or for a variadic builtin at least the arguments before the variadic ones; the decoder rejects other calls (the compiler rejects them too, but a file compiled against another interface, or written otherwise, may have them).
 
 ### Implementation notes
 
@@ -922,7 +922,7 @@ The `target` operand uses the same external function reference encoding describe
 [op_call][target][n_args]
 ```
 
-`target` is resolved during decoding to a threaded-code instruction pointer. A `CALL` of a builtin is not checked when it runs: the compiler checks the number of the arguments of a direct call.
+`target` is resolved during decoding to a threaded-code instruction pointer. A `CALL` of a builtin is not checked when it runs: the decoder has checked the number of its arguments.
 
 `<ip, sp, bp>` → `<target, sp - 4, new_bp>`
 

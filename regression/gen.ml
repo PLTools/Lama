@@ -100,8 +100,7 @@ let () =
   native "x32" "-32" "runtime/x32" ~linux_only:true ~skip:[115; 803];
   native "x32-legacy" "-m32-legacy" "runtime32" ~linux_only:true ~skip:[115; 803];
 
-  (* The stack machine interpreter (-s); not the programs it does not run: a call of an external
-     function (111) and a closure written as an integer (803) *)
+  (* The stack machine interpreter (-s), on every program, as the interpreter of the source *)
   ignore (Sys.command "mkdir -p sm");
   Out_channel.with_open_text "sm/dune" (fun dunech ->
       let dprintfn fmt = Format.kasprintf (Printf.fprintf dunech "%s\n") fmt in
@@ -117,7 +116,7 @@ let () =
         let lama_file = Printf.sprintf "test%03d.lama" i in
         let input_file = Printf.sprintf "test%03d.input" i in
 
-        if Sys.file_exists lama_file && not (List.mem i [111; 803]) then (
+        if Sys.file_exists lama_file then (
           cram_printfn
             "  $ ../../src/Driver.exe -runtime ../../runtime -I ../../stdlib/x64 -s ../test%03d.lama < ../test%03d.input"
             i i;

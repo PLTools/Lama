@@ -56,3 +56,24 @@ The arguments before the variadic ones are enough:
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime enough.lama -o enough
   $ ./enough
   ok
+
+A variadic function called by its name in tail position is called by a jump, as any function is: its
+wrapper in printf.S takes the number of all the arguments in %r11, which a tail call sets as a call
+does:
+
+  $ cat > tail.lama <<'EOF'
+  > fun say (fmt, x) { printf (fmt, x) }
+  > fun fail (fmt, x) { failure (fmt, x) }
+  > say ("%d\n", 5);
+  > say ("%s\n", "five");
+  > fail ("failed with %d\n", 6)
+  > EOF
+  $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime tail.lama -o tail && ./tail
+  5
+  five
+  *** FAILURE: failed with 6
+  [255]
+  $ grep -E -c '(call|jmp)[[:space:]]+_?L(printf|failure)$' tail.s
+  2
+  $ grep -E -c 'jmp[[:space:]]+_?L(printf|failure)$' tail.s
+  2
