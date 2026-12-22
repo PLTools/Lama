@@ -8,11 +8,20 @@ let error msg =
   Printf.eprintf "Error: %s\n%!" msg;
   exit 255
 
+(* A warning about the program (Language.report_warning), which is compiled all the same:
+   "Warning: <message>" on stderr, after the output so far; the exit code is not changed *)
+let warning msg =
+  flush stdout;
+  Printf.eprintf "Warning: %s\n%!" msg
+
 let[@ocaml.warning "-32"] main =
   try
     let cmd = new options Sys.argv in
     cmd#greet;
     if cmd#only_greet then exit 0;
+    (* the positions are given as in the errors *)
+    Language.warning_handler :=
+      (fun w -> warning (Language.error_message ~source:(Filename.basename cmd#get_infile) w));
     try
       let prog = Language.run_parser cmd in
       cmd#dump_AST (snd prog);
