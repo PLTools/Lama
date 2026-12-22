@@ -274,9 +274,13 @@ module ByteCode = struct
       (* 0x0s                 *)
       | BINOP s -> add_code_bytes [ opnum s ]
       (* 0x10 n:32            *)
-      | CONST n ->
+      | CONST n when Int32.(to_int min_int) <= n && n <= Int32.(to_int max_int) ->
           add_code_bytes [ (1 * 16) + 0 ];
           add_code_ints [ n ]
+      (* 0x1C n:64            *)
+      | CONST n ->
+          add_code_bytes [ (1 * 16) + 12 ];
+          Buffer.add_int64_le code (Int64.of_int n)
       (* 0x11 s:32            *)
       | STRING s ->
           add_code_bytes [ (1 * 16) + 1 ];

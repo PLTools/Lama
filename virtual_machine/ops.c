@@ -150,7 +150,7 @@ DEFINE_UNARY_OP(op_patt_closure, Bclosure_tag_patt, "PATT_CLOSURE")
 
 void op_const(DECL_STATE) {
   ip++;
-  intptr_t val = ip->num;
+  intptr_t val = ip->anum;
   VM_DEBUG("CONST: %ld\n", (long)val);
   STACK_PUSH(sp, BOX(val));
   DISPATCH();

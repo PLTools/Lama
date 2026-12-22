@@ -110,12 +110,17 @@ type opnd =
     (* Named memory location *)
   | C of string (* Named constant *)
   | L of int (* Immediate operand *)
+  | B of int (* Boxed integer immediate: 2n + 1, computed in 64 bits *)
   | I of int * opnd (* Indirect operand with offset *)
 
 type argument_location = Register of opnd | Stack
 
 (* We need to know the word size to calculate offsets correctly *)
 let word_size = 8
+
+(* Boxing for numeric values: the boxed form of an integer near the bounds of its range does not fit
+   into an OCaml int *)
+let box n = Int64.(add (shift_left (of_int n) 1) 1L)
 
 let as_register opnd =
   match opnd with R r -> r | _ -> failwith "as_register: not a register"
@@ -124,6 +129,7 @@ let rec show_opnd = function
   | R r -> Printf.sprintf "R %s" (Register.show r)
   | S i -> Printf.sprintf "S %d" i
   | L i -> Printf.sprintf "L %d" i
+  | B n -> Printf.sprintf "B %d" n
   | I (i, o) -> Printf.sprintf "I %d %s" i (show_opnd o)
   | C s -> Printf.sprintf "C %s" s
   | M (e, d, a, s) ->
@@ -216,6 +222,7 @@ let show env instr =
     | M (D, E, _, s) -> Printf.sprintf "%s@GOTPCREL(%%rip)" (env#prefixed s)
     | C s -> Printf.sprintf "$%s" (env#prefixed s)
     | L i -> Printf.sprintf "$%d" i
+    | B n -> Printf.sprintf "$%Ld" (box n)
     | I (0, x) -> Printf.sprintf "(%s)" (opnd x)
     | I (n, x) -> Printf.sprintf "%d(%s)" n (opnd x)
   in
@@ -257,13 +264,15 @@ let show env instr =
   | Repmovsl -> Printf.sprintf "\trep movsq\t"
 
 (* Most of instructions have constraints on memory operands *)
-let in_memory = function M _ | S _ | I _ -> true | C _ | R _ | L _ -> false
+let in_memory = function M _ | S _ | I _ -> true | C _ | R _ | L _ | B _ -> false
 
 let mov x s =
-  (* Numeric literals with more than 32 bits cannot be directly moved to memory location *)
-  let big_numeric_literal = function
-    | L num -> num > 0xFFFFFFFF || num < -0xFFFFFFFF
-    | _ -> false
+  (* Immediates are sign-extended 32-bit values, except in a move to a register *)
+  let big_numeric_literal =
+    let fits n =
+      Int64.(compare n (of_int32 Int32.min_int) >= 0 && compare n (of_int32 Int32.max_int) <= 0)
+    in
+    function L num -> not (fits (Int64.of_int num)) | B n -> not (fits (box n)) | _ -> false
   in
   if x = s then []
   else if
@@ -271,9 +280,6 @@ let mov x s =
     || (big_numeric_literal x && (in_memory x || in_memory s))
   then [ Mov (x, rax); Mov (rax, s) ]
   else [ Mov (x, s) ]
-
-(* Boxing for numeric values *)
-let box n = (n lsl 1) lor 1
 
 (*
   Compile binary operation
@@ -608,10 +614,10 @@ let compile_call env ?fname nargs tail =
       let setup_args_code = setup_args_code @ [ Mov (rsp, rdi) ] in
       let setup_args_code =
         if fname = labeled_builtin "closure" then
-          setup_args_code @ [ Mov (L (box (nargs - 1)), rsi) ]
+          setup_args_code @ [ Mov (B (nargs - 1), rsi) ]
         else if
           fname = labeled_builtin "sexp" || fname = labeled_builtin "array"
-        then setup_args_code @ [ Mov (L (box nargs), rsi) ]
+        then setup_args_code @ [ Mov (B nargs, rsi) ]
         else setup_args_code
       in
       (nargs, env, setup_args_code)
@@ -712,7 +718,7 @@ let compile cmd env imports code =
                 (env, push_closure_code @ mov address l @ call_code)
             | CONST n ->
                 let s, env' = env#allocate in
-                (env', mov (L (box n)) s)
+                (env', mov (B n) s)
             | STRING s ->
                 let addr, env = env#string s in
                 let l, env = env#allocate in
@@ -974,7 +980,7 @@ let compile cmd env imports code =
             | SEXP (t, n) ->
                 let s, env = env#allocate in
                 let env, code = compile_call env ~fname:".sexp" (n + 1) false in
-                (env, mov (L (box (env#hash t))) s @ code)
+                (env, mov (B (env#hash t)) s @ code)
             | DROP -> (snd env#pop, [])
             | DUP ->
                 let x = env#peek in
@@ -987,11 +993,11 @@ let compile cmd env imports code =
                 let s1, env = env#allocate in
                 let s2, env = env#allocate in
                 let env, code = compile_call env ~fname:".tag" 3 false in
-                (env, mov (L (box (env#hash t))) s1 @ mov (L (box n)) s2 @ code)
+                (env, mov (B (env#hash t)) s1 @ mov (B n) s2 @ code)
             | ARRAY n ->
                 let s, env = env#allocate in
                 let env, code = compile_call env ~fname:".array_patt" 2 false in
-                (env, [ Mov (L (box n), s) ] @ code)
+                (env, mov (B n) s @ code)
             | PATT StrCmp -> compile_call env ~fname:".string_patt" 2 false
             | PATT patt ->
                 compile_call env
@@ -1021,7 +1027,7 @@ let compile cmd env imports code =
                 in
                 let _, env = env#pop in
                 ( env,
-                  mov (L (box col)) col_arg_addr @ mov (L (box line)) line_arg_addr
+                  mov (B col) col_arg_addr @ mov (B line) line_arg_addr
                   @ mov msg_addr msg_arg_addr @ mov value value_arg_addr @ code
                 )
             | i ->
