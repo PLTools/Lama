@@ -11,22 +11,22 @@ A global function:
   > write (f ())
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime global.lama < /dev/null
-  Error: name "f" does not designate a variable at (2, 1)
+  Error: name "f" does not designate a variable at global.lama:2:1
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime global.lama < /dev/null
-  Error: name "f" does not designate a variable at (2, 1)
+  Error: name "f" does not designate a variable at global.lama:2:1
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b global.lama
-  Error: name "f" does not designate a variable at (2, 1)
+  Error: name "f" does not designate a variable at global.lama:2:1
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime global.lama -o global
-  Error: name "f" does not designate a variable at (2, 1)
+  Error: name "f" does not designate a variable at global.lama:2:1
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime global.lama -o global
-  Error: name "f" does not designate a variable at (2, 1)
+  Error: name "f" does not designate a variable at global.lama:2:1
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime global.lama -o global
-  Error: name "f" does not designate a variable at (2, 1)
+  Error: name "f" does not designate a variable at global.lama:2:1
   [255]
 
 A local function:
@@ -40,22 +40,22 @@ A local function:
   > write (outer (3))
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime local.lama < /dev/null
-  Error: name "inner" does not designate a variable at (3, 3)
+  Error: name "inner" does not designate a variable at local.lama:3:3
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime local.lama < /dev/null
-  Error: name "inner" does not designate a variable at (3, 3)
+  Error: name "inner" does not designate a variable at local.lama:3:3
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b local.lama
-  Error: name "inner" does not designate a variable at (3, 3)
+  Error: name "inner" does not designate a variable at local.lama:3:3
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime local.lama -o local
-  Error: name "inner" does not designate a variable at (3, 3)
+  Error: name "inner" does not designate a variable at local.lama:3:3
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime local.lama -o local
-  Error: name "inner" does not designate a variable at (3, 3)
+  Error: name "inner" does not designate a variable at local.lama:3:3
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime local.lama -o local
-  Error: name "inner" does not designate a variable at (3, 3)
+  Error: name "inner" does not designate a variable at local.lama:3:3
   [255]
 
 A function of the enclosing function, which a nested one captures (the position is that of the
@@ -74,22 +74,22 @@ name, after the blanks and the comment before it):
   > write (outer (3))
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime captured.lama < /dev/null
-  Error: name "inner" does not designate a variable at (5, 5)
+  Error: name "inner" does not designate a variable at captured.lama:5:5
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime captured.lama < /dev/null
-  Error: name "inner" does not designate a variable at (5, 5)
+  Error: name "inner" does not designate a variable at captured.lama:5:5
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b captured.lama
-  Error: name "inner" does not designate a variable at (5, 5)
+  Error: name "inner" does not designate a variable at captured.lama:5:5
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime captured.lama -o captured
-  Error: name "inner" does not designate a variable at (5, 5)
+  Error: name "inner" does not designate a variable at captured.lama:5:5
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime captured.lama -o captured
-  Error: name "inner" does not designate a variable at (5, 5)
+  Error: name "inner" does not designate a variable at captured.lama:5:5
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime captured.lama -o captured
-  Error: name "inner" does not designate a variable at (5, 5)
+  Error: name "inner" does not designate a variable at captured.lama:5:5
   [255]
 
 A global function, from a lambda:
@@ -100,22 +100,22 @@ A global function, from a lambda:
   > write (g ())
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime lambda.lama < /dev/null
-  Error: name "f" does not designate a variable at (2, 18)
+  Error: name "f" does not designate a variable at lambda.lama:2:18
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime lambda.lama < /dev/null
-  Error: name "f" does not designate a variable at (2, 18)
+  Error: name "f" does not designate a variable at lambda.lama:2:18
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b lambda.lama
-  Error: name "f" does not designate a variable at (2, 18)
+  Error: name "f" does not designate a variable at lambda.lama:2:18
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime lambda.lama -o lambda
-  Error: name "f" does not designate a variable at (2, 18)
+  Error: name "f" does not designate a variable at lambda.lama:2:18
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime lambda.lama -o lambda
-  Error: name "f" does not designate a variable at (2, 18)
+  Error: name "f" does not designate a variable at lambda.lama:2:18
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime lambda.lama -o lambda
-  Error: name "f" does not designate a variable at (2, 18)
+  Error: name "f" does not designate a variable at lambda.lama:2:18
   [255]
 
 A function of the standard library ("length" is also a builtin of the interpreter), from a function:
@@ -128,22 +128,22 @@ A function of the standard library ("length" is also a builtin of the interprete
   > write (size ("abc"))
   > EOF
   $ ../../src/Driver.exe -i -runtime ../../runtime -I ../../runtime builtin.lama < /dev/null
-  Error: name "length" does not designate a variable at (2, 3)
+  Error: name "length" does not designate a variable at builtin.lama:2:3
   [255]
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime builtin.lama < /dev/null
-  Error: name "length" does not designate a variable at (2, 3)
+  Error: name "length" does not designate a variable at builtin.lama:2:3
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -b builtin.lama
-  Error: name "length" does not designate a variable at (2, 3)
+  Error: name "length" does not designate a variable at builtin.lama:2:3
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime builtin.lama -o builtin
-  Error: name "length" does not designate a variable at (2, 3)
+  Error: name "length" does not designate a variable at builtin.lama:2:3
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime builtin.lama -o builtin
-  Error: name "length" does not designate a variable at (2, 3)
+  Error: name "length" does not designate a variable at builtin.lama:2:3
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime builtin.lama -o builtin
-  Error: name "length" does not designate a variable at (2, 3)
+  Error: name "length" does not designate a variable at builtin.lama:2:3
   [255]
 
 A function of another unit; its variables can be assigned. The interpreters do not link other
@@ -161,19 +161,19 @@ units: their names are undefined there (-i reports the same):
   > write (g ())
   > EOF
   $ ../../src/Driver.exe -s -runtime ../../runtime -I ../../runtime -I . imported.lama < /dev/null
-  Error: undefined name "v" at (2, 1)
+  Error: undefined name "v" at imported.lama:2:1
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -I . -b imported.lama
-  Error: name "g" does not designate a variable at (3, 1)
+  Error: name "g" does not designate a variable at imported.lama:3:1
   [255]
   $ ../../src/Driver.exe -runtime ../../runtime -I ../../runtime -I . imported.lama -o imported
-  Error: name "g" does not designate a variable at (3, 1)
+  Error: name "g" does not designate a variable at imported.lama:3:1
   [255]
   $ ../../src/Driver.exe -32 -runtime ../../runtime -I ../../runtime -I . imported.lama -o imported
-  Error: name "g" does not designate a variable at (3, 1)
+  Error: name "g" does not designate a variable at imported.lama:3:1
   [255]
   $ ../../src/Driver.exe -m32-legacy -runtime ../../runtime -I ../../runtime -I . imported.lama -o imported
-  Error: name "g" does not designate a variable at (3, 1)
+  Error: name "g" does not designate a variable at imported.lama:3:1
   [255]
 
 A name bound by a pattern is a variable, also when a function has the same name (../test120.lama
