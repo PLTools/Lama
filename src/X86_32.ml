@@ -322,7 +322,8 @@ let compile cmd env imports code =
           | IMPORT _name -> env, []
 
           | CLOSURE (name, closure) ->
-             let asm_name = env#asm_name name in
+             (* the legacy runtime takes the arguments of its functions one by one in every call *)
+             let asm_name = if legacy then env#asm_name name else X86_64.closure_entry (env#asm_name name) in
              let pushr, popr =
                List.split @@ List.map (fun r -> (Push r, Pop r)) (env#live_registers 0)
              in

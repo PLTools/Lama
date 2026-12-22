@@ -1,0 +1,10 @@
+-- A runtime function used as a value is called with its arguments as in a direct call (issue #43)
+
+var s = string, l = length;
+
+fun app (f, x) { f (x) }
+
+write (length (s ([1, 2])));
+write (l (s (12345)));
+write (length (app (string, [1, 2, 3])));
+write (app (l, app (s, "abc")))

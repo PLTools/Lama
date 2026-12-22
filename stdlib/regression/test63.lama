@@ -1,0 +1,25 @@
+-- The runtime functions that take their arguments as an array in a direct call (string, stringcat,
+-- substring, clone, ++ and :) work as values too: through a variable, Fun's $, and as arguments of
+-- List's functions (issue #43). The loops allocate, so collections happen in these calls
+
+import List;
+import Fun;
+
+var s = string, x = [1, 2], sub = substring, cat = stringcat, cl = clone, cons = infix :,
+    app = infix ++, i, l = {}, n = 0;
+
+printf ("%s\n", s (x));
+printf ("%s\n", s (12345));
+printf ("%s\n", string $ x);
+printf ("%s\n", string (map (string, {1, 2, 3})));
+printf ("%s\n", foldl (infix ++, "", {"a", "b", "c"}));
+printf ("%s\n", string (cons (1, cons (2, {}))));
+printf ("%s\n", string (map (clone, {[1], [2]})));
+printf ("%s %s %s %s\n", sub ("hello", 1, 3), cat ({"a", "b"}), string (cl ([3, 4])), app ("c", "d"));
+
+for i := 0, i < 20000, i := i + 1 do l := cons ([i], l) od;
+l := map (string, l);
+l := map (fun (t) {app (sub (t, 1, length (t) - 2), "!")}, l);
+l := map (cl, l);
+for i := 0, i < 20000, i := i + 1 do n := n + length (hd (l)); l := tl (l) od;
+printf ("%d\n", n)

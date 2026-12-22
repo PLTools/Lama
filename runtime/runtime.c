@@ -1637,6 +1637,41 @@ extern intptr_t Ltime () {
   return BOX(t.tv_sec * 1000000 + t.tv_nsec / 1000);
 }
 
+// The entries of the closures of the runtime functions that take their arguments as an array (as
+// the native code passes them in a direct call, on its stack, for the collector to find): a closure
+// of such a function is called as any Lama function, with the arguments one by one. The array is
+// in the frame of the entry: the functions keep in extra roots the arguments they need after an
+// allocation
+extern void *Bclosure_Lstring (void *p) {
+  intptr_t args[] = {(intptr_t)p};
+  return Lstring(args);
+}
+
+extern void *Bclosure_Lstringcat (void *p) {
+  intptr_t args[] = {(intptr_t)p};
+  return Lstringcat(args);
+}
+
+extern void *Bclosure_Lclone (void *p) {
+  intptr_t args[] = {(intptr_t)p};
+  return Lclone(args);
+}
+
+extern void *Bclosure_Lsubstring (void *subj, intptr_t p, intptr_t l) {
+  intptr_t args[] = {(intptr_t)subj, p, l};
+  return Lsubstring(args);
+}
+
+extern void *Bclosure_Ls__Infix_58 (void *a, void *b) {
+  void *args[] = {a, b};
+  return Ls__Infix_58(args);
+}
+
+extern void *Bclosure_Li__Infix_4343 (void *a, void *b) {
+  intptr_t args[] = {(intptr_t)a, (intptr_t)b};
+  return Li__Infix_4343(args);
+}
+
 extern void set_args (int argc, char *argv[]) {
   intptr_t  n = argc;
   intptr_t *p;
