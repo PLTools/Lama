@@ -1,0 +1,42 @@
+-- Functions of the program named as the compiler named the functions it makes up, and the labels in
+-- the code of a function, before these names started with "_": lambda_0 and lambda_1 (the lambdas
+-- l0 and l1), g_17 (the local function g of h), main (the top-level code), f_argc_correct,
+-- main_epilogue and main_SIZE (labels in f and in the top-level code), the local function lambda_2
+-- of k (the lambda in k was lambda_2_11, as was this function); and a local function lambda. Each
+-- is a function of its own
+
+fun lambda_0 (x) { x + 1 }
+fun lambda_1 (x) { x + 2 }
+fun g_17 (x) { x + 3 }
+fun main (x) { x + 4 }
+fun f_argc_correct (x) { x + 5 }
+fun main_epilogue (x) { x + 6 }
+fun main_SIZE (x) { x + 7 }
+fun f (x) { x + 8 }
+fun h (x) {
+  fun g (y) { y * 100 }
+  g (x)
+}
+fun k (y) {
+  fun lambda_2 (x) { x + y }
+  var l = fun (x) { x * y };
+  lambda_2 (1) + l (10)
+}
+fun m (y) {
+  fun lambda (x) { x * y }
+  lambda (10)
+}
+var l0 = fun (x) { x * 10 }, l1 = fun (x) { x * 30 };
+write (lambda_0 (0));
+write (lambda_1 (0));
+write (g_17 (0));
+write (main (0));
+write (f_argc_correct (0));
+write (main_epilogue (0));
+write (main_SIZE (0));
+write (f (0));
+write (h (1));
+write (k (2));
+write (m (3));
+write (l0 (4));
+write (l1 (5))
