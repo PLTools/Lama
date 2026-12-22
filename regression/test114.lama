@@ -1,0 +1,14 @@
+-- Closures nested in functions that are defined in a local scope of the top level
+
+if true then
+  var x = 5;
+  fun f () {
+    fun g () { x }
+    g ()
+  }
+  write (f ())
+fi;
+
+for var i = 0;, i < 2, i := i + 1 do
+  write ((fun () { (fun () { i }) () }) ())
+od

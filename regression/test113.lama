@@ -1,0 +1,69 @@
+-- Closures get copies of the variables that they capture, made when they are created, and do not
+-- assign them: a function and the functions nested in it share state through a cell (a one-element
+-- array), which all their closures capture. A function nested several levels deep captures the
+-- variables of the outer ones through the functions between them, with one slot per variable
+
+fun counter () {
+  var n = [0];
+  fun step () {
+    fun get () { n [0] }
+    n [0] := n [0] + 1;
+    get ()
+  }
+  step
+}
+
+fun f () {
+  var x = [0];
+  fun g () {
+    var i = 0, l;
+    while i < 3 do
+      l := fun () { x [0] };
+      write (l ());
+      x [0] := x [0] + 10;
+      i := i + 1
+    od
+  }
+  g ()
+}
+
+-- a closure made before an assignment to a variable of its enclosing function keeps the value it
+-- copied, one made after it gets the new value; a global variable is not captured, any function
+-- assigns it
+fun h () {
+  var y = 1, k = fun () { y };
+  fun m () { y }
+  y := 2;
+  write (k ());
+  write (m ());
+  write ((fun () { y }) ());
+  (fun () { total := total + y }) ();
+  write (total)
+}
+
+fun a (p) {
+  var q = [p * 2], pc = [p];
+  fun b (r) {
+    var s = r + q [0];
+    fun c (t) {
+      fun d () { p + pc [0] + q [0] + r + s + t }
+      pc [0] := pc [0] + p * 1000;
+      d ()
+    }
+    q [0] := q [0] + 100;
+    c
+  }
+  b
+}
+
+var c = counter (), bb, cc, total = 0;
+
+write (c ());
+write (c ());
+f ();
+h ();
+bb := a (1);
+cc := bb (10);
+write (cc (7));
+write (cc (7));
+write (bb (20) (8))

@@ -1,13 +1,13 @@
 fun makeLazy (f) {
-  var flag = 0, value = 0;
+  var flag = [0], value = [0];
 
    fun () {
-    if flag
-    then  value
+    if flag [0]
+    then  value [0]
     else
-      value := f ();
-      flag  := 1;
-       value
+      value [0] := f ();
+      flag  [0] := 1;
+       value [0]
     fi
   }
 }

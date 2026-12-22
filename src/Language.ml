@@ -58,6 +58,14 @@ module Loc =
 let report_error ?(loc=None) str =
   raise (Semantic_error (str ^ match loc with None -> "" | Some (l, c) -> Printf.sprintf " at (%d, %d)" l c));;
 
+(* A closure gets copies of the variables that it captures from the enclosing functions, made when it
+   is created, so an assignment to such a variable in the function that captures it would change its
+   copy only: it is an error, reported at the variable, by the compiler (SM.compile) and, before the
+   program runs, by the interpreter (-i, see Expr.check_captured). Shared state goes through a cell *)
+let captured_assignment name =
+  report_error ~loc:(Loc.get name)
+    (Printf.sprintf "the variable \"%s\" is captured by the function and can not be assigned in it" (Subst.subst name));;
+
 @type k = Unmut | Mut | FVal with show, html, foldl
 
 (* Values *)
@@ -580,6 +588,50 @@ module Expr =
                 | Some st' -> eval (State.push st st' (List.map (fun x -> x, Unmut) @@ Pattern.vars patt), i, o, vs) k (Seq (body, Leave))
          in
          eval conf Skip (schedule_list [e; Intrinsic (fun conf -> branch conf bs)])
+
+    (* The interpreter (-i) does not compile the program: it checks before it runs it, as the compiler
+       does, that no function assigns a variable that it captures (see captured_assignment). A
+       captured variable is a variable, an argument or a name of a pattern of an enclosing function,
+       or a variable or a name of a pattern of a local scope of the top level; the variables of the
+       top-level scope are global, a function is not a variable *)
+    let check_captured expr =
+      (* names: what each name designates where it is used, `Var d for a variable of the function
+         nested d levels deep (0 for the top level); the scope of the whole program is the global one *)
+      let rec check ?(global=false) names depth expr =
+        let check' = check names depth in
+        match expr with
+        | Ref x ->
+           (match OrigList.assoc_opt x names with
+            | Some (`Var d) when d < depth -> captured_assignment x
+            | _ -> ())
+        | Scope (defs, body) ->
+           let names' =
+             OrigList.fold_left
+               (fun names' -> function
+                | (name, (_, `Fun _))      -> (name, `Fun) :: names'
+                | (name, (_, `Variable _)) -> (name, if global then `Global else `Var depth) :: names')
+               names defs
+           in
+           OrigList.iter
+             (function
+              | (_, (_, `Fun (args, body)))     -> check (OrigList.map (fun a -> a, `Var (depth + 1)) args @ names') (depth + 1) body
+              | (_, (_, `Variable (Some v))) -> check names' depth v
+              | (_, (_, `Variable None))     -> ())
+             defs;
+           check names' depth body
+        | Lambda (args, body) -> check (OrigList.map (fun a -> a, `Var (depth + 1)) args @ names) (depth + 1) body
+        | Case (e, bs, _, _) ->
+           check' e;
+           OrigList.iter (fun (p, s) -> check (OrigList.map (fun x -> x, `Var depth) (Pattern.vars p) @ names) depth s) bs
+        | Array es | Sexp (_, es) -> OrigList.iter check' es
+        | Call (f, es) -> OrigList.iter check' (f :: es)
+        | Binop (_, x, y) | Elem (x, y) | ElemRef (x, y) | Assign (x, y) | Seq (x, y) | While (x, y) | DoWhile (x, y) ->
+           check' x; check' y
+        | If (c, x, y) -> check' c; check' x; check' y
+        | Ignore x -> check' x
+        | Const _ | String _ | Var _ | Skip | Unit | Leave | Intrinsic _ | Control _ -> ()
+      in
+      check ~global:true [] 0 expr
 
   (* Expression parser. You can use the following terminals:
        LIDENT  --- a non-empty identifier a-z[a-zA-Z0-9_']* as a string
@@ -1180,6 +1232,7 @@ module Interface =
    Takes a program and its input stream, and returns the output stream
 *)
 let eval (_, expr) i =
+  Expr.check_captured expr;
   let _, _, o, _ = Expr.eval (State.empty, i, [], []) Skip expr in
   o
 

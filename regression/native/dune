@@ -6,3 +6,7 @@
   ../../runtime/runtime.a
   ../../runtime/Std.i
   (glob_files *.lama)))
+
+(cram
+ (applies_to closures)
+ (deps ../test113.lama ../test114.lama))
