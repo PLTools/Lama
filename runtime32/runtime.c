@@ -1287,11 +1287,24 @@ static void fix_unboxed (char *s, va_list va) {
 
   while (*s) {
     if (*s == '%') {
+      /* "%%" prints a '%' and takes no argument: the words after the arguments are the caller's */
+      if (s[1] == '%') {
+        s += 2;
+        continue;
+      }
+      /* a '*' width or precision takes an argument, before that of the conversion; the
+         conversion ends with its letter */
+      for (s++; *s && !((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')); s++)
+        if (*s == '*') {
+          if (UNBOXED (p[i])) p[i] = UNBOX(p[i]);
+          i++;
+        }
       size_t n = p [i];
       if (UNBOXED (n)) {
 	p[i] = UNBOX(n);
       }
       i++;
+      if (!*s) break;
     }
     s++;
   }
