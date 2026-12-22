@@ -1,21 +1,32 @@
 % !TEX TS-program = pdflatex
-% !TeX spellcheck = en_US
+% !TeX spellcheck = en_GB
 % !TEX root = lama-spec.tex
 \chapter{Implementation-dependent Limitations}
 \label{sec:limitations}
 
-The following limitations are in effect for \textsc{x86-64} platform implementation:
+The following limitations are in effect for \textsc{x86-64} platform implementation and for the bytecode virtual machine:
 
 \begin{itemize}
 \item the range of representable integers is \newline [-4611686018427387904..4611686018427387903] (63-bit signed in two-complement representation);
+  the arithmetic operations wrap around: a result which does not fit into this range is taken modulo $2^{63}$, for example,
+  \lstinline|4611686018427387903 + 1| is $-4611686018427387904$;
 \item an integer literal outside this range is a compile-time error; the literal 4611686018427387904 is out of range, so the minimal integer
   cannot be written as \lstinline|-4611686018427387904| and has to be computed, for example as \lstinline|-4611686018427387903 - 1|;
 \item the maximal length of array/string/number of S-expression parameters is 2305843009213693951 (61-bit unsigned integer); in practice
   it is further limited by the size of the heap;
 \item only the first 10 characters of an S-expression constructor name are taken into account: constructors whose names share
-  them are indistinguishable (the source-level interpreter, option \lstinline|-i|, compares full names).
+  them are indistinguishable, and the function \lstinline|string| shows only these characters of a constructor name (the interpreters,
+  options \lstinline|-i| and \lstinline|-s|, compare and show full names);
+\item the depth of recursion is limited by the size of the stack of the process (see \texttt{ulimit -s}): on a stack overflow a native
+  program is terminated by the signal \texttt{SIGSEGV} without a message, and the virtual machine reports a run-time failure
+  ``\texttt{stack overflow}'';
+\item the heap can grow up to 64 GiB, or up to half of the limit of the address space of the process (see \texttt{ulimit -v}) if
+  that is less; a program which needs more memory is terminated with the message
+  ``\texttt{ERROR: out of memory: the heap cannot grow beyond $n$ bytes}'' and the exit code 1.
 \end{itemize}
 
 For \textsc{x86-32} (options "\texttt{-32}" and "\texttt{-m32-legacy}") the same holds with 32-bit words: the range of
-representable integers is [-1073741824..1073741823] (31-bit), an integer constant outside it is a compile-time error,
-and only the first 5 characters of an S-expression constructor name are taken into account.
+representable integers is [-1073741824..1073741823] (31-bit), the arithmetic operations wrap around modulo $2^{31}$, an integer
+constant outside the range is a compile-time error, only the first 5 characters of an S-expression constructor name are taken into
+account, and the heap can grow up to 1 GiB. The legacy runtime library (option "\texttt{-m32-legacy}") has its own heap limits, and
+it does not check the indices of element selections: the behaviour of a program which selects an element out of bounds is undefined.

@@ -1,5 +1,5 @@
 % !TEX TS-program = pdflatex
-% !TeX spellcheck = en_US
+% !TeX spellcheck = en_GB
 % !TEX root = lama-spec.tex
 \chapter{Extensions}
 \label{sec:extensions}
@@ -21,7 +21,7 @@ redefinition of builtin infix operators:
 \item the assignment operator "\lstinline|:=|" can not be redefined, and no infix operator can be defined at its level ("\lstinline|at :=|"),
   since its left operand is a reference, not a value; a new level before or after it can be created;
 \item infix definitions can not be mutually recursive (but this can be worked around by
-  definining infix synonyms for mutually-recursive functions).
+  defining infix synonyms for mutually-recursive functions).
 \end{itemize}
 
 The syntax for infix operator definition is shown in Fig.~\ref{custom_infix_construct}; a custom infix definition must specify exactly two arguments.
@@ -47,12 +47,12 @@ custom infix definitions may be made public some levels may disappear from the e
 
 Here in the top scope for the compilation unit we have two additional precedence levels: one for the "\lstinline|**|" and another for the "\lstinline|***|".
 However, as  "\lstinline|**|" is not exported its precedence level will be forgotten during the import. Thus, only the precedence level for
-"\lstinline|***|" will be created during the import as if is was defined at the level  "\lstinline|before *|".
+"\lstinline|***|" will be created during the import as if it was defined at the level  "\lstinline|before *|".
 
 Respectively, multiple imports of units with custom infix operators will modify the precedence level in the order of their import. For example,
-if there are two units  "\lstinline|A|" and  "\lstinline|B|" with declarations "\lstinline|infixl ++ before +|" and "\lstinline|infixl +++ before +|"
-correspondingly, then importing  "\lstinline|A|" after  "\lstinline|B|" will result in "\lstinline|++|" having a \emph{lower} precedence, then
-"\lstinline|+++|".
+if there are two units  "\lstinline|A|" and  "\lstinline|B|" with declarations "\lstinline|public infixl ^^ before +|" and "\lstinline|public infixl ~~ before +|"
+correspondingly, then importing  "\lstinline|A|" after  "\lstinline|B|" will result in "\lstinline|^^|" having a \emph{lower} precedence than
+"\lstinline|~~|".
 
 \begin{figure}[t]
   \[
@@ -60,7 +60,7 @@ correspondingly, then importing  "\lstinline|A|" after  "\lstinline|B|" will res
       \defterm{infixDefinition} & : & \nonterm{infixHead}\s\term{(}\s\nonterm{functionArguments}\s\term{)}\s\nonterm{functionBody}\\
       \defterm{infixHead}       & : & [\s\term{public}\s]\s\nonterm{infixity}\s\token{INFIX}\s\nonterm{level}\\
       \defterm{infixity}        & : & \term{infix}\alt\term{infixl}\alt\term{infixr}\\
-      \defterm{level}           & : & [\s\term{at}\alt\term{before}\alt\term{after}\s]\s\token{INFIX}
+      \defterm{level}           & : & (\s\term{at}\alt\term{before}\alt\term{after}\s)\s\token{INFIX}
     \end{array}
   \]
   \caption{The Syntax for Infix Operator Definition}
@@ -75,7 +75,7 @@ An expression
     lazy$\;e$
 \end{lstlisting}
 
-where $e$~--- a $\nonterm{basicExpression}$~--- is converted into
+where $e$~--- a \nonterm{primary} (see Fig.~\ref{expressions})~--- is converted into
 
 \begin{lstlisting}
     makeLazy (fun () {$e$})    
@@ -90,13 +90,18 @@ An expression
     eta$\;e$
 \end{lstlisting}
 
-where $e$~--- a $\nonterm{basicExpression}$~--- is converted into
+where $e$~--- a \nonterm{primary} as well~--- is converted into
 
 \begin{lstlisting}
-    fun ($x$) {$e$ ($x$)})    
+    fun ($x$) {$e$ ($x$)}    
 \end{lstlisting}
 
 where "$x$"~--- a fresh variable which does not occur free in "$e$".
+
+As the operand of "\lstinline|lazy|" and "\lstinline|eta|" is a primary, the postfixes which follow it apply to the result:
+"\lstinline|lazy f (x)|" means "\lstinline|(lazy f) (x)|", and "\lstinline|eta f (x)|" means "\lstinline|(eta f) (x)|". A compound operand
+has to be put in brackets, as in "\lstinline|lazy (f (x))|" or "\lstinline|lazy (x + 1)|": without them, in the current implementation
+"\lstinline|lazy x + 1|" means either "\lstinline|lazy (x + 1)|" or "\lstinline|(lazy x) + 1|", depending on the context.
 
 \section{Dot Notation}
 \label{sec:dot-notation}
@@ -107,13 +112,15 @@ A function call
     $f$ ($e_1$, ..., $e_k$)
 \end{lstlisting}
 
-where $f$~--- an identifier~--- can be rewritten as
+where $f$~--- an identifier~--- and $k\ge 2$, can be rewritten as
 
 \begin{lstlisting}
     $e_1$.$f$ ($e_2$, ..., $e_k$)
 \end{lstlisting}
 
-In particular, a call to a one-argument function $f (e)$ can be rewritten as $e.f$.
+A call to a one-argument function "\lstinline|$f$ ($e$)|" can be rewritten as "\lstinline|$e$.$f$|"; note
+that "\lstinline|$e$.$f$ ()|" is not "\lstinline|$f$ ($e$)|", but "\lstinline|$f$ ($e$) ()|", a call of the value of "\lstinline|$f$ ($e$)|"
+without arguments.
 
 \section{Patterns in Function Arguments}
 
@@ -135,9 +142,12 @@ is equivalent to
     }
 \end{lstlisting}
 
-where $x_i$~--- fresh variables, not free in $e$.
+where $x_i$~--- fresh variables, not free in $e$. The same holds for the arguments of lambda-expressions ("\lstinline|fun ($p_1$, ..., $p_k$) { e }|"),
+and an argument "\lstinline|_|" matches any value. A call with an argument which does not match the corresponding pattern is a run-time failure,
+as a case expression without a matching branch is.
 
 \section{Syntax Definitions}
+\label{sec:syntax}
 
 Syntax definition extension represents an alternative simplified syntax for parsers written using standard unit \lstinline|Ostap| (see Section~\ref{sec:ostap}).
 The syntax for syntax definition expressions is shown in Fig.~\ref{syntax_expressions}.
@@ -146,11 +156,11 @@ The syntax for syntax definition expressions is shown in Fig.~\ref{syntax_expres
   \[
     \begin{array}{rcll}
       \defterm{syntaxExpression}  & : & \term{syntax}\s\term{(}\s\nonterm{syntaxSeq}\s(\s\term{$\mid$}\s\nonterm{syntaxSeq}\s)^*\s\term{)}&\\
-      \defterm{syntaxSeq}         & : & \nonterm{syntaxBinding}^+\s[\s\term{\{}\s\nonterm{expression}\s\term{\}}\s]&\\
+      \defterm{syntaxSeq}         & : & \nonterm{syntaxBinding}^+\s[\s\term{\{}\s\nonterm{scopeExpression}\s\term{\}}\s]&\\
       \defterm{syntaxBinding}     & : & [\s\term{-}\s]\s[\s\nonterm{pattern}\s\term{=}\s]\s\s\nonterm{syntaxPostfix}&\\
       \defterm{syntaxPostfix}     & : & \nonterm{syntaxPrimary}\s[\s\term{*}\s\alt\s\term{+}\s\alt\s\term{?}\s]&\\
       \defterm{syntaxPrimary}     & : & \token{LIDENT}\s(\s\term{[}\s[\s\nonterm{expression}\s(\s\term{,}\s\nonterm{expression}\s)^*\s]\s\term{]}\s)^*&\alt\\
-                                  &   & \term{(}\s\nonterm{syntaxSeq}\s\term{)}&\alt\\
+                                  &   & \term{(}\s\nonterm{syntaxSeq}\s(\s\term{$\mid$}\s\nonterm{syntaxSeq}\s)^*\s\term{)}&\alt\\
                                   &   & \term{\$(}\s\nonterm{expression}\s\term{)}&
     \end{array}
   \]
@@ -158,34 +168,41 @@ The syntax for syntax definition expressions is shown in Fig.~\ref{syntax_expres
   \label{syntax_expressions}
 \end{figure}
 
-Syntax expressions can be used wherever regular expressions are allowed. Each syntax expressions is expanded in a certain combination of \lstinline|Ostap| primitives.
-For example,
+Syntax expressions can be used wherever general expressions are allowed. Each syntax expression is expanded in a certain combination of \lstinline|Ostap| primitives;
+an import for "\lstinline|Ostap|" is added implicitly. For example,
 
 \begin{lstlisting}
-    fun sum (str) {
+    import Matcher;
+
+    var decimal = token (createRegexp ("[0-9]+", "decimal"));
+
+    fun sum (s) {
       parseString (
-        syntax (l=DECIMAL token["+"] r=DECIMAL eof {
+        syntax (l=decimal token["+"] r=decimal eof {
                   stringInt (l) + stringInt (r)
                }),
-        str
+        s
       )
     }
 \end{lstlisting}
 
-defines a function which parses its arguments into an expression \lstinline|"l + r"|, where \lstinline|l| and \lstinline|r| are decimal literals, and evaluates its value.
+defines a function which parses its argument, a string of the form "\lstinline|$l$+$r$|", where $l$ and $r$ are decimal literals, and returns
+"\lstinline|Succ ($n$)|" where $n$ is the value of the sum, or "\lstinline|Fail (...)|" if the string is not of this form (see Section~\ref{sec:ostap}):
+for example, "\lstinline|sum ("1+2")|" is "\lstinline|Succ (3)|".
 
 A syntax expression itself is a sequence of alternatives, and each alternative is a sequential composition (\nonterm{syntaxSeq}) of primitive parsers equipped with optional
-semantic action (a \emph{general} expression in curly brackets).
+semantic action (a \emph{general} scope expression in curly brackets).
 
-A primitive parser is either an l-indentfier (possibly supplied with arguments), or a \emph{general} expression, surrounded by brackets \term{\$(}..\term{)},
+A primitive parser is either an l-identifier (possibly supplied with arguments), or a \emph{general} expression, surrounded by brackets \term{\$(}..\term{)},
 or a \emph{syntax} expression, surrounded by round brackets. Note, the arguments for primitive parsers in syntax expressions are surrounded by
 \term{[}..\term{]} unlike general expressions; thus
 
 \begin{lstlisting}
-   x ("a")
+   x (y)
 \end{lstlisting}
 
-means a sequential composition of \lstinline|x| and "\lstinline|a|", not a combinator \lstinline|x| applied to "\lstinline|a|". 
+means a sequential composition of \lstinline|x| and \lstinline|y|, not a combinator \lstinline|x| applied to \lstinline|y|, which is written as
+"\lstinline|x [y]|". 
 
 A primitive parser can be followed by one of postfix operators ("\term{*}", "\term{+}", or "\term{?}"), corresponding
 to "\lstinline|rep0|",  "\lstinline|rep|", or "\lstinline|opt|" combinators of \lstinline|Ostap| respectively, for example
@@ -195,7 +212,7 @@ to "\lstinline|rep0|",  "\lstinline|rep|", or "\lstinline|opt|" combinators of \
    identifier? 
 \end{lstlisting}
 
-A value recognized by a primitive parser can be matched against a pattern, for example
+A value recognised by a primitive parser can be matched against a pattern, for example
 
 \begin{lstlisting}
    value=(identifier | constant)
@@ -204,12 +221,15 @@ A value recognized by a primitive parser can be matched against a pattern, for e
 
 The bindings provided by pattern-matching can be used in semantic actions.
 
-Finally, if no semantic action is given, a sequential syntax expression returns a tuple of its components. However, if a parser
-in a sequential composition is preceded by "\term{-}" then its value is not included into the default result. Thus,
+Finally, if no semantic action is given, a sequential syntax expression returns a tuple (an array) of the values of its components, or the value
+itself if only one value is included. However, if a parser in a sequential composition is preceded by "\term{-}" then its value is not included into
+the default result. Thus,
 
 \begin{lstlisting}
    parse -eof
 \end{lstlisting}
 
-returns what "\lstinline|parse|" recognized; the input stream is parsed against "\lstinline|eof|", but the result of "\lstinline|eof|"
-is omitted.
+returns what "\lstinline|parse|" recognised; the input stream is parsed against "\lstinline|eof|", but the result of "\lstinline|eof|"
+is omitted. The value of a parser "\lstinline|token[$s$]|" is the recognised string, and that of "\lstinline|eof|" is the empty string; a parser
+followed by "\term{?}" returns "\lstinline|None|" or "\lstinline|Some ($v$)|", and a parser followed by "\term{*}" or "\term{+}" returns
+the list of the values of the repetitions (see Section~\ref{sec:ostap}).
