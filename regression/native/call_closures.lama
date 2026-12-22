@@ -1,0 +1,16 @@
+-- calls of closures with the right number of arguments, which keep working: of functions and of
+-- lambdas, with arguments on the stack, in tail position, closures of functions of the runtime, and
+-- the higher-order functions of the standard library
+import List;
+import Fun;
+
+fun add8 (a, b, c, d, e, f, g, h) { a + b + c + d + e + f + g + h }
+fun app8 (k, a, b, c, d, e, f, g) { k (a, b, c, d, e, f, g, 8) }
+var add = add8, show = string, len = length, pr = printf, twice = fun (x) { x * 2 };
+
+write (add (1, 2, 3, 4, 5, 6, 7, 8));
+write (app8 (add8, 1, 2, 3, 4, 5, 6, 7));
+pr ("%s %d\n", show ([1, "a", B (2)]), len ("abc"));
+write (foldl (fun (acc, x) { acc + x }, 0, map (twice, {1, 2, 3})));
+write (twice $ 21);
+write ((twice # twice) (5))

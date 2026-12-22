@@ -1,0 +1,3 @@
+var f = "abc";
+write (3);
+f (1, 2)

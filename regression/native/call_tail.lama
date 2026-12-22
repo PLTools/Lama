@@ -1,0 +1,6 @@
+-- calls of a closure in tail position: with the right number of arguments, then with a wrong one
+fun app1 (f, x) { f (x) }
+fun app2 (f, x) { f (x, x) }
+fun inc (x) { x + 1 }
+write (app1 (inc, 1));
+write (app2 (inc, 1))

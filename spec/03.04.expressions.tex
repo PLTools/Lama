@@ -68,7 +68,7 @@ There are two postfix forms of expressions:
 
 A call of a function with a number of arguments other than that of its parameters is an error: a compile-time error if the function is called
 directly, by the name of a function defined in the same compilation unit, and a run-time failure otherwise (for example, for a functional value
-held in a variable).
+held in a variable). A call of a value which is not a function (for example, of an integer or a string) is a run-time failure as well.
 
 Also, see postfix ``dot'' notation (Section~\ref{sec:dot-notation}).
 
