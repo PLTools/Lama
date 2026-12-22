@@ -297,60 +297,83 @@ let compile_binop env op =
     | _ -> failwith "unknown operator"
   in
   let x, y = env#peek2 in
+  (* An operand is never untagged in its slot in the frame: the slot keeps its word after the
+     operation, the GC scans the whole frame, and an untagged integer there may look like a pointer
+     into the heap. The operands are untagged in scratch registers instead *)
   (* For binary operations requiring no extra register *)
   let without_extra op =
     let _x, env = env#pop in
     (env, op ())
   in
-  (* For binary operations requiring rdx *)
-  let with_rdx env op =
-    if not env#rdx_in_use then
-      let _x, env = env#pop in
-      (env, op rdx)
-    else
-      let extra, env = env#allocate in
-      let _extra, env = env#pop in
-      let _x, env = env#pop in
-      let code = op rdx in
-      (env, [ Mov (rdx, extra) ] @ code @ [ Mov (extra, rdx) ])
+  (* For the division: idiv takes rax and rdx, rdx is saved in a free slot above the operands if it
+     holds an argument. The divisor is untagged in place if it is in a register, which is dead after
+     the division and is not saved anywhere. A divisor is spilled to the frame only if all the
+     registers of the symbolic stack are in use; then it is untagged in r10, whose value is saved in
+     another free slot for the time of the division *)
+  let with_divisor env op =
+    let saved =
+      (if env#rdx_in_use then [ rdx ] else [])
+      @ if in_memory x then [ r10 ] else []
+    in
+    let divisor = if in_memory x then r10 else x in
+    let env, slots =
+      List.fold_left
+        (fun (env, slots) _ ->
+          let slot, env = env#allocate in
+          (env, slots @ [ slot ]))
+        (env, []) saved
+    in
+    let env = List.fold_left (fun env _ -> snd env#pop) env saved in
+    let _x, env = env#pop in
+    ( env,
+      List.map2 (fun r slot -> Mov (r, slot)) saved slots
+      @ op divisor
+      @ List.map2 (fun r slot -> Mov (slot, r)) saved slots )
   in
-  (* For binary operations requiring any extra register *)
+  (* For binary operations requiring any extra register: rdx if all the registers of the symbolic
+     stack are in use. It is saved in the free slot if it holds an argument; otherwise it may hold
+     any word, such as the untagged remainder of a division, which must not get into the frame *)
   let with_extra op =
     let extra, env = env#allocate in
     let _extra, env = env#pop in
     let _x, env = env#pop in
     if in_memory extra then
-      (env, [ Mov (rdx, extra) ] @ op rdx @ [ Mov (extra, rdx) ])
+      if env#rdx_in_use then
+        (env, [ Mov (rdx, extra) ] @ op rdx @ [ Mov (extra, rdx) ])
+      else (env, op rdx)
     else (env, op extra)
   in
-  (* Unboxes the divisor x in place and fails if it is zero: sar sets the zero flag. The stack is
-     aligned for the call, as everywhere in the body of a function *)
+  (* Copies the divisor x to the register divisor, untags it there and fails if it is zero: sar
+     sets the zero flag. The stack is aligned for the call, as everywhere in the body of a
+     function *)
   let unbox_divisor env =
     let message, env = env#string "division by zero\\n" in
     let nonzero, env = env#check_label in
     ( env,
-      [
-        Sar1 x;
-        CJmp ("nz", nonzero);
-        Mov (message, rdi);
-        Binop ("^", rax, rax);
-        Call "failure";
-        Label nonzero;
-      ] )
+      fun divisor ->
+        mov x divisor
+        @ [
+            Sar1 divisor;
+            CJmp ("nz", nonzero);
+            Mov (message, rdi);
+            Binop ("^", rax, rax);
+            Call "failure";
+            Label nonzero;
+          ] )
   in
   match op with
   | "/" ->
       let env, unbox_divisor = unbox_divisor env in
-      with_rdx env (fun rdx ->
+      with_divisor env (fun divisor ->
           [ Mov (y, rax); Sar1 rax; Binop ("^", rdx, rdx); Cltd ]
-          @ unbox_divisor
-          @ [ IDiv x; Sal1 rax; Or1 rax; Mov (rax, y) ])
+          @ unbox_divisor divisor
+          @ [ IDiv divisor; Sal1 rax; Or1 rax; Mov (rax, y) ])
   | "%" ->
       let env, unbox_divisor = unbox_divisor env in
-      with_rdx env (fun rdx ->
+      with_divisor env (fun divisor ->
           [ Mov (y, rax); Sar1 rax; Cltd ]
-          @ unbox_divisor
-          @ [ IDiv x; Sal1 rdx; Or1 rdx; Mov (rdx, y) ])
+          @ unbox_divisor divisor
+          @ [ IDiv divisor; Sal1 rdx; Or1 rdx; Mov (rdx, y) ])
   | "<" | "<=" | "==" | "!=" | ">=" | ">" ->
       if in_memory x then
         with_extra (fun extra ->
@@ -386,16 +409,15 @@ let compile_binop env op =
             ]
           else [ Dec y; Mov (x, rax); Sar1 rax; Binop (op, rax, y); Or1 y ])
   | "&&" ->
+      (* dec sets the zero flag for an operand equal to boxed 0 *)
       with_extra (fun extra ->
           [
-            Dec x;
             Mov (x, rax);
-            Binop (op, x, rax);
+            Dec rax;
             Mov (L 0, rax);
             Set ("ne", Registers.rax);
-            Dec y;
             Mov (y, extra);
-            Binop (op, y, extra);
+            Dec extra;
             Mov (L 0, extra);
             Set ("ne", as_register extra);
             Binop (op, extra, rax);
@@ -405,12 +427,12 @@ let compile_binop env op =
             Mov (rax, y);
           ])
   | "!!" ->
+      (* untags x | y, that is, (x >> 1) | (y >> 1): sar sets the zero flag *)
       without_extra (fun () ->
           [
             Mov (y, rax);
-            Sar1 rax;
-            Sar1 x;
             Binop (op, x, rax);
+            Sar1 rax;
             Mov (L 0, rax);
             Set ("ne", Registers.rax);
             Sal1 rax;
@@ -765,9 +787,15 @@ let compile cmd env imports code =
             | LABEL s | FLABEL s | SLABEL s -> (env, [ Label (env#asm_name s) ])
             | JMP l -> ((env#set_stack l)#set_barrier, [ Jmp (env#asm_name l) ])
             | CJMP (s, l) ->
+                (* the condition is untagged in rax, not in its slot: see compile_binop *)
                 let x, env = env#pop in
                 ( env#set_stack l,
-                  [ Sar1 x; (*!!!*) Binop ("cmp", L 0, x); CJmp (s, env#asm_name l) ] )
+                  [
+                    Mov (x, rax);
+                    Sar1 rax;
+                    Binop ("cmp", L 0, rax);
+                    CJmp (s, env#asm_name l);
+                  ] )
             | BEGIN (f, nargs, nlocals, closure, _args, scopes) ->
                 let asm_f = env#asm_name f in
                 let _ =

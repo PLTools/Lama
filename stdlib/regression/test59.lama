@@ -1,0 +1,38 @@
+-- An operand of an arithmetic or a logical operation, or the condition of a jump, is not untagged in
+-- its slot in the frame, nor does any other untagged word get there: the slot keeps the word after
+-- the operation, and the collector, which scans the frame, would take an untagged integer equal to
+-- an address in the heap for a pointer. Below, the operands are spilled to the frame (the registers
+-- of the symbolic stack are in use), and collections follow. The integers are chosen so that such a
+-- word would be the address of a field of a: on x86-64, where an untagged integer is the integer
+-- itself, and, for &&, on x86-32 too
+
+var s = "hello", a = [s, s, s], u, txt, addr, half;
+
+-- collects garbage
+fun work () { var k; for k := 0, k < 300000, k := k + 1 do u := [k, k] od; 0 }
+
+fun quotient (d)  { var r = 1 + (1 + (1 + (1 + (1 + (100 / d))))); work (); r }
+fun remainder (d) { var r = 1 + (1 + (1 + (1 + (1 + (100 % d))))); work (); r }
+fun disj (x)      { var r = 1 + (1 + (1 + (1 + (1 + (0 !! x))))); work (); r }
+fun conj (x)      { var r = 1 + (1 + (1 + (1 + (1 + (1 && x))))); work (); r }
+-- the value of if takes the slot of the condition: the collection runs in a branch, before
+fun branch (x)    { 1 + (1 + (1 + (1 + (1 + (if x then work () + 1 else 0 fi))))) }
+
+-- the remainder of the division stays untagged in a register; the comparison, its operand spilled,
+-- needs one more register
+fun compare (p, q) { var t = p / q, r = 1 + (1 + (1 + (1 + (1 + (t == t))))); work (); r }
+
+-- the address of the second field of a on x86-64, of the third one on x86-32 (modulo 2^31 there)
+txt  := sprintf ("%d", a);
+addr := stringInt (txt) + 8;
+-- 2 * half is the address; on x86-32, modulo 2^32: bit 30 of half, its sign, is bit 31 of the
+-- address, not bit 30
+half := addr / 2;
+if (txt[0] == '-') != (addr < 0) then half := half + 536870912 + 536870912 fi;
+
+printf ("/  %d %s\n", quotient (addr), string (a));
+printf ("%%  %d %s\n", remainder (addr), string (a));
+printf ("!! %d %s\n", disj (addr), string (a));
+printf ("&& %d %s\n", conj (half), string (a));
+printf ("if %d %s\n", branch (addr), string (a));
+printf ("== %d %s\n", compare (addr, addr + 2), string (a))
