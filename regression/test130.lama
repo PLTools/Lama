@@ -1,0 +1,54 @@
+-- Indirect assignment: the left side of ":=" is a reference, which is a variable, an element, or a
+-- parenthesized expression, an "if", a "case" (or "let") or a sequence whose results are references;
+-- the value of the assignment is the assigned value
+
+var x = 1, y = 2, z = 3, a = [10, 20, 30], b = [[1, 2], [3, 4]], c = 1, s = "abc", t = A (1, 2);
+
+(x) := 30;
+((y)) := 40;
+(a[0]) := 50;
+write (x); write (y); write (a[0]);
+
+if c then x else y fi := 60;
+if c == 0 then x else y fi := 70;
+write (x); write (y);
+
+if c == 0 then x elif c == 1 then y else z fi := 80;
+write (y); write (z);
+
+if c then a[1] else y fi := 90;
+if c == 0 then a[1] else a[2] fi := 100;
+write (a[1]); write (a[2]);
+
+case c of 0 -> x | 1 -> y | _ -> z esac := 110;
+case c + 1 of 0 -> x | 1 -> y | _ -> a[0] esac := 120;
+write (y); write (a[0]);
+
+(let [p, q] = b in q[1]) := 130;
+write (b[1][1]);
+
+(skip; x) := 140;
+(y := 1; z := 2; x) := 150;
+write (x); write (y); write (z);
+
+-- nested
+if c then (if c == 0 then x else (case c of 1 -> (z; b[0]) [1] esac) fi) else y fi := 160;
+write (b[0][1]);
+case [a, b] of [_, [u, v]] -> if c then v else u fi [0] esac := 170;
+write (b[1][0]);
+
+-- other forms of elements
+s[0] := 'x';
+write (s[0]);
+t[1] := 180;
+case t of A (_, n) -> write (n) esac;
+if c then s else s fi [1] := 'y';
+write (s[1]);
+
+-- the value of an assignment
+write (if c then x else y fi := 190);
+write ((x) := 200);
+write (1 + (case c of _ -> a[2] esac := 210));
+x := if c then y else z fi := (z) := 220;
+write (x); write (y); write (z);
+write (a[2])

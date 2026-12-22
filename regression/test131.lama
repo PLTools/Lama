@@ -1,0 +1,34 @@
+-- Indirect assignment evaluates the left side up to the reference it designates (the condition of
+-- "if", the scrutinee of "case", the expressions before the last one of a sequence, the array and the
+-- index of an element), then the right side, then stores the value; the right side is evaluated once
+
+fun t (n, v) { write (n); v }
+
+var x = 0, y = 0, a = [0, 0], b = [0, 0];
+
+a[t (1, 0)] := t (2, 1);
+write (a[0]);
+
+if t (1, 1) then t (2, a) [t (3, 1)] else b[0] fi := t (4, 5);
+write (a[1]);
+
+if t (1, 0) then x elif t (2, 1) then (t (3, 0); b[t (4, 1)]) else y fi := t (5, 6);
+write (b[1]);
+
+(t (1, 0); x) := t (2, 7);
+write (x);
+
+(t (1, 0); t (2, b)) [t (3, 0)] := t (4, 8);
+write (b[0]);
+
+case t (1, 2) of 1 -> x | 2 -> t (2, a) [t (3, 0)] esac := t (4, 9);
+write (a[0]);
+
+(let [u, v] = t (1, [a, b]) in t (2, 0); v[t (3, 1)]) := t (4, 10);
+write (b[1]);
+
+write (if t (1, 1) then x else y fi := t (2, 11));
+write (x);
+
+x := if t (1, 0) then a[0] else y fi := t (2, 12);
+write (x); write (y)

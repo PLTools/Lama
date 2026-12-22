@@ -64,8 +64,8 @@ let () =
               output_string ch (Buffer.contents cram_buf)))
       done);
   (* Native code: x86-64 on every system; x86-32 with the shared runtime (-32) and with the legacy
-     one (-m32-legacy), built on Linux only. Not the programs that do not compile (054, 110), that
-     print an address (803) or, on x86-32, that use constants beyond 31 bits (115) *)
+     one (-m32-legacy), built on Linux only. Not the programs that print an address (803) or, on
+     x86-32, that use constants beyond 31 bits (115) *)
   let native dir option runtime ~linux_only ~skip =
     ignore (Sys.command ("mkdir -p " ^ dir));
     Out_channel.with_open_text (dir ^ "/dune") (fun dunech ->
@@ -96,12 +96,12 @@ let () =
                 output_string ch (Buffer.contents cram_buf)))
         done)
   in
-  native "x64" "-64" "runtime" ~linux_only:false ~skip:[54; 110; 803];
-  native "x32" "-32" "runtime/x32" ~linux_only:true ~skip:[54; 110; 115; 803];
-  native "x32-legacy" "-m32-legacy" "runtime32" ~linux_only:true ~skip:[54; 110; 115; 803];
+  native "x64" "-64" "runtime" ~linux_only:false ~skip:[803];
+  native "x32" "-32" "runtime/x32" ~linux_only:true ~skip:[115; 803];
+  native "x32-legacy" "-m32-legacy" "runtime32" ~linux_only:true ~skip:[115; 803];
 
-  (* The stack machine interpreter (-s); not the programs it does not run: indirect assignments
-     (054, 110), a call of an external function (111) and a closure written as an integer (803) *)
+  (* The stack machine interpreter (-s); not the programs it does not run: a call of an external
+     function (111) and a closure written as an integer (803) *)
   ignore (Sys.command "mkdir -p sm");
   Out_channel.with_open_text "sm/dune" (fun dunech ->
       let dprintfn fmt = Format.kasprintf (Printf.fprintf dunech "%s\n") fmt in
@@ -117,7 +117,7 @@ let () =
         let lama_file = Printf.sprintf "test%03d.lama" i in
         let input_file = Printf.sprintf "test%03d.input" i in
 
-        if Sys.file_exists lama_file && not (List.mem i [54; 110; 111; 803]) then (
+        if Sys.file_exists lama_file && not (List.mem i [111; 803]) then (
           cram_printfn
             "  $ ../../src/Driver.exe -runtime ../../runtime -I ../../stdlib/x64 -s ../test%03d.lama < ../test%03d.input"
             i i;
