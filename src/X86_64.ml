@@ -557,6 +557,17 @@ let shared_symbol_directives (target_os : os_t) symbol =
 let arity_failure_format =
   "Function %s called with incorrect arguments count. Expected: %d. Actual: %d\n"
 
+(* The check of the number of the arguments n in the entry of the closures of a function of the runtime
+   with the arity given by SM.runtime_arities: the format of its failure, the number it compares n
+   with, and the condition of the jump to the function. A variadic function needs at least the
+   arguments before the variadic ones *)
+let closure_arity_check = function
+  | `Exactly n -> (arity_failure_format, n, "e")
+  | `At_least n ->
+      ( "Function %s called with incorrect arguments count. Expected: at least %d. Actual: %d\n",
+        n,
+        "ge" )
+
 (* For vararg functions where we pass them in the stdlib function using va_list,
    we have to unbox values to print them correctly.
    For this we have special assemply functions in `printf.S`.
@@ -836,8 +847,8 @@ let compile cmd env imports code =
                    closures (not one of the unit with the same name, which is not external) *)
                 let address, env =
                   match List.assoc_opt name runtime_arities with
-                  | Some n when ext = E && closure = [] ->
-                      (M (F, I, A, closure_stub_label asm_name), env#closure_stub asm_name name n)
+                  | Some arity when ext = E && closure = [] ->
+                      (M (F, I, A, closure_stub_label asm_name), env#closure_stub asm_name name arity)
                   | _ -> (M (F, ext, A, closure_entry ~is_extern:(ext = E) asm_name), env)
                 in
                 let l, env = env#allocate in
@@ -977,7 +988,7 @@ let compile cmd env imports code =
                   else
                     let argc_correct_label = argc_correct_label asm_f in
                     let pat_addr, env = env#string arity_failure_format in
-                    let name_addr, env = env#string f in
+                    let name_addr, env = env#string (Subst.subst f) in
                     let pat_loc, env = env#allocate in
                     let name_loc, env = env#allocate in
                     let expected_loc, env = env#allocate in
@@ -1331,8 +1342,8 @@ class env prg mode topname =
     val publics = S.empty
     val externs = S.empty
     (* the functions of the runtime whose closures the unit makes: their labels, names and numbers of
-       arguments *)
-    val closure_stubs : (string * string * int) list = []
+       arguments (see SM.runtime_arities) *)
+    val closure_stubs : (string * string * [ `Exactly of int | `At_least of int ]) list = []
     val nlabels = 0
     val nchecks = 0 (* the number of labels after run-time checks *)
     val first_line = true
@@ -1545,16 +1556,17 @@ class env prg mode topname =
 (* The entries of the closures of the functions of the runtime that the unit makes. A function of
    the runtime does not check the number of the arguments of a call, as the prologue of a function of
    Lama does (a direct call is checked at compile time, see SM.runtime_arities): the entry checks it
-   in r11 and jumps to the function (to its entry for a closure, closure_entry), or fails as that
-   prologue does. It is called as the function, its return address on the stack: the failure, which
+   in r11 (at least the arguments before the variadic ones of a variadic function) and jumps to the
+   function (to its entry for a closure, closure_entry), or fails as that prologue does. It is called as the function, its return address on the stack: the failure, which
    does not return, aligns the stack for the call of the C function. The entries of all the units
    behave the same, and the program uses one of them (closure_stub_label). An entry has no label
    inside, so that a linker that drops the entries it does not use (ld64) drops each one whole *)
 let closure_stubs env =
   List.fold_left
-    (fun (env, code) (asm_name, name, n) ->
-      let pattern, env = env#string arity_failure_format in
-      let fname, env = env#string name in
+    (fun (env, code) (asm_name, name, arity) ->
+      let format, n, cond = closure_arity_check arity in
+      let pattern, env = env#string format in
+      let fname, env = env#string (Subst.subst name) in
       let stub = closure_stub_label asm_name in
       ( env,
         code
@@ -1564,7 +1576,7 @@ let closure_stubs env =
         @ [
             Label stub;
             Binop ("cmp", L n, r11);
-            CJmp ("e", closure_entry ~is_extern:true asm_name);
+            CJmp (cond, closure_entry ~is_extern:true asm_name);
             Mov (r11, rcx);
             Mov (L n, rdx);
             Mov (fname, rsi);
@@ -1643,14 +1655,14 @@ let genasm cmd prog =
 
 (* Builds a program: generates the assembler file and compiles it with the clang toolchain *)
 let build cmd prog =
-  let find_objects imports paths =
+  let find_objects imports search_path =
     let module S = Set.Make (String) in
     let rec iterate acc s = function
       | [] -> acc
       | import :: imports ->
           if S.mem import s then iterate acc s imports
           else
-            let path, intfs = Interface.find import paths in
+            let path, intfs = Interface.find import (search_path import) in
             iterate
               (Filename.concat path (import ^ ".o") :: acc)
               (S.add import s)
@@ -1676,7 +1688,7 @@ let build cmd prog =
   let debug_flags = if cmd#is_debug then [ "-g" ] else [] in
   match cmd#get_mode with
   | `Default ->
-      let objs = find_objects (fst @@ fst prog) cmd#get_include_paths in
+      let objs = find_objects (fst @@ fst prog) cmd#get_search_path in
       let runtime =
         Filename.concat cmd#get_runtime_path
           (match cmd#march with

@@ -63,7 +63,7 @@
      "../../runtime32"
      (setenv
       LAMAC
-      "../../src/Driver.exe -m32-legacy -I ../../runtime32"
+      "../../src/Driver.exe -m32-legacy -runtime ../../runtime32"
       (run make -j2 -f ../Makefile all)))))))
 (install
  (section share)

@@ -539,9 +539,11 @@ void op_ffi_call(DECL_STATE) {
 /*
  * The entry of the closures of a function of the runtime: unlike a function of
  * the bytecode, it has no BEGIN that checks the number of the arguments of a
- * call, so the entry checks it as BEGIN does, then calls the function. A direct
- * call (op_ffi_call) is checked at compile time. All the closures of the
- * function, in every unit, have this entry: they are equal
+ * call, so the entry checks it as BEGIN does, then calls the function. A
+ * variadic function needs at least the arguments before the variadic ones, and
+ * its failure names it, as in the native code. A direct call (op_ffi_call) is
+ * checked at compile time. All the closures of the function, in every unit,
+ * have this entry: they are equal
  */
 void op_ffi_closure_call(DECL_STATE) {
   const ffi_resolved *res = (const ffi_resolved *)ip[1].ptr;
@@ -549,6 +551,11 @@ void op_ffi_closure_call(DECL_STATE) {
     failure("Function called with incorrect arguments count. Expected: %d. "
             "Actual: %" PRIdPTR "\n",
             res->arity, bp[0]);
+  }
+  if (res->kind == FFI_VARIADIC && bp[0] < res->fixed_args) {
+    failure("Function %s called with incorrect arguments count. Expected: at "
+            "least %d. Actual: %" PRIdPTR "\n",
+            res->variadic_name, res->fixed_args, bp[0]);
   }
   MUSTTAIL return op_ffi_call(STATE);
 }

@@ -1,0 +1,15 @@
+-- A quote in a name, which the compiler maps to "$" inside: a function called with a wrong number of
+-- arguments is named as in the source, also a nested one, in every mode (the VM names no function)
+
+fun foo' (x) { x + 1 }
+
+fun outer' (n) {
+  fun inner' (x) { x + n }
+  inner'
+}
+
+var f = foo', g = outer' (10), x' = 5;
+
+write (f (x'));
+write (g (1));
+g (1, 2)

@@ -31,13 +31,13 @@ fun createMatcher (buf, pos, line, col) {
   }
 
   -- Moves the position pointer on given number of characters.
+  -- A tab is one column, as in the positions the compiler reports.
   fun shift (n) {
     var i, l = line, c = col;
     
     for i := pos, i < pos+n, i := i+1 do
       case buf [i] of
         '\n' -> l := l + 1; c := 1
-      | '\t' -> c := c + 8
       | _    -> c := c + 1
       esac
     od;
@@ -55,7 +55,7 @@ fun createMatcher (buf, pos, line, col) {
     if s.length > rest ()
     then Fail (sprintf ("""%s"" expected", s), line, col)
     elif matchSubString (buf, s, pos) then Succ (s, shift (s.length)) 
-    else Fail (sprintf ("""%s"" expected at", s), line, col)
+    else Fail (sprintf ("""%s"" expected", s), line, col)
     fi
   }
 

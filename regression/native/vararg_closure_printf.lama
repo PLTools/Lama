@@ -1,0 +1,4 @@
+var p = printf;
+p ("%d %s\n", 1, "two");
+p ("three\n");
+p ()

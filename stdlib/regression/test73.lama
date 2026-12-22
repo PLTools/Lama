@@ -1,0 +1,27 @@
+-- Matcher counts a tab as one column, as the compiler does in its positions, and its failures say
+-- what is expected where (the line and the column follow the message)
+
+import Matcher;
+
+fun show (r) {
+  case r of
+    Succ (s, m)    -> printf ("Succ (%d characters, %d:%d)\n", s.length, getLine (m), getCol (m))
+  | Fail (e, l, c) -> printf ("Fail (%s, %d:%d)\n", e, l, c)
+  esac
+}
+
+var m = initMatcher ("\ta\n\t\tb c\tdd");
+
+show (matchString (m, "\ta"));
+case matchString (m, "\ta\n\t\t") of
+  Succ (_, m) ->
+    show (matchString (m, "b c\t"));
+    show (matchRegexp (m, createRegexp ("[a-z] [a-z]\t", "two letters and a tab")));
+    show (matchString (m, "x"));
+    show (matchString (m, "b c and more"));
+    show (matchRegexp (m, createRegexp ("[0-9]+", "a number")));
+    show (endOfMatcher (m));
+    case matchString (m, "b c\tdd") of
+      Succ (_, m) -> show (endOfMatcher (m))
+    esac
+esac

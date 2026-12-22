@@ -222,6 +222,8 @@
   (deps test148.lama test148.input))
 (cram (applies_to test160)
   (deps test160.lama test160.input))
+(cram (applies_to test166)
+  (deps test166.lama test166.input))
 (cram (applies_to test801)
   (deps test801.lama test801.input))
 (cram (applies_to test802)
