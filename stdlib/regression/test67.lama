@@ -1,0 +1,23 @@
+-- Closures of the functions of Std, called with the right number of arguments, also by the units
+-- of the standard library: those that take their arguments as an array in the shared runtime
+-- (string, substring, clone, stringcat, ++, :), others, and variadic ones (printf, sprintf); then a
+-- call with a wrong number of arguments, which fails when it runs, as for a function of Lama
+
+import List;
+import Fun;
+
+var s = substring, c = clone, sc = stringcat, p = printf, sp = sprintf, cons = infix :, cat = infix ++;
+
+printf ("%s\n", s ("abcdef", 1, 3));
+printf ("%s\n", string (map (string, {1, 22, 333})));
+printf ("%s\n", foldl (infix ++, "", map (string, {1, 22, 333})));
+printf ("%s\n", string (c ([1, 2, 3])));
+printf ("%s\n", sc ({"a", "b", "c"}));
+printf ("%s\n", string (foldl (fun (acc, x) { cons (x, acc) }, {}, {1, 2, 3})));
+printf ("%s\n", cat ("x", "y"));
+printf ("%d\n", foldl (infix +, 0, map (length, {"a", "bb", "ccc"})));
+printf ("%d\n", length $ "abcd");
+p ("%d %s\n", 1, "two");
+printf ("%s\n", sp ("%d-%d", 3, 4));
+printf ("%d\n", (fun (f) { f ("abc", 1, 1) }) (s).length);
+s ("abc", 1)

@@ -1,0 +1,3 @@
+var f = string;
+write (length (f (123)));
+write (length (f ()))

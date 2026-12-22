@@ -1,0 +1,3 @@
+var s = substring;
+write (length (s ("abcdef", 1, 3)));
+write (length (s ("abc", 1)))

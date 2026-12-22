@@ -188,9 +188,10 @@ let compile cmd env imports code =
     if legacy then []
     else
       List.filter_map
-        (function `Fun name -> Some (labeled name) | _ -> None)
+        (function `Fun (name, _) -> Some (labeled name) | _ -> None)
         (snd (Interface.find "Std" cmd#get_include_paths))
   in
+  let runtime_arities = SM.runtime_arities cmd in
   let suffix = function
   | "<"  -> "l"
   | "<=" -> "le"
@@ -352,11 +353,17 @@ let compile cmd env imports code =
           | IMPORT _name -> env, []
 
           | CLOSURE (name, closure) ->
-             (* the legacy runtime takes the arguments of its functions one by one in every call *)
-             let asm_name =
+             (* the legacy runtime takes the arguments of its functions one by one in every call;
+                a function of the runtime checks the number of the arguments in the entry of its
+                closures (not one of the unit with the same name, which is not external) *)
+             let asm_name, env =
                let asm_name = env#asm_name name in
-               if legacy then asm_name
-               else X86_64.closure_entry ~is_extern:(env#is_external asm_name) asm_name
+               match List.assoc_opt name runtime_arities with
+               | Some n when env#is_external asm_name && closure = [] ->
+                   X86_64.closure_stub_label asm_name, env#closure_stub asm_name name n
+               | _ ->
+                   if legacy then asm_name, env
+                   else X86_64.closure_entry ~is_extern:(env#is_external asm_name) asm_name, env
              in
              let pushr, popr =
                List.split @@ List.map (fun r -> (Push r, Pop r)) (env#live_registers 0)
@@ -578,9 +585,7 @@ let compile cmd env imports code =
              let env, check_argc =
                if f = cmd#topname then env, []
                else
-                 let pattern, env =
-                   env#string "Function %s called with incorrect arguments count. Expected: %d. Actual: %d\n"
-                 in
+                 let pattern, env = env#string X86_64.arity_failure_format in
                  let name, env = env#string f in
                  let correct = X86_64.argc_correct_label asm_f in
                  env,
@@ -771,6 +776,15 @@ class env prg topname =
     method register_extern name = {< externs = S.add name externs >}
     method is_external name = S.mem name externs
 
+    (* the functions of the runtime whose closures the unit makes, see X86_64.closure_stubs *)
+    val closure_stubs : (string * string * int) list = []
+
+    method closure_stub asm_name name n =
+      if List.exists (fun (f, _, _) -> f = asm_name) closure_stubs then self
+      else {< closure_stubs = (asm_name, name, n) :: closure_stubs >}
+
+    method closure_stubs = List.rev closure_stubs
+
     method max_locals_size = max_locals_size
 
     method has_closure = has_closure
@@ -946,12 +960,40 @@ class env prg topname =
 
   end
 
+(* The entries of the closures of the functions of the runtime that the unit makes, as on x86-64 (see
+   X86_64.closure_stubs): the number of the arguments is in %ecx. The legacy runtime takes the
+   arguments of its functions one by one in every call *)
+let closure_stubs cmd env =
+  List.fold_left
+    (fun (env, code) (asm_name, name, n) ->
+      let pattern, env = env#string X86_64.arity_failure_format in
+      let fname, env = env#string name in
+      let stub = X86_64.closure_stub_label asm_name in
+      let fail = stub ^ "_fail" in
+      let entry =
+        if cmd#is_legacy_x32_runtime then asm_name else X86_64.closure_entry ~is_extern:true asm_name
+      in
+      env,
+      code @
+      [Label stub;
+       Binop ("cmp", L n, ecx);
+       CJmp  ("ne", fail);
+       Jmp   entry;
+       Label fail;
+       Push  ecx;
+       Push  (L n);
+       Push  fname;
+       Push  pattern;
+       Call  "failure"])
+    (env, []) env#closure_stubs
+
 (* Generates an assembler text for a program: first compiles the program into
    the stack code, then generates x86 assember code, then prints the assembler file
 *)
 let genasm cmd prog =
   let sm        = SM.compile cmd prog in
   let env, code = compile cmd (new env sm cmd#topname) (fst (fst prog)) sm in
+  let env, stubs = closure_stubs cmd env in
   let globals =
     List.map (fun s -> Meta (Printf.sprintf "\t.globl\t%s" s)) env#publics
   in
@@ -978,7 +1020,7 @@ let genasm cmd prog =
       globals @
       data @
       [Meta "\t.text"; Label ".Ltext"; Meta "\t.stabs \"data:t1=r1;0;4294967295;\",128,0,0,0"] @
-      code);
+      code @ stubs);
   Buffer.contents asm
 
 (* Builds a program: generates the assembler file and compiles it with the gcc toolchain *)
