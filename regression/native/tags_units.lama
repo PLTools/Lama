@@ -1,0 +1,20 @@
+-- The S-expressions made in the program and in TagsA and TagsB, by constructors that share their
+-- first 10 characters: the same constructor is the same tag in every unit, different ones are
+-- different tags, for "=", compare and case; the lists of the units and of the program, and those
+-- that the function of ":" makes, are the same lists
+
+import TagsA;
+import TagsB;
+
+var cons = infix :;
+
+printf ("same: %s\n", {makeA (1) = Abcdefghijk1 (1), makeAA (2) = makeB (2), makeBB (3) = Abcdefghijk3 (3),
+                       compare (makeAA (2), makeB (2)), whichA (makeB (0)), whichB (makeAA (0)),
+                       whichA (makeBB (0)), whichB (Abcdefghijk1 (0)),
+                       case makeB (5) of Abcdefghijk2 (x) -> x | _ -> 0 esac}.string);
+printf ("different: %s\n", {makeA (1) = makeB (1), makeB (1) = makeBB (1), Abcdefghijk1 (1) = makeAA (1),
+                            compare (makeA (1), makeB (1)), compare (makeBB (1), makeB (1)),
+                            case makeA (5) of Abcdefghijk2 (x) -> x | Abcdefghijk3 (x) -> x | _ -> 0 esac}.string);
+printf ("lists: %s\n", {isListA (listA ()), isListB (listA ()), isListA (1 : 2), isListB (cons (1, cons (2, {}))),
+                        isListA (cons (1, 2)), listA () = cons (1, cons (2, {})),
+                        case listA () of x : y -> x | _ -> 0 esac}.string)

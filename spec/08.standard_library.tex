@@ -25,9 +25,9 @@ The following declarations are accessible:
 
 \descr{\lstinline|fun string (x)|}{Converts \lstinline|x| into its string representation: an integer in decimal notation, a string in double quotes
   (its characters are not escaped), an array as "\lstinline|[$a_1$, $\dots$, $a_k$]|", an S-expression as "\lstinline|$C$ ($a_1$, $\dots$, $a_k$)|", or as
-  "\lstinline|$C$|" if it has no arguments (only the significant characters of the constructor name are shown, see Chapter~\ref{sec:limitations}),
-  a non-empty list as "\lstinline|\{$a_1$, $\dots$, $a_k$\}|", or as "\lstinline+\{$a_1$, $\dots$, $a_k$ | $t$\}+" if its last tail $t$ is not a list,
-  and a closure as "\lstinline|<closure 0x$c$, $v_1$, $\dots$, $v_n$>|", where $c$ is the address of its code in hexadecimal and $v_i$ are
+  "\lstinline|$C$|" if it has no arguments (with the whole name $C$ of its constructor), a non-empty list as
+  "\lstinline|\{$a_1$, $\dots$, $a_k$\}|", or as "\lstinline+\{$a_1$, $\dots$, $a_k$ | $t$\}+" if its last tail $t$ is not a list, and a
+  closure as "\lstinline|<closure 0x$c$, $v_1$, $\dots$, $v_n$>|", where $c$ is the address of its code in hexadecimal and $v_i$ are
   the captured values (the interpreters, options \lstinline|-i| and \lstinline|-s|, show a closure as "\lstinline|<closure>|"). The empty
   list is the integer 0, so it is shown as "\lstinline|0|". Does not terminate on cyclic data structures.}
 
@@ -73,14 +73,21 @@ their positions (for example, "\texttt{\%1\$d}"), integer arguments are truncate
 
 \descr{\lstinline|fun clone (value)|}{Performs a shallow cloning of the argument value.}
 
-\descr{\lstinline|fun hash (value)|}{Returns integer hash for the argument value; also works for cyclic data structures.}
+\descr{\lstinline|fun hash (value)|}{Returns integer hash for the argument value; also works for cyclic data structures. The hash of an
+  S-expression takes the whole name of its constructor into account, by its hash (see \lstinline|tagHash|).}
 
-\descr{\lstinline|fun tagHash (s)|}{Returns an integer value for a hash of tag, represented by string \lstinline|s|; only the first
-  10 characters of \lstinline|s| are taken into account (see Chapter~\ref{sec:limitations}).}
+\descr{\lstinline|fun tagHash (s)|}{Returns the hash of a constructor name given as a string \lstinline|s|: a non-negative integer computed
+  from all the characters of \lstinline|s|, which \lstinline|hash| takes for an S-expression with this constructor. It depends on the name
+  only, so it is the same in every run of a program.}
 
 \descr{\lstinline|fun compare (value1, value2)|}{Performs a structural deep comparison of two values. Determines a
   linear order relation for every pair of values. Returns \lstinline|0| if the values are structurally equal, negative or
-  positive integers otherwise. Two closures are equal if they are closures of the same function and the values copied into
+  positive integers otherwise. S-expressions are ordered by their constructors first: S-expressions with the same constructor (the
+  same name, all of its characters) are ordered by the numbers of their arguments, then by their arguments from left to right; different
+  constructors are ordered by their names, a shorter name first, and of two names of the same length the one with the lesser character
+  at the first place where they differ, where the underscore comes first, then the lowercase letters, the uppercase letters and the
+  digits, each in their usual order, and the quote last (for example, \lstinline|B| comes before \lstinline|Aa|, and \lstinline|Ab|
+  before \lstinline|AB|). Two closures are equal if they are closures of the same function and the values copied into
   them (see Section~\ref{sec:scope_expressions}) are equal; the order of two closures which are not equal is unspecified
   (it may depend on the addresses of their code). May not work for cyclic data structures.}
 
@@ -149,7 +156,8 @@ The seed is auto-initialised by current time at program start time.}
   an integer.}
 
 \descr{\lstinline|fun compareTags (x, y)|}{Compares the tags of two S-expressions, ignoring their arguments: returns 0 if the tags are equal,
-  and a negative or a positive integer otherwise, as \lstinline|compare| does. An argument which is not an S-expression is a run-time failure.}
+  and a negative or a positive integer otherwise, in the order of the constructors in which \lstinline|compare| orders S-expressions. An
+  argument which is not an S-expression is a run-time failure.}
 
 \descr{\lstinline|fun disableGC ()|}{Disables the garbage collector: while it is disabled, the heap grows instead of being collected. Returns 0.}
 

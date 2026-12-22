@@ -1,0 +1,16 @@
+-- The lists that the function of ":" makes, "infix :" taken as a value, are the lists of the program:
+-- they match the patterns of lists, they are equal to the lists of the program, and string shows them
+-- as lists
+
+var cons = infix :, l = cons (1, cons (2, {})), m = cons (Abcdefghijklmn, cons (Abcdefghijklmo, 0));
+
+write (case l of x : y -> x | _ -> 0 esac);
+write (case l of {1, 2} -> 1 | _ -> 0 esac);
+write (case cons (3, 4) of x : y -> x + y | _ -> 0 esac);
+write (l = {1, 2});
+write (compare (l, 1 : 2 : {}));
+write (compare (l, {1, 3}));
+write (string (l) = "{1, 2}");
+write (string (cons (1, 2)) = "{1 | 2}");
+write (string (m) = "{Abcdefghijklmn, Abcdefghijklmo}");
+write (case m of Abcdefghijklmo : _ -> 1 | Abcdefghijklmn : _ -> 2 | _ -> 3 esac)

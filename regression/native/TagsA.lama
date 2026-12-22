@@ -1,0 +1,8 @@
+-- A unit of tags.t: it makes and matches S-expressions whose constructors share their first 10
+-- characters with each other, and with those of TagsB, and lists
+
+public fun makeA (n) { Abcdefghijk1 (n) }
+public fun makeAA (n) { Abcdefghijk2 (n) }
+public fun whichA (x) { case x of Abcdefghijk1 (_) -> 1 | Abcdefghijk2 (_) -> 2 | Abcdefghijk3 (_) -> 3 | _ -> 0 esac }
+public fun listA () { {1, 2} }
+public fun isListA (x) { case x of _ : _ -> 1 | _ -> 0 esac }

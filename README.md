@@ -225,6 +225,9 @@ on Linux `tutorial/x32/Hello.x32.exe`, in the clone.
   library built for x86-32, and `lamac -m32-legacy` with the legacy runtime library of the previous
   versions.
 * Added `let ... in ...` construct.
+* The whole name of a constructor is significant, as in the interpreters: in the compiled code a tag
+  was a hash of its first 10 characters (5 on x86-32), and constructors whose names shared them were
+  the same constructor.
 * Added `-g` mode
 * Changed regex syntax ...
 

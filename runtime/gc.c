@@ -809,7 +809,7 @@ void dump_heap () {
       case CLOSURE: fprintf(stderr, "of kind CLOSURE\n"); break;
       case STRING: fprintf(stderr, "of kind STRING\n"); break;
       case SEXP:
-        fprintf(stderr, "of kind SEXP with tag %s\n", de_hash(TO_SEXP(content_ptr)->tag));
+        fprintf(stderr, "of kind SEXP with tag %s\n", TO_SEXP(content_ptr)->tag);
         break;
     }
   }
@@ -949,6 +949,8 @@ obj_field_iterator field_begin_iterator (void *obj) {
       it.cur_field = get_end_of_obj(it.obj_ptr);
       break;
     }
+    // the first word of a closure, its code, and of an S-expression, its tag (the address of the
+    // name of its constructor), point out of the heap: they are not fields
     case CLOSURE:
     case SEXP: {
       it.cur_field = (char *)it.cur_field + MEMBER_SIZE;
@@ -1059,7 +1061,7 @@ void *alloc_sexp (uintptr_t members) {
   obj->id = cur_id;
 #endif
   obj->forward_address = 0;
-  obj->tag             = 0;
+  obj->tag             = NULL;
 #ifdef DEBUG_PRINT
   printf("Allocated sexp\n");
 #endif

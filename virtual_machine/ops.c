@@ -269,14 +269,15 @@ void op_barray(DECL_STATE) {
 
 void op_sexp(DECL_STATE) {
   ip++;
-  intptr_t tag_hash = ip->anum;
+  // the tag, the address of the name of the constructor (see lama_tag in the runtime)
+  intptr_t tag = ip->anum;
   ip++;
   int32_t n_fields = ip->num;
 
-  VM_DEBUG("SEXP: tag_hash=0x%lx, n_fields=%d\n", tag_hash, n_fields);
-  // Use the free slot below the current top for tag_hash.
+  VM_DEBUG("SEXP: tag=%s, n_fields=%d\n", (const char *)tag, n_fields);
+  // Use the free slot below the current top for the tag.
   intptr_t *args = sp - 1;
-  args[0] = tag_hash;
+  args[0] = tag;
   STACK_REVERSE(args, n_fields + 1);
 
   SYNC_GC_STACK(args);
@@ -288,14 +289,14 @@ void op_sexp(DECL_STATE) {
 
 void op_tag(DECL_STATE) {
   ip++;
-  intptr_t tag_hash = ip->anum;
+  intptr_t tag = ip->anum;
   ip++;
   int32_t n_fields = ip->num;
 
   intptr_t val = STACK_POP(sp);
-  VM_DEBUG("TAG: tag_hash=0x%lx n_fields=%d val=0x%lx\n",
-           (unsigned long)tag_hash, n_fields, (long)val);
-  intptr_t result = Btag((void *)val, tag_hash, BOX(n_fields));
+  VM_DEBUG("TAG: tag=%s n_fields=%d val=0x%lx\n", (const char *)tag, n_fields,
+           (long)val);
+  intptr_t result = Btag((void *)val, tag, BOX(n_fields));
   VM_DEBUG("TAG: result=%ld\n", (long)UNBOX(result));
   STACK_PUSH(sp, result);
   DISPATCH();
