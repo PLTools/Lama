@@ -25,13 +25,33 @@ an error into a warning of the run.
     the formula, so that each keeps its style;
   - the examples saved in an `lrbox` are blocks;
   - `\lama` is text, the page has a title and a link to the PDF;
-  - every `\descr` entry is an item of a definition list with a stable anchor.
+  - every `\descr` entry is an item of a definition list with a stable anchor;
+  - the cross-references of `../lama-xrefs.tex` (below) are made without the `.aux` file of the
+    PDF.
 - `lama-html.css` — the style of the page, on top of that of LaTeXML.
+
+## Cross-references and the index
+
+`spec/lama-xrefs.tex` defines them for the PDF; the binding does the same in the HTML version.
+
+- `\defterm{x}` is the left-hand side of the production of a non-terminal, the target `#nt-x`;
+  `\nonterm{x}` is a use of it, a link to the production. `\nontermstyle{x}` has the style alone.
+- `\stdref{\lstinline|printf|}` is a mention of a name of the standard library, a link to its
+  entry: to the function or variable of that name, to the infix operator, or, for a name with a
+  capital letter, to the unit (the section labelled `sec:std:<unit>` or `sec:<unit>`).
+- A non-terminal or a name without a target is a warning of the build (in the log of LaTeX:
+  "Non-terminal `x' undefined", "Library name `x' undefined"), and its text is not a link.
+- `\index{...}` entries make the index: `makeindex` for the PDF, `latexmlpost` for the HTML page.
+
+The links keep the font and the colour of the text: in the PDF they have no border, in the HTML
+page a faint dotted underline. The anchor of a non-terminal is also a named destination of the PDF
+(`lama-spec.pdf#nt-scopeExpression`).
 
 ## Anchors
 
 Sections and figures with a `\label` have it as their anchor: `#sec:stdlib`, `#sec:std`,
-`#case_expression`. An entry of the standard library has an anchor made of its kind and name:
+`#case_expression`. The production of a non-terminal is `#nt-` and its name: `#nt-scopeExpression`.
+An entry of the standard library has an anchor made of its kind and name:
 
 | entry                        | anchor                   |
 |------------------------------|--------------------------|
@@ -44,4 +64,5 @@ The characters of an operator are spelled out (`+` plus, `-` minus, `*` star, `/
 `?` question, `<` lt, `>` gt, `:` colon, `=` eq, `\` backslash, `.` dot), so `<+>` is
 `#infix-lt-plus-gt`. A name described more than once gets the title of its (sub)section as well:
 `#fun-compareOf-maps`, `#fun-compareOf-sets`, `#fun-compareOf-hash-tables`. Each entry has a `¶`
-link to itself.
+link to itself. These anchors are also the named destinations of the PDF
+(`lama-spec.pdf#fun-printf`) and labels of LaTeX.

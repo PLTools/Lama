@@ -4,12 +4,12 @@
 \chapter{Debugging Support}
 \label{sec:debugging}
 
-Programs compiled to native code can be debugged with \textsc{GDB}~\cite{gdb} on \textsc{GNU/Linux}, on all three native targets
+Programs compiled to native code can be debugged with \textsc{GDB}~\cite{gdb}\index{debugging}\index{GDB} on \textsc{GNU/Linux}, on all three native targets
 (\textsc{x86-64}, "\texttt{-32}" and "\texttt{-m32-legacy}", see Chapter~\ref{sec:driver}).
 
 \section{Debug Information}
 
-With the option "\texttt{-g}" the compiler describes the program in the \textsc{DWARF} format (version 4) in the assembly file, and so in the
+With the option "\texttt{-g}" the compiler describes the program in the \textsc{DWARF} format\index{DWARF} (version 4) in the assembly file, and so in the
 object file and in the executable:
 
 \begin{itemize}
@@ -35,7 +35,7 @@ the word $2n+1$, any other value a pointer into the heap), and without the print
 
 Without "\texttt{-g}" there is no debug information: a function $f$ can be found only by the name of its code "\texttt{L}$f$" (for
 example, "\texttt{break Lf}"), and a global variable $x$ as "\texttt{global\_}$x$". In both cases every function has call frame
-information, with which the debugger finds the frames of the callers ("\texttt{backtrace}"), also through the functions of the runtime
+information\index{call frame information}, with which the debugger finds the frames of the callers ("\texttt{backtrace}"), also through the functions of the runtime
 library.
 
 On \textsc{macOS} the compiler emits the same debug information, which the assembler of \textsc{clang} accepts; it has not been tried
@@ -45,12 +45,12 @@ pointer.
 
 \section{Printing Values}
 
-The file "\texttt{gdb/.gdbinit}" of the distribution makes \textsc{GDB} (built with \textsc{Python}) show the values of Lama for all three
+The file "\texttt{gdb/.gdbinit}" of the distribution makes \textsc{GDB} (built with \textsc{Python}) show the values of Lama\index{GDB!printing values} for all three
 native targets. To use it, either the whole file has to be put in a proper place (usually the home directory), or it has to be read
 with "\texttt{source}~$path$\texttt{/gdb/.gdbinit}"; consult \textsc{GDB} documentation for details. It defines
 
 \begin{itemize}
-\item a printer of the values of the type "\texttt{lama\_value}", which shows a value as the function \lstinline|string| does: for
+\item a printer of the values of the type "\texttt{lama\_value}", which shows a value as the function \stdref{\lstinline|string|} does: for
   example, "\texttt{print x}" shows \texttt{42}, \texttt{"abc"}, \texttt{[1, 2]}, \texttt{\{1, 2\}} or \texttt{Cons (1, Nil)}, and so
   do "\texttt{info locals}" and the arguments in a backtrace; "\texttt{print/r x}" shows the word itself;
 \item the command "\texttt{pp }$e$", which shows the value of an expression $e$ of \textsc{GDB}, taken as a word, the same way: for
@@ -64,7 +64,7 @@ with "\texttt{source}~$path$\texttt{/gdb/.gdbinit}"; consult \textsc{GDB} docume
 \section{Run-time Errors}
 
 Both runtime libraries, the shared one and the legacy one ("\texttt{-m32-legacy}"), catch the segmentation faults of a native
-program. A stack overflow, a segmentation fault at an address near the top of the stack, is a run-time failure: the program prints
+program. A stack overflow\index{stack overflow}, a segmentation fault at an address near the top of the stack, is a run-time failure: the program prints
 ``\texttt{*** FAILURE: stack overflow}'' on the standard error stream and exits with the code 255, as the virtual machine does (the
 handler runs on a stack of its own). Any other segmentation fault prints ``\texttt{Segmentation fault in a Lama program, backtrace:}''
 followed by the addresses of the frames on the stack, and the program is killed by the signal \texttt{SIGSEGV}.

@@ -101,3 +101,23 @@ math mtext { white-space: nowrap; }
 /* Targets of the links within the page */
 :target { scroll-margin-top: 1em; }
 .ltx_figure:target { background: #fffbe6; }
+
+/* The links of a non-terminal to its production and of a name of the standard library to its
+   entry (lama-xrefs.tex) keep the colour and the font of the text, as in the PDF; a faint dotted
+   line shows them.  The production is highlighted when it is the target. */
+a.lama-ntref, a.lama-stdref {
+  color: inherit;
+  text-decoration: underline dotted rgba(0, 0, 0, 0.35);
+  text-underline-offset: 0.2em;
+}
+a.lama-ntref:hover, a.lama-stdref:hover {
+  color: var(--lama-accent);
+  text-decoration: underline solid;
+}
+a.ltx_anchor[id^="nt-"] { scroll-margin-top: 3em; }   /* the production above is shown too */
+a.ltx_anchor[id^="nt-"]:target { background: #fff3c4; }
+
+/* The index, in columns */
+.ltx_index > .ltx_indexlist { columns: 16rem 3; column-gap: 2rem; margin-left: 0; padding-left: 0; }
+.ltx_index .ltx_indexentry { break-inside: avoid; }
+.ltx_index .ltx_indexlist .ltx_indexlist { margin-left: 1em; padding-left: 0; }

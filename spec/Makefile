@@ -1,8 +1,10 @@
-# the second run reads the bibliography, the third one the numbers of its entries
+# The second run reads the bibliography and the table of contents, the third one the numbers of the
+# entries of the bibliography, and the index, which makeindex makes from the pages of the second run.
 all: metagen
 	pdflatex lama-spec.tex
 	bibtex lama-spec
 	pdflatex lama-spec.tex
+	makeindex lama-spec
 	pdflatex lama-spec.tex
 
 metagen:
@@ -30,14 +32,16 @@ html: metagen
 	rm -f $(HTML_DIR)/LaTeXML.cache
 # Browsers ignore the lspace of an invisible operator which is the only operator of a row of texts
 # (a MathML "embellished operator", as in "else" \s \nonterm{scopeExpression} of a grammar), an
-# mspace of the same width they do not.
-	perl -CSD -pi -e 's{<mo lspace="([^"]*)">\x{2062}</mo>}{<mspace width="$$1"/>}g' $(HTML_DIR)/index.html
+# mspace of the same width they do not.  The target of the links to a non-terminal, "nt-x", is in
+# a grammar, a formula, and latexmlpost appends "nest" to the ids of its MathML.
+	perl -CSD -pi -e 's{<mo lspace="([^"]*)">\x{2062}</mo>}{<mspace width="$$1"/>}g;' \
+	  -e 's{ (name|id)="(nt-[^"]*)nest"}{ $$1="$$2"}g' $(HTML_DIR)/index.html
 	@tail -n 1 $(XML_DIR)/latexml.log $(XML_DIR)/latexmlpost.log
 
 site: all html
 	cp lama-spec.pdf $(HTML_DIR)/
 
 clean:
-	rm -Rf *~ *.log *.aux *.toc *.bbl *.blg *.out *.bak *.pdf $(HTML_DIR) $(XML_DIR)
+	rm -Rf *~ *.log *.aux *.toc *.bbl *.blg *.out *.idx *.ind *.ilg *.bak *.pdf $(HTML_DIR) $(XML_DIR)
 
 .PHONY: all metagen html site clean

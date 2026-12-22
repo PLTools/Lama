@@ -1,0 +1,204 @@
+% !TEX root = lama-spec.tex
+% Cross-references of the specification: the links of the non-terminals of the grammars to their
+% productions and of the names of the standard library to their entries, and the index.
+%
+% This is the implementation for the PDF.  html/lama-html.ltxml redefines the macros marked [HTML]
+% for the HTML version, which LaTeXML makes without the .aux file.  The names of the targets are
+% the same in both: "nt-scopeExpression", "fun-printf", "var-sysargs", "infix-plus-plus" are the
+% anchors of the HTML page and the named destinations of the PDF.
+\makeatletter
+
+% The links made here have no border in the PDF, so they do not change what is displayed.
+\newcommand\lama@quietlinks{\hypersetup{pdfborder={0 0 0}}}
+
+% \lama@label{name}: the label "name" of the target "name" made here, with the number of the
+% current section or figure.
+\newcommand\lama@label[1]{%
+  \protected@write\@auxout{}{\string\newlabel{#1}{{\@currentlabel}{\thepage}{}{#1}{}}}}
+
+% \lama@link{label}{text}{what}: the text, a link to the target of the label; if the label is not
+% defined, the text alone and the warning "<what> undefined", as for an undefined reference.
+\newcommand\lama@link[3]{%
+  \@ifundefined{r@#1}%
+    {\G@refundefinedtrue\@latex@warning{#3 undefined}#2}%
+    {{\lama@quietlinks\hyperref[#1]{#2}}}}
+
+% \lama@text{text}: the text; in math mode (the grammars are arrays in formulas) a box of it.  [HTML]
+\newcommand\lama@text[1]{\ifmmode\mbox{#1}\else#1\fi}
+
+%-------------------------------------------------------------------------------------------------
+% Non-terminals
+%-------------------------------------------------------------------------------------------------
+% \defterm{x}: the occurrence of the non-terminal x which defines it, the left-hand side of its
+% production.  It is the target "nt-x" of the links to x.
+% \nonterm{x}: a use of x, a link to its definition.  A non-terminal which is used but defined
+% nowhere gives the warning "Non-terminal `x' undefined".
+% \nontermstyle{x}: the style of a non-terminal alone, for a word which is not one.
+\newcommand{\nontermstyle}[1]{\textit{#1}}
+\newcommand{\defterm}[1]{\lama@text{\lama@ntdef{#1}}}
+\newcommand{\nonterm}[1]{\lama@text{\lama@ntuse{#1}}}
+% [HTML] The target is a line above the text, as those of hyperref are, so that a viewer shows the
+% line (in an array \baselineskip is 0).
+\newcommand\lama@ntdef[1]{%
+  {\def\HyperRaiseLinkDefault{\normalbaselineskip}\Hy@raisedlink{\hypertarget{nt-#1}{}}}%
+  \nontermstyle{#1}\lama@label{nt-#1}}
+\newcommand\lama@ntuse[1]{\lama@link{nt-#1}{\nontermstyle{#1}}{Non-terminal `#1'}}
+
+%-------------------------------------------------------------------------------------------------
+% The standard library
+%-------------------------------------------------------------------------------------------------
+% \descr{head}{description}: an entry of the standard library.  [HTML]
+% Its head is the inline code "fun f (...)" of a function, "infix op ... (...)" (or infixl, infixr)
+% of an infix operator, or "v" of a variable.  The entry is the target of the links to it, named
+% "fun-f", "var-v", or "infix-" followed by the names of the characters of op joined by "-"
+% ("infix-plus-plus" for ++, see \lama@opchar below).  If a name is described more than once
+% (compareOf of maps, sets and hash tables), the targets of all its entries have the title of their
+% (sub)section appended ("fun-compareOf-maps"); the number of entries comes from the .aux file of
+% the previous run.  These are the anchors of the HTML version (lamaDescrAnchors in
+% html/lama-html.ltxml).  Each target has a label of the same name.
+\newcommand{\descr}[2]{\smallskip\lama@descrtarget{#1}{#1}\begin{itemize}[noitemsep,topsep=0pt]\item[]{#2}\end{itemize}}
+
+\newcommand\lama@descrtarget[1]{%
+  \let\lama@base\@empty
+  \lama@headcode#1\lstinline||\lama@stop
+  \ifx\lama@base\@empty
+    \@latex@warning{Cannot make a target for the entry \detokenize{#1}}%
+  \else
+    \protected@write\@auxout{}{\string\lama@descrbase{\lama@base}}%
+    \@ifundefined{lama@n@\lama@base}{}{%
+      \ifnum\csname lama@n@\lama@base\endcsname>1
+        \lama@slug{\@currentlabelname}%
+        \edef\lama@base{\lama@base-\lama@slugged}%
+      \fi}%
+    \hypertarget{\lama@base}{}\lama@label{\lama@base}%
+  \fi}
+
+% Read from the .aux file: an entry has the target #1 (before a title is appended).  1 or 2 (many)
+% is the number of the entries with this target.
+\def\lama@descrbase#1{%
+  \@ifundefined{lama@n@#1}{\global\@namedef{lama@n@#1}{1}}{\global\@namedef{lama@n@#1}{2}}}
+
+% The inline code of a head (the first one: "\lstinline|fun left (op, f)|, \lstinline|fun right...")
+% and its words: a kind and a name, or a name of a variable.  The code is passed on as tokens, not
+% stored in a macro, as it may have a "#".
+\def\lama@headcode#1\lstinline#2|#3|#4\lama@stop{\lama@headwords{#3}}
+\def\lama@headwords#1{\lama@headwordsA#1 {} {}\lama@stop}
+\def\lama@headwordsA#1 #2 #3\lama@stop{%
+  \edef\lama@kind{\detokenize{#1}}%
+  \ifx\lama@kind\lama@s@fun \edef\lama@base{fun-\detokenize{#2}}\fi
+  \ifx\lama@kind\lama@s@infix \lama@spellop{#2}\fi
+  \ifx\lama@kind\lama@s@infixl \lama@spellop{#2}\fi
+  \ifx\lama@kind\lama@s@infixr \lama@spellop{#2}\fi
+  \if\relax\detokenize{#2}\relax \edef\lama@base{var-\lama@kind}\fi}
+\edef\lama@s@fun{\detokenize{fun}}
+\edef\lama@s@infix{\detokenize{infix}}
+\edef\lama@s@infixl{\detokenize{infixl}}
+\edef\lama@s@infixr{\detokenize{infixr}}
+\edef\lama@s@unit{\detokenize{unit}}
+
+% \lama@spellop{op}: \lama@base is "infix-" followed by the names of the characters of op, joined
+% by "-"; it is not changed if op has another character.  The characters are tokens: a control
+% symbol (\| in a head) is the character after the backslash.
+\def\lama@spellop#1{%
+  \begingroup
+    \escapechar\m@ne
+    \gdef\lama@spelled{infix}\global\let\lama@spellbad\@empty
+    \lama@spell#1\lama@stop
+  \endgroup
+  \ifx\lama@spellbad\@empty \let\lama@base\lama@spelled \fi}
+\def\lama@spell#1{%
+  \ifx\lama@stop#1\else
+    \@ifundefined{lama@opchar@\string#1}%
+      {\gdef\lama@spellbad{x}}%
+      {\xdef\lama@spelled{\lama@spelled-\csname lama@opchar@\string#1\endcsname}}%
+    \expandafter\lama@spell
+  \fi}
+% \lama@opchar{c}{name}: the name of a character of infix operators.
+\def\lama@opchar#1#2{\expandafter\def\csname lama@opchar@\string#1\endcsname{#2}}
+\lama@opchar{+}{plus}   \lama@opchar{-}{minus} \lama@opchar{*}{star}     \lama@opchar{/}{slash}
+\lama@opchar{$}{dollar} \lama@opchar{#}{hash}  \lama@opchar{@}{at}       \lama@opchar{!}{bang}
+\lama@opchar{|}{bar}    \lama@opchar{&}{amp}   \lama@opchar{^}{caret}    \lama@opchar{~}{tilde}
+\lama@opchar{?}{question} \lama@opchar{<}{lt}  \lama@opchar{>}{gt}       \lama@opchar{:}{colon}
+\lama@opchar{=}{eq}     \lama@opchar{.}{dot}
+\expandafter\def\csname lama@opchar@\@percentchar\endcsname{percent}
+\expandafter\def\csname lama@opchar@\@backslashchar\endcsname{backslash}
+
+% \lama@slug{title}: \lama@slugged, the title in lower case, without commands and without "unit"
+% at its start, with each run of characters other than letters and digits replaced by "-"
+% (lamaSlug of html/lama-html.ltxml): "Hash Tables" gives "hash-tables".
+\def\lama@slug#1{%
+  \edef\lama@tmp{\detokenize\expandafter{#1}}%
+  \lowercase\expandafter{\expandafter\def\expandafter\lama@tmp\expandafter{\lama@tmp}}%
+  \let\lama@slugged\@empty \let\lama@slugsep\@empty
+  \expandafter\lama@slugwords\expandafter{\lama@tmp}}
+\def\lama@slugwords#1{\lama@slugwordsA#1 \lama@stop}
+\def\lama@slugwordsA#1 #2\lama@stop{%
+  \edef\lama@tmp{\detokenize{#1}}%
+  \ifx\lama@tmp\lama@s@unit \ifx\lama@slugged\@empty \if\relax\detokenize{#2}\relax
+    \lama@slugword#1\lama@stop \fi\else \lama@slugword#1\lama@stop \fi
+  \else \lama@slugword#1\lama@stop \fi
+  \def\lama@slugsep{-}%
+  \if\relax\detokenize{#2}\relax\else \lama@slugwordsA#2\lama@stop \fi}
+\def\lama@slugword#1{%
+  \ifx\lama@stop#1\let\lama@next\relax
+  \else
+    \if\@backslashchar\noexpand#1\let\lama@next\lama@skipword
+    \else \lama@slugchar{#1}\let\lama@next\lama@slugword
+    \fi
+  \fi
+  \lama@next}
+\def\lama@skipword#1\lama@stop{}
+\def\lama@slugchar#1{%
+  \ifnum\ifnum`#1<`0 1\else\ifnum`#1>`z 1\else\ifnum`#1>`9 \ifnum`#1<`a 1\else0\fi\else0\fi\fi\fi=0
+    \edef\lama@slugged{\lama@slugged\ifx\lama@slugged\@empty\else\lama@slugsep\fi#1}%
+    \let\lama@slugsep\@empty
+  \else
+    \def\lama@slugsep{-}%
+  \fi}
+
+% \stdref{code}: the inline code of a name of the standard library ("\lstinline|printf|",
+% "\texttt{Matcher}"), a link to its entry: to the function or the variable of this name, to the
+% infix operator, or, for a name with a capital letter, to the unit, the section labelled
+% "sec:std:<unit>" or "sec:<unit>" (in lower case).  A name without an entry (or described more than
+% once) gives the warning "Library name `name' undefined".  [HTML]
+\newcommand\stdref[1]{%
+  \lama@stdname#1\lstinline||\lama@stop
+  \lama@link{\lama@stdlabel}{#1}{Library name `\lama@stdstring'}}
+\def\lama@stdname#1\lstinline#2|#3|#4\lama@stop{%
+  \if\relax\detokenize{#3}\relax \lama@stdtt#1\texttt{}\lama@stop \else \lama@stdkind{#3}\fi}
+\def\lama@stdtt#1\texttt#2#3\lama@stop{%
+  \if\relax\detokenize{#2}\relax \lama@stdkind{#1}\else \lama@stdkind{#2}\fi}
+% The name (tokens) is that of a function or a variable if it starts with a small letter or "_",
+% of a unit if it starts with a capital letter, and of an infix operator otherwise.
+\def\lama@stdkind#1{%
+  \edef\lama@stdstring{\detokenize{#1}}%
+  \expandafter\lama@stdfirst\lama@stdstring\lama@stop
+  \ifx\lama@stdlabel\relax
+    \let\lama@base\@empty \lama@spellop{#1}\let\lama@stdlabel\lama@base
+  \fi}
+\def\lama@stdfirst#1#2\lama@stop{%
+  \let\lama@stdlabel\relax
+  \ifnum`#1=`\_ \lama@stdident \else
+  \ifnum`#1<`A \else
+  \ifnum`#1>`z \else
+  \ifnum`#1>`Z \ifnum`#1<`a \else \lama@stdident \fi \else
+    \lowercase\expandafter{\expandafter\def\expandafter\lama@tmp\expandafter{\lama@stdstring}}%
+    \@ifundefined{r@sec:std:\lama@tmp}%
+      {\edef\lama@stdlabel{sec:\lama@tmp}}{\edef\lama@stdlabel{sec:std:\lama@tmp}}%
+  \fi\fi\fi\fi}
+\def\lama@stdident{%
+  \@ifundefined{r@var-\lama@stdstring}%
+    {\edef\lama@stdlabel{fun-\lama@stdstring}}{\edef\lama@stdlabel{var-\lama@stdstring}}}
+
+%-------------------------------------------------------------------------------------------------
+% The index
+%-------------------------------------------------------------------------------------------------
+% \printindexintoc: the index, in the table of contents as well.  Without lama-spec.ind (before the
+% first makeindex) the index is empty but there, so that the table of contents does not change
+% when it is made.  [HTML]
+\makeindex
+\newcommand\printindexintoc{%
+  \clearpage\phantomsection\addcontentsline{toc}{chapter}{\indexname}%
+  \IfFileExists{\jobname.ind}{\printindex}{\begin{theindex}\end{theindex}}}
+
+\makeatother
