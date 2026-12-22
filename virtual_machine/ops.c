@@ -536,6 +536,23 @@ void op_ffi_call(DECL_STATE) {
   DISPATCH_JUMP();
 }
 
+/*
+ * The entry of the closures of a function of the runtime: unlike a function of
+ * the bytecode, it has no BEGIN that checks the number of the arguments of a
+ * call, so the entry checks it as BEGIN does, then calls the function. A direct
+ * call (op_ffi_call) is checked at compile time. All the closures of the
+ * function, in every unit, have this entry: they are equal
+ */
+void op_ffi_closure_call(DECL_STATE) {
+  const ffi_resolved *res = (const ffi_resolved *)ip[1].ptr;
+  if (res->arity >= 0 && bp[0] != res->arity) {
+    failure("Function called with incorrect arguments count. Expected: %d. "
+            "Actual: %" PRIdPTR "\n",
+            res->arity, bp[0]);
+  }
+  MUSTTAIL return op_ffi_call(STATE);
+}
+
 void op_closure(DECL_STATE) {
   ip++;
   insn *target = ip->target;
