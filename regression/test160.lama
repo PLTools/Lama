@@ -1,0 +1,35 @@
+-- The arithmetic operators taken as values wrap around as the operators do (in the native code and
+-- in the VM these values are functions of the runtime, with which the VM computes the operators
+-- too). The bounds of the integers are computed, so that the results are the same on every word size
+
+var add = infix +, sub = infix -, mul = infix *, max = 1, min, xs, i, j;
+
+while max * 2 > 0 do max := max * 2 od;
+max := max - 1 + max;
+min := -max - 1;
+
+write (mul (max, 4));
+write (mul (max, 3) - max);
+write (mul (max, max));
+write (mul (min, min));
+write (mul (min, -1) == min);
+write (add (max, 1) == min);
+write (add (max, max));
+write (add (min, min));
+write (sub (min, 1) == max);
+write (sub (max, min));
+write (sub (0, min) == min);
+write (min / -1 == min);
+write (min % -1);
+
+-- the values agree with the operators
+xs := [max, min, max / 2, min / 2, 3, -5, 65537, -1];
+for i := 0, i < 8, i := i + 1 do
+  for j := 0, j < 8, j := j + 1 do
+    var x = xs[i], y = xs[j];
+    if mul (x, y) != x * y !! add (x, y) != x + y !! sub (x, y) != x - y
+    then write (x); write (y)
+    fi
+  od
+od;
+write (0)

@@ -1,0 +1,18 @@
+-- A lazy value can refer to itself where the reference is forced only after the value is computed
+-- (knot-tying); a lazy value can force other lazy values while it is computed, and each value is
+-- computed once
+
+fun take (n, l) {
+  if n == 0 then {} else case l of {x, t} -> x : take (n - 1, force (t)) esac fi
+}
+
+var ones = {1, lazy (ones)};
+var nats = {0, lazy (map (nats))};
+fun map (l) { case l of {x, t} -> {x + 1, lazy (map (force (t)))} esac }
+var f = lazy (fun () { force (f) });
+var a = lazy (printf ("a\n"); 1), b = lazy (force (a) + force (a) + 1), c = lazy (force (b) * force (a));
+
+printf ("%s\n", take (5, ones).string);
+printf ("%s\n", take (5, nats).string);
+printf ("%d\n", force (f) () == force (f));
+printf ("%d %d\n", force (c), force (c))
