@@ -1,0 +1,4 @@
+fun g (a, b, c) { a + b + c }
+var h = g;
+write (h (1, 2, 3));
+h ()
