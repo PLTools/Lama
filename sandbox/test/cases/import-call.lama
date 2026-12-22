@@ -1,0 +1,4 @@
+-- a call of a function of an imported unit: the interpreters run one unit, and do not have it
+import List;
+write (1);
+write (size ({1, 2, 3}))

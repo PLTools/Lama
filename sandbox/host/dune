@@ -1,0 +1,5 @@
+; The system of the compiler compiled to JavaScript (see ../../src/host/host.mli)
+
+(library
+ (name host_js)
+ (implements host))

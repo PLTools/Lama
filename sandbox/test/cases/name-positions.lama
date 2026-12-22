@@ -1,0 +1,5 @@
+-- a name which occurs more than once, undefined: the error is at the occurrence where the compiler finds it
+var x = 1;
+fun f (a) { a + y }
+write (y + x);
+write (f (x, y))

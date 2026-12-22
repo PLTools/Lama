@@ -1,0 +1,10 @@
+-- A function is a value; a closure captures the values of the variables of its scope, and keeps
+-- the state that it changes in a cell, a one-element array, as it can not assign them
+fun counter (start) {
+  var n = [start];
+  fun () { n[0] := n[0] + 1; n[0] }
+}
+
+var c1 = counter (0), c2 = counter (100);
+
+write (c1 ()); write (c1 ()); write (c2 ()); write (c1 ())

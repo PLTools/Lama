@@ -144,11 +144,13 @@ sub lamaCommentDelimiter {
   lstAddDelimiter('comment', $type, $style, $delims);
   return; }
 
-# The title of the HTML page (the title page of the PDF has no \title) and a link to the PDF.
+# The title of the HTML page (the title page of the PDF has no \title), a link to the PDF and one
+# to the sandbox, which the workflow of the specification publishes next to it (see sandbox/).
 DefMacro('\lama@html@title', '\title{Lama Language Specification}');
 DefConstructor('\lama@html@formats',
   "<ltx:para class='lama-formats'><ltx:p>"
     . "<ltx:ref href='lama-spec.pdf' class='lama-pdf-link'>PDF version</ltx:ref>"
+    . "<ltx:ref href='sandbox/index.html' class='lama-sandbox-link'>Sandbox</ltx:ref>"
     . "</ltx:p></ltx:para>");
 
 # The examples of the standard library are listings saved in an lrbox and put in a \descr by

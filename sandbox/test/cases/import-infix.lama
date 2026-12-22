@@ -1,0 +1,4 @@
+-- an infix operator of an imported unit: the program parses, but the interpreters do not have it
+import List;
+write (1);
+write ({1, 2} +++ {3} +++ {})

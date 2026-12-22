@@ -39,6 +39,9 @@ The language specification is published [as a web page](https://pltools.github.i
 on the branch `1.30`. To build it locally, run `make -C spec` for the PDF or `make -C spec html` for the
 web page (see [spec/html](spec/html/README.md)).
 
+Next to it, [the sandbox](https://pltools.github.io/Lama/sandbox/) runs Lama programs in the browser
+with the interpreters of the compiler, compiled to JavaScript (see [sandbox](sandbox/README.md)).
+
 ## Installation
 
 Supported systems: GNU/Linux on x86-64, and macOS on x86-64 (on Apple silicon, through Rosetta).
