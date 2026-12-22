@@ -1,5 +1,5 @@
-// The page of the sandbox: the editor (Monaco), the controls, and the runs in a Web Worker
-// (run-worker.js). See ../../README.md.
+// The page of the sandbox: the editor (Monaco), the controls, the runs in a Web Worker
+// (run-worker.js), and the stack machine code of the program (sm-view.js). See ../../README.md.
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 // the features of the editor that the page uses (the editor API alone has none of them)
@@ -25,12 +25,16 @@ import "monaco-editor/features/wordOperations/register.js";
 import * as lamaLanguage from "./lama-language.js";
 import { examples } from "./examples.js";
 import * as fragment from "./fragment.js";
+import { SmView } from "./sm-view.js";
 
 // a run longer than this is stopped, as one whose output is longer than OUTPUT_LIMIT characters
 const TIME_LIMIT = 20000;
 const OUTPUT_LIMIT = 200000;
 const STORAGE_KEY = "lama-sandbox";
 const LOADING = "Loading the compiler…";
+// the stack machine code follows the program while it is shown: it is compiled again this long
+// after the last change
+const SM_DELAY = 600;
 
 self.MonacoEnvironment = { getWorkerUrl: () => "editor.worker.js" };
 
@@ -267,6 +271,7 @@ const runner = new Runner();
 function run() {
   if (runner.run) return;
   $("exit-code").textContent = "";
+  showTab($("tab-output"));
   runner.submit(editor.getValue(), inputBox.value, mode());
 }
 
@@ -293,5 +298,160 @@ shareButton.addEventListener("click", async () => {
     setStatus("The link to this program is in the box next to Share.");
   }
 });
+
+// The tabs: the output of the runs, and the stack machine code of the program
+
+const tabs = [$("tab-output"), $("tab-sm")];
+const smShown = () => !$("panel-sm").hidden;
+
+function showTab(tab) {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !on;
+  }
+  $("output-info").classList.toggle("off", tab !== $("tab-output"));
+  if (smShown()) {
+    compiler.request();
+    linkCursor();
+  } else decorate(linkDecorations, null);
+}
+
+for (const tab of tabs) {
+  tab.addEventListener("click", () => showTab(tab));
+  tab.addEventListener("keydown", (event) => {
+    const at = tabs.indexOf(tab);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    showTab(next);
+    next.focus();
+  });
+}
+
+// The spans of the code in the program: decorations of the editor
+const hoverDecorations = editor.createDecorationsCollection();
+const selectDecorations = editor.createDecorationsCollection();
+const linkDecorations = editor.createDecorationsCollection();
+
+function decorate(collection, range, className) {
+  collection.set(
+    range
+      ? [
+          {
+            range,
+            options: {
+              inlineClassName: className,
+              overviewRuler: { color: "rgba(109, 63, 160, 0.6)", position: monaco.editor.OverviewRulerLane.Center },
+              stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+            },
+          },
+        ]
+      : [],
+  );
+}
+
+const smView = new SmView({
+  list: $("sm-code"),
+  onHover: (range) => decorate(hoverDecorations, range, "sm-source-hover"),
+  onSelect: (range) => {
+    decorate(selectDecorations, range, "sm-source-selected");
+    if (range) editor.revealRangeInCenterIfOutsideViewport(range);
+  },
+});
+
+// the instructions of the expression around the cursor
+function linkCursor() {
+  const position = smShown() ? editor.getPosition() : null;
+  decorate(linkDecorations, smView.linkAt(position), "sm-source-linked");
+}
+editor.onDidChangeCursorPosition(linkCursor);
+
+const smStatus = (text) => {
+  $("sm-status").textContent = text;
+};
+
+// The compilations of the program into the stack machine code, as the runs, each in a worker of its
+// own (lama.sm): one at a time, a newer one stops an older one
+class Compiler {
+  constructor() {
+    this.worker = null;
+    this.compiled = null; // the program whose code is shown
+    this.busy = null; // the program being compiled
+    this.timer = 0;
+  }
+
+  start() {
+    this.ready = false;
+    this.pending = null;
+    this.worker = new Worker("run-worker.js");
+    this.worker.onmessage = (event) => this.message(event.data);
+    this.worker.onerror = (event) => {
+      event.preventDefault();
+      this.busy = null;
+      smStatus(`The sandbox failed: ${event.message || "the worker could not be started"}.`);
+    };
+  }
+
+  message(data) {
+    if (data.type === "ready") {
+      this.ready = true;
+      if (this.pending) {
+        this.worker.postMessage(this.pending);
+        this.pending = null;
+      }
+    } else if (data.type === "sm" && this.busy !== null) {
+      const source = this.busy;
+      this.busy = null;
+      this.worker.terminate();
+      this.start();
+      this.show(source, data);
+    }
+  }
+
+  // compiles the program in the editor, unless its code is shown or being made
+  request() {
+    clearTimeout(this.timer);
+    const source = editor.getValue();
+    if (source === this.compiled || source === this.busy) return;
+    if (!this.worker || this.busy !== null) {
+      if (this.worker) this.worker.terminate();
+      this.start();
+    }
+    this.busy = source;
+    const request = { task: "sm", source };
+    if (this.ready) this.worker.postMessage(request);
+    else this.pending = request;
+    smStatus("Compiling…");
+  }
+
+  // after a change of the program
+  changed() {
+    clearTimeout(this.timer);
+    smView.setActive(editor.getValue() === this.compiled);
+    if (smShown()) this.timer = setTimeout(() => this.request(), SM_DELAY);
+  }
+
+  show(source, { sm, stderr, exitCode, time }) {
+    this.compiled = source;
+    const messages = $("sm-messages");
+    messages.textContent = stderr;
+    messages.hidden = stderr === "";
+    smView.show(sm, source);
+    smView.setActive(editor.getValue() === source);
+    const seconds = (time / 1000).toFixed(2);
+    if (sm) {
+      const n = sm.declarations.length + sm.functions.reduce((n, f) => n + f.instructions.length, 0);
+      const f = sm.functions.length;
+      smStatus(`${n} instructions in ${f} function${f === 1 ? "" : "s"} (lamac -s, ${seconds} s).`);
+    } else smStatus(`The program does not compile: exit code ${exitCode} (${seconds} s).`);
+    linkCursor();
+  }
+}
+
+const compiler = new Compiler();
+editor.onDidChangeModelContent(() => compiler.changed());
 
 editor.focus();

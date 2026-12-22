@@ -2,6 +2,10 @@
    colours, its fonts, its buttons. */
 
 :root {
+  --lama-link: #dcefff;
+  --lama-link-edge: #6aa6de;
+  --lama-selected: #fff3b0;
+  --lama-selected-edge: #d8b93b;
   --lama-accent: #6d3fa0;
   --lama-accent-dark: #4f2b78;
   --lama-light: #f6f3fa;
@@ -141,7 +145,7 @@ select, input[type="text"] {
 .pane-title { display: block; margin: 0; font-size: 1rem; font-weight: 600; }
 .pane-title .hint { font-weight: normal; color: #555; font-size: 90%; }
 .stderr-sample { color: var(--lama-error); }
-.output-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; }
+.output-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 1rem; }
 .exit { color: #444; font-size: 90%; }
 #exit-code { font-weight: 600; }
 #exit-code.ok { color: var(--lama-ok); }
@@ -170,6 +174,97 @@ textarea {
   border-radius: 4px;
 }
 #output .stderr { color: var(--lama-error); }
+
+/* The tabs of the output and of the stack machine code */
+.tabs { display: flex; gap: 0.2rem; }
+.tabs [role="tab"] {
+  padding: 0.25em 0.8em;
+  border: 1px solid var(--lama-border);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: #f4f2f7;
+  color: #444;
+  font-weight: 600;
+}
+.tabs [role="tab"][aria-selected="true"] {
+  background: #fff;
+  color: var(--lama-accent-dark);
+  box-shadow: inset 0 3px 0 var(--lama-accent);
+}
+.panel { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 0.3rem; }
+.panel[hidden] { display: none; }
+.exit.off { visibility: hidden; }
+
+/* The stack machine code: the instructions by function, each with its number in the code and its
+   span in the program */
+.sm-status { margin: 0; color: #444; font-size: 0.92rem; }
+.sm-messages {
+  margin: 0;
+  padding: 0.3em 0.6em;
+  max-height: 8rem;
+  overflow: auto;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--lama-error);
+  background: #f7f7f9;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}
+.sm-code {
+  position: relative;
+  flex: 1;
+  min-height: 8rem;
+  overflow: auto;
+  padding: 0.2em 0;
+  font: 13px/1.55 var(--lama-code);
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}
+.sm-code.sm-stale .sm-row { opacity: 0.55; }
+.sm-header {
+  padding: 0.35em 0.6em 0.1em;
+  font: 600 0.85rem system-ui, sans-serif;
+  color: var(--lama-accent-dark);
+}
+.sm-internal { font-weight: normal; color: #777; font-family: var(--lama-code); font-size: 90%; }
+.sm-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: #555;
+  font-weight: normal;
+}
+.sm-toggle::before { content: "\25B8\00A0"; display: inline-block; }
+.sm-toggle[aria-expanded="true"]::before { content: "\25BE\00A0"; }
+.sm-toggle:hover:not(:disabled) { background: none; color: var(--lama-accent); }
+.sm-collapsed .sm-row { display: none; }
+.sm-row {
+  display: flex;
+  gap: 0.6em;
+  padding: 0 0.6em 0 0;
+  white-space: nowrap;
+  cursor: default;
+  border-left: 3px solid transparent;
+}
+.sm-number { flex: none; width: 3.2em; text-align: right; color: #9a94a6; user-select: none; }
+.sm-text { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.sm-op { color: var(--lama-accent-dark); font-weight: 600; }
+.sm-span { flex: none; color: #8a8494; font-size: 85%; }
+.sm-nospan .sm-text { color: #666; }
+.sm-row.sm-linked-inner { background: #eef6fd; }
+.sm-row.sm-linked { background: var(--lama-link); border-left-color: var(--lama-link-edge); }
+.sm-row.sm-hover { background: var(--lama-link); }
+.sm-row.sm-selected { background: var(--lama-selected); border-left-color: var(--lama-selected-edge); }
+.sm-code:focus-visible .sm-row.sm-selected { outline: 1px solid var(--lama-selected-edge); outline-offset: -1px; }
+
+/* The spans in the program: of the instruction under the mouse, of the one selected, and of the
+   expression around the cursor (decorations of the editor) */
+.sm-source-linked { background: rgba(106, 166, 222, 0.16); }
+.sm-source-hover { background: var(--lama-link); }
+.sm-source-selected { background: var(--lama-selected); }
 #output .note { display: block; margin-top: 0.3em; color: #555; font-style: italic; font-family: system-ui, sans-serif; }
 #status { margin: 0; min-height: 1.45em; color: #444; font-size: 0.92rem; }
 
@@ -187,6 +282,7 @@ textarea {
   .panes { display: block; min-height: 0; }
   .editor-pane { height: 50vh; margin-bottom: 0.6rem; }
   #output { min-height: 10rem; max-height: 60vh; }
+  .sm-code { max-height: 70vh; }
   .about { margin-top: 0.8rem; }
   button.primary kbd { display: none; }
 }

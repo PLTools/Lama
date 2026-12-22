@@ -58,7 +58,8 @@ The files each mode writes are:
 Here "\texttt{.s}" is the assembly code, "\texttt{.o}" the object file and "\texttt{.bc}" the bytecode. "\texttt{.i}" is the interface of the
 unit\index{interface of a unit}: its public names, the infix operators it exports and the units it imports. The interface is the same in the native and bytecode
 modes, and the units that import this one are compiled against it. In addition, the option "\texttt{-dp}" writes "$name$\texttt{.html}" in
-every mode, and "\texttt{-ds}" writes "$name$\texttt{.sm}" in every mode except "\texttt{-i}" (see below).
+every mode, and "\texttt{-ds}" and "\texttt{-dsl}" write "$name$\texttt{.sm}" and "$name$\texttt{.sml}" in every mode except
+"\texttt{-i}" (see below).
 
 \section{Options}
 \label{sec:driver:options}
@@ -85,6 +86,17 @@ Additionally, the following options can be given to the driver:
   the file "$name$\texttt{.html}", in every mode.
 \item "\texttt{-ds}"\index{driver options!ds@\texttt{-ds}}~--- forces the driver to dump the stack machine code of the unit. The option is in effect in every mode except the
   source-level interpreter ("\texttt{-i}"), where it is ignored. The dump is written in the file "$name$\texttt{.sm}".
+\item "\texttt{-dsl}"\index{driver options!dsl@\texttt{-dsl}}~--- forces the driver to dump the stack machine code of the unit with the \emph{span}\index{span} of each instruction: the
+  part of the source of the innermost expression which the instruction is compiled from. Each line of the dump is the line of
+  "\texttt{-ds}" for the instruction, followed, if the instruction has a span, by a tab and the span
+  "$l_1$\texttt{:}$c_1$\texttt{-}$l_2$\texttt{:}$c_2$": the expression starts with its first token at line $l_1$, column $c_1$, and
+  ends with its last token at line $l_2$, just before column $c_2$; the blanks and comments around it are not in the span. Lines and
+  columns are numbered as in the messages of the driver (see Section~\ref{sec:driver:diagnostics}). An instruction which is not
+  compiled from an expression of the source has no span: a declaration of the names of the unit and of the imported ones, or an
+  instruction of the top-level code outside its expressions, such as its prologue and its epilogue. The prologue and the epilogue of a
+  function have the span of its definition, or, for the function of an expression "\lstinline|fun|", "\lstinline|eta|" or
+  "\lstinline|lazy|", the span of that expression. The code is the same as that of "\texttt{-ds}", and the option is in effect in the
+  same modes. The dump is written in the file "$name$\texttt{.sml}".
 \item "\texttt{-v}"\index{driver options!v@\texttt{-v}}~--- makes the driver print the version of the compiler on the standard output.
 \item "\texttt{-h}"\index{driver options!h@\texttt{-h}}~--- makes the driver print the help on the options on the standard output.
 \end{itemize}
