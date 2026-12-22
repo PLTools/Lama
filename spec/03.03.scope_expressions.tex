@@ -63,6 +63,12 @@ in another unit of the program, without importing a unit. The definition is look
 loaded), and it is up to the programmer to make sure that it exists and that the unit which defines it is initialised. The source-level
 interpreter (option "\texttt{-i}") does not support external declarations.
 
+The public names of the units that a unit imports, including those of the unit "\lstinline|Std|" (see Section~\ref{sec:std}),
+which every unit imports implicitly, are visible in the whole unit as if they were defined in a scope enclosing its top level:
+a definition of a function, a variable or an infix operator with the same name, at the top level or in a nested scope, overrides
+the imported one in its scope. A public definition, however, cannot have the name of a public name of an imported unit, as both
+units would export it: this is a compile-time error.
+
 The nesting relation has the shape of a tree, and in a concrete node of the tree all definitions in all enclosing scopes are visible:
 
 \begin{lstlisting}

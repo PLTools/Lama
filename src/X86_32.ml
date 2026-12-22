@@ -260,7 +260,11 @@ let compile cmd env imports code =
       let f =
         match f.[0] with '.' -> labeled_builtin (String.sub f 1 (String.length f - 1)) | _ -> env#asm_name f
       in
-      let runtime_call = (not legacy) && (f.[0] = 'B' || List.mem f runtime_functions) in
+      (* a function of the program may have the name of one of Std, which it shadows: it is not
+         external then *)
+      let runtime_call =
+        (not legacy) && (f.[0] = 'B' || (List.mem f runtime_functions && env#is_external f))
+      in
       let tail = tail && env#nargs = n && f.[0] <> 'B' && not runtime_call in
       if tail
       then (
@@ -349,7 +353,11 @@ let compile cmd env imports code =
 
           | CLOSURE (name, closure) ->
              (* the legacy runtime takes the arguments of its functions one by one in every call *)
-             let asm_name = if legacy then env#asm_name name else X86_64.closure_entry (env#asm_name name) in
+             let asm_name =
+               let asm_name = env#asm_name name in
+               if legacy then asm_name
+               else X86_64.closure_entry ~is_extern:(env#is_external asm_name) asm_name
+             in
              let pushr, popr =
                List.split @@ List.map (fun r -> (Push r, Pop r)) (env#live_registers 0)
              in
@@ -761,6 +769,7 @@ class env prg topname =
 
     method register_public name = {< publics = S.add name publics >}
     method register_extern name = {< externs = S.add name externs >}
+    method is_external name = S.mem name externs
 
     method max_locals_size = max_locals_size
 

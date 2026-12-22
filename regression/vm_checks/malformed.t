@@ -148,9 +148,13 @@ declares: P.bc defines f with 1 captured variable, Q.bc creates a closure of f w
   Error: Q.bc: at 0x00000009: CLOSURE captures 0 variables, its target (BEGIN_CLOSURE at 0x0000000f in P.bc) 1
   [1]
 
-A public global variable must not have the name of one of the runtime (the compiler does not let a
-unit define one, see linking.t).
+A public function or global variable must not have the name of one of the runtime (the compiler does
+not let a unit define one, see linking.t).
 
+  $ mk length.bc 'length\0' 0 '' "$(i32 0)$(i32 0)$(op 0)" "$(BEGIN 2 0)$(CONST 0)$END$EOF"
+  $ $VM length.bc
+  Error: length.bc: multiple definition of function 'length', first defined in the runtime
+  [1]
   $ mk sysargs.bc 'sysargs\0' 1 '' "$(i32 0)$(i32 0)$(op 1)" "$(BEGIN 2 0)$(CONST 0)$END$EOF"
   $ $VM sysargs.bc
   Error: sysargs.bc: multiple definition of global variable 'sysargs', first defined in the runtime

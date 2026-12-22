@@ -1,0 +1,34 @@
+-- Definitions of a program named like functions, a variable and an infix operator of Std shadow them
+-- in the program only: the units that it imports still use those of Std (Matcher calls substring and
+-- sprintf, Collection clone). Only the functions of Std get the special treatment of the runtime:
+-- their arguments passed as an array, the wrappers of the variadic functions
+
+import List;
+import Matcher;
+import Collection;
+
+fun substring (s, i, n) { s + i + n }
+fun stringcat (x) { x + 1 }
+fun clone (x) { x * 3 }
+fun sprintf () { 7 }
+var sysargs = 4;
+infixl ++ before + (x, y) { x * 10 + y }
+
+write (substring (1, 2, 3));
+write (stringcat (1));
+write (clone (2));
+write (sprintf ());
+write (sysargs);
+write (1 ++ 2 + 3);
+write (foldl (infix +, 0, map (clone, {1, 2, 3})));
+write (foldl (infix +, 0, map (fun (x) { substring (x, x, x) }, {1, 2, 3})));
+write (foldl (infix ++, 0, {1, 2, 3}));
+case matchRegexp (initMatcher ("aaab"), createRegexp ("a+", "as")) of
+  Succ (s, _) -> write (compare (s, "aaa"))
+esac;
+case matchString (initMatcher ("ab"), "c") of
+  Fail (msg, _, _) -> write (compare (msg, """c"" expected at"))
+esac;
+case lookupMemo (emptyMemo (), [1, 2]) of
+  [a, b] -> write (a + b)
+esac
