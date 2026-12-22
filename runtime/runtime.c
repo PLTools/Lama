@@ -786,8 +786,32 @@ void *Lclone (intptr_t* args /*void *p*/) {
 }
 
 #define HASH_DEPTH 3
-#define HASH_APPEND(acc, x)                                                                        \
-  (((acc + (uintptr_t)x) << (WORD_SIZE / 2)) | ((acc + (uintptr_t)x) >> (WORD_SIZE / 2)))
+// One step of hashing, as in FNV-1a, but a word at a time: the multiplication spreads the bits of x
+// upwards, and hash_finish brings the upper bits down into the ones that the result keeps
+#if UINTPTR_MAX > 0xFFFFFFFFu
+#  define HASH_PRIME ((uintptr_t)0x100000001b3u)
+#else
+#  define HASH_PRIME ((uintptr_t)0x01000193u)
+#endif
+#define HASH_APPEND(acc, x) ((((uintptr_t)(acc)) ^ (uintptr_t)(x)) * HASH_PRIME)
+
+// The finalizer of MurmurHash3: every bit of h affects every bit of the result
+static inline uintptr_t hash_finish (uintptr_t h) {
+#if UINTPTR_MAX > 0xFFFFFFFFu
+  h ^= h >> 33;
+  h *= (uintptr_t)0xff51afd7ed558ccdu;
+  h ^= h >> 33;
+  h *= (uintptr_t)0xc4ceb9fe1a85ec53u;
+  h ^= h >> 33;
+#else
+  h ^= h >> 16;
+  h *= (uintptr_t)0x85ebca6bu;
+  h ^= h >> 13;
+  h *= (uintptr_t)0xc2b2ae35u;
+  h ^= h >> 16;
+#endif
+  return h;
+}
 
 static intptr_t inner_hash (intptr_t depth, uintptr_t acc, void *p) {
   if (depth > HASH_DEPTH) return acc;
@@ -845,7 +869,7 @@ extern void *LstringInt (char *b) {
   return (void *)BOX(n);
 }
 
-extern intptr_t Lhash (void *p) { return BOX(0x3fffff & inner_hash(0, 0, p)); }
+extern intptr_t Lhash (void *p) { return BOX(0x3fffff & hash_finish((uintptr_t)inner_hash(0, 0, p))); }
 
 extern intptr_t LflatCompare (void *p, void *q) {
   if (UNBOXED(p)) {
