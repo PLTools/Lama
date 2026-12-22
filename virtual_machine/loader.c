@@ -44,17 +44,26 @@ static void free_loaded_units(bytecode_array *units) {
 
 /*
  * Resolve a unit name against the search paths and load the first
- * bytecode file.
+ * bytecode file. Sets *found if a file exists (it may still be malformed:
+ * then the problem has been reported and NULL is returned).
  */
 static bytecode *load_unit_from_paths(const char *unit_name,
-                                      const search_paths *paths) {
+                                      const search_paths *paths,
+                                      bool *found) {
   static char path[MAX_PATH_LEN];
+  *found = false;
   for (size_t i = 0; i < paths->len; i++) {
-    snprintf(path, MAX_PATH_LEN, "%s/%s%s", paths->paths[i], unit_name,
-             BYTECODE_SUFFIX);
+    // "p.bc" rather than "./p.bc" in messages
+    if (strcmp(paths->paths[i], ".") == 0) {
+      snprintf(path, MAX_PATH_LEN, "%s%s", unit_name, BYTECODE_SUFFIX);
+    } else {
+      snprintf(path, MAX_PATH_LEN, "%s/%s%s", paths->paths[i], unit_name,
+               BYTECODE_SUFFIX);
+    }
     int fd = open(path, O_RDONLY);
     if (fd >= 0) {
-      return bytecode_load_fd(fd);
+      *found = true;
+      return bytecode_load_fd(fd, path);
     }
   }
 
@@ -101,9 +110,12 @@ static bool load_unit_recursive(bytecode_array *units, name_array *loading,
       continue;
     }
 
-    bytecode *dep_bc = load_unit_from_paths(import_name, paths);
+    bool found;
+    bytecode *dep_bc = load_unit_from_paths(import_name, paths, &found);
     if (!dep_bc) {
-      fprintf(stderr, "Failed to load dependency '%s'\n", import_name);
+      if (!found) {
+        fprintf(stderr, "Failed to load dependency '%s'\n", import_name);
+      }
       goto fail;
     }
 
@@ -129,9 +141,12 @@ load_result load(const char *main_unit_name, const search_paths *paths) {
   name_array loading;
   da_init(loading);
 
-  bytecode *bc = load_unit_from_paths(main_unit_name, paths);
+  bool found;
+  bytecode *bc = load_unit_from_paths(main_unit_name, paths, &found);
   if (!bc) {
-    fprintf(stderr, "Failed to load unit '%s'\n", main_unit_name);
+    if (!found) {
+      fprintf(stderr, "Failed to load unit '%s'\n", main_unit_name);
+    }
     goto cleanup;
   }
 

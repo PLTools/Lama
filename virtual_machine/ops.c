@@ -10,6 +10,8 @@
 
 extern uintptr_t __gc_stack_top;
 
+uintptr_t vm_stack_limit;
+
 /*
  * External runtime functions (runtime.c)
  */
@@ -409,6 +411,10 @@ void op_st_clo(DECL_STATE) {
 
 /*
  * Function call operations
+ *
+ * frame_size is the most that the function takes of the stack below sp, in
+ * bytes (see the decoder): its locals, its operand stack and the frame of a
+ * function that it calls. A single comparison checks that it fits.
  */
 #define DEFINE_BEGIN(name)                                                     \
   void name(DECL_STATE) {                                                      \
@@ -416,9 +422,15 @@ void op_st_clo(DECL_STATE) {
     int32_t n_args = ip->num;                                                  \
     ip++;                                                                      \
     int32_t n_locals = ip->num;                                                \
+    ip++;                                                                      \
+    uintptr_t frame_size = (uintptr_t)ip->anum;                                \
                                                                                \
-    VM_DEBUG("BEGIN n_args=%d n_locals=%d bp=%p sp=%p\n", n_args, n_locals,    \
-             (void *)bp, (void *)sp);                                          \
+    VM_DEBUG("BEGIN n_args=%d n_locals=%d frame_size=%zu bp=%p sp=%p\n",       \
+             n_args, n_locals, (size_t)frame_size, (void *)bp, (void *)sp);    \
+                                                                               \
+    if (__builtin_expect((uintptr_t)sp - vm_stack_limit < frame_size, 0)) {    \
+      failure("stack overflow\n");                                             \
+    }                                                                          \
                                                                                \
     /* the number of the arguments, which CALL or CALLC put in the frame */    \
     if (bp[0] != n_args) {                                                     \

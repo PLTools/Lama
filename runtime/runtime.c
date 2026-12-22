@@ -265,6 +265,21 @@ intptr_t lama_tag_hash (const char *s) {
   return BOX(h);
 }
 
+// Whether lama_tag_hash accepts the tag s rather than failing: the VM checks the tags in the
+// bytecode with it when it loads a program
+bool lama_tag_valid (const char *s) {
+  intptr_t h = 0;
+
+  for (size_t n = 0; s[n] && n < MAX_SEXP_TAGLEN; n++) {
+    const char *q = strchr(chars, s[n]);
+
+    if (q == NULL) { return false; }
+    h = (h << 6) | (q - chars);
+  }
+
+  return strncmp(s, de_hash(h), MAX_SEXP_TAGLEN) == 0;
+}
+
 extern intptr_t LtagHash (char *s) {
   ASSERT_STRING("tagHash", s);
 
