@@ -1,0 +1,20 @@
+-- With custom infix operators "|" and "->", "| pattern ->" in a case expression always starts the
+-- next branch, wherever the case expression stands; a "|" not followed by a pattern and "->" is the
+-- custom operator
+
+infix | at + (a, b) { a * 10 + b }
+infix -> at + (a, b) { a * 100 + b }
+
+fun id (x) { x }
+
+write (case 1 of 1 -> 2 | 3 -> 4 esac);
+write (case 3 of 1 -> 2 | 3 -> 4 esac);
+write (id (case 1 of 1 -> 2 | 3 -> 4 esac));
+write (case 1 of 1 -> 2 | 3 -> 4 esac.id);
+write (case 3 of 1 -> 2 | 3 -> 4 esac.id);
+write (case 1 of 1 -> 2 | 3 esac);
+write (case 1 of 1 -> 2 | 3 | 5 -> 6 esac);
+write (case 5 of 1 -> 2 | 3 | 5 -> 6 esac.id);
+write (case 1 of 1 -> 2 | (3 -> 4) | 5 -> 6 esac);
+write (2 | (3 -> 4));
+write (1 -> 2)
