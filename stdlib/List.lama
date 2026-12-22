@@ -1,47 +1,24 @@
 -- Lists.
 -- (C) Dmitry Boulytchev, JetBrains Research, St. Petersburg State University, 2020
 --
--- This unit provides a set of list-manipulation primitives.
+-- This unit provides a set of list-manipulation primitives. The functions are tail-recursive, so
+-- that long lists do not exhaust the stack: those that build a list build it reversed first.
 
 public fun size (l) {
-  case l of
-    {}    -> 0
-  | _ : t -> 1 + size (t)
-  esac
+  fun inner (n, l) {
+    case l of
+      {}    -> n
+    | _ : t -> inner (n + 1, t)
+    esac
+  }
+
+  inner (0, l)
 }
 
 public fun foldl (f, acc, l) {
   case l of
     {}     -> acc
   | x : xs -> foldl (f, f (acc, x), xs)
-  esac
-}
-
-public fun foldr (f, acc, l) {
-  case l of
-    {}     -> acc
-  | x : xs -> f (foldr (f, acc, xs), x)
-  esac
-}
-
-public fun iter (f, l) {
-  case l of
-    {}     -> skip
-  | x : xs -> f (x); iter (f, xs)
-  esac
-}
-
-public fun map (f, l) {
-  case l of
-    {}     -> {}
-  | x : xs -> f (x) : map (f, xs)
-  esac
-}
-
-public infix +++ at + (x, y) {
-  case x of
-    {}     -> y
-  | x : xs -> x : xs +++ y
   esac
 }
 
@@ -54,6 +31,33 @@ public fun reverse (l) {
   }
 
   inner ({}, l)
+}
+
+-- the elements of l reversed, in front of acc
+fun revAppend (l, acc) {
+  case l of
+    {}     -> acc
+  | x : xs -> revAppend (xs, x : acc)
+  esac
+}
+
+public fun foldr (f, acc, l) {
+  foldl (f, acc, reverse (l))
+}
+
+public fun iter (f, l) {
+  case l of
+    {}     -> skip
+  | x : xs -> f (x); iter (f, xs)
+  esac
+}
+
+public fun map (f, l) {
+  reverse (foldl (fun (acc, x) {f (x) : acc}, {}, l))
+}
+
+public infix +++ at + (x, y) {
+  revAppend (reverse (x), y)
 }
 
 public fun assoc (l, x) {
@@ -109,32 +113,38 @@ public fun deepFlatten (l) {
 }
 
 public fun zip (a, b) {
-  case [a, b] of
-    [{}, {}]         -> {}
-  | [a : aa, b : bb] -> [a, b] : zip (aa, bb)
-  esac
+  fun inner (acc, a, b) {
+    case [a, b] of
+      [{}, {}]         -> reverse (acc)
+    | [a : aa, b : bb] -> inner ([a, b] : acc, aa, bb)
+    esac
+  }
+
+  inner ({}, a, b)
 }
 
 public fun unzip (a) {
-  case a of
-    {}          -> [{}, {}]
-  | [a, b] : aa ->
-     case unzip (aa) of
-       [aa, bb] -> [a : aa, b : bb]
-     esac
-  esac
+  fun inner (as, bs, l) {
+    case l of
+      {}          -> [reverse (as), reverse (bs)]
+    | [a, b] : aa -> inner (a : as, b : bs, aa)
+    esac
+  }
+
+  inner ({}, {}, a)
 }
 
 public fun remove (f, l) {
-  case l of
-    {}    -> {}
-  | h : t -> if f (h) then t else h : remove (f, t) fi
-  esac
+  fun inner (acc, l) {
+    case l of
+      {}    -> reverse (acc)
+    | h : t -> if f (h) then revAppend (acc, t) else inner (h : acc, t) fi
+    esac
+  }
+
+  inner ({}, l)
 }
 
 public fun filter (f, l) {
-  case l of
-    {}    -> {}
-  | h : t -> if f (h) then h : filter (f, t) else filter (f, t) fi
-  esac
+  reverse (foldl (fun (acc, h) {if f (h) then h : acc else acc fi}, {}, l))
 }

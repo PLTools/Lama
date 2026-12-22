@@ -1,26 +1,35 @@
+-- Queue.
+--
+-- This unit provides a functional queue on two lists: a queue is a pair [front, back] of the
+-- elements to dequeue and the reversed elements enqueued since the front was last refilled.
+
 import List;
 
-fun emptyQueue () {
+-- Creates an empty queue
+public fun emptyQueue () {
   [{}, {}]
 }
 
-fun isEmptyQueue (q) {
+-- Tests if a queue is empty
+public fun isEmptyQueue (q) {
   case q of
     [{}, {}] -> true
   | _        -> false
   esac
 }
 
-fun enqueue ([pop, push], x) {
+-- Adds an element to the back of a queue; returns the new queue
+public fun enqueue ([pop, push], x) {
   [pop, x : push]
 }
 
-fun dequeue ([pop, push]) {
+-- Takes the element at the front of a queue; returns a pair [new queue, element]
+public fun dequeue ([pop, push]) {
   case pop of
     x : pop -> [[pop, push], x]
   | _       -> case push of
                  {} -> failure ("dequeueing from empty queue\n")
                | _  -> dequeue ([reverse (push), {}])
-	       esac
+               esac
   esac
 }
