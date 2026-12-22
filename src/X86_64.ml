@@ -1056,7 +1056,10 @@ let compile cmd env imports code =
             | LINE line -> env#gen_line line
             | FAIL ((line, col), value) ->
                 let value, env = if value then (env#peek, env) else env#pop in
-                let msg_addr, env = env#string cmd#get_infile in
+                (* the source of the unit, as in the other targets *)
+                let msg_addr, env =
+                  env#string (Filename.basename cmd#get_infile)
+                in
                 let value_arg_addr, env = env#allocate in
                 let msg_arg_addr, env = env#allocate in
                 let line_arg_addr, env = env#allocate in

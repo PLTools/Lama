@@ -1,0 +1,7 @@
+-- the position of a failed case is that of the keyword case
+var x = 5;
+write (1);   -- a comment before the case
+case
+  x
+of 1 -> write (0)
+esac
